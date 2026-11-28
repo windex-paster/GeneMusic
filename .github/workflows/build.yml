@@ -68,8 +68,16 @@ jobs:
           DISCORD_CLIENT_ID: ${{ secrets.DISCORD_CLIENT_ID }}
           DROPBOX_APP_KEY: ${{ secrets.DROPBOX_APP_KEY }}
           ONEDRIVE_CLIENT_ID: ${{ secrets.ONEDRIVE_CLIENT_ID }}
+        shell: bash
         run: |
-          ./gradlew assembleUniversalGmsFork --no-configuration-cache --console=plain --warning-mode summary
+          ./gradlew assembleUniversalGmsFork --no-configuration-cache --console=plain --warning-mode summary 2>&1 | tee build.log
+
+      - name: Show compile errors
+        if: failure()
+        run: |
+          grep -E '^e: |ERROR: |error: ' build.log | head -30 | while IFS= read -r line; do
+            echo "::error::${line:0:900}"
+          done
 
       - name: Upload Debug APK
         uses: actions/upload-artifact@v4
