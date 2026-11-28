@@ -29,7 +29,7 @@ import com.mochyy.mochymusic.ui.theme.ClaudeSerif
 import com.mochyy.mochymusic.utils.rememberEnumPreference
 
 @Composable
-internal fun FontSection(modifier: Modifier = Modifier) {
+internal fun ClaudeFontSection(modifier: Modifier = Modifier) {
     val (font, onFont) = rememberEnumPreference(AppFontKey, defaultValue = AppFont.INTER)
     Column(modifier.fillMaxWidth()) {
         Text(

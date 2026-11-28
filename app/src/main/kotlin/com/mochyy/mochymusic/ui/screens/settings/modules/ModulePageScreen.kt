@@ -654,6 +654,9 @@ internal fun rememberPageActionRunner(page: PageContext): (ActionTarget) -> Unit
                     ButtonKind.Speed -> page.onRequestSheet(SheetKind.Speed)
                     ButtonKind.SongDetails -> page.onRequestSheet(SheetKind.SongDetails)
                     ButtonKind.StreamInfo -> page.onRequestSheet(SheetKind.StreamInfo)
+                    ButtonKind.TrackInfo -> page.onRequestSheet(SheetKind.SongDetails)
+                    // the player's own page switcher, a module page has no pages to switch
+                    ButtonKind.Pages -> Unit
                     ButtonKind.AddToPlaylist -> page.onRequestSheet(SheetKind.AddToPlaylist)
                     ButtonKind.CreatePlaylist -> page.onRequestSheet(SheetKind.CreatePlaylist)
                     ButtonKind.LyricsProvider -> page.onRequestSheet(SheetKind.LyricsProvider)
