@@ -264,7 +264,10 @@ object AppProxy {
                 val expectedPort = cfg.address.port
                 object : Authenticator() {
                     override fun getPasswordAuthentication(): PasswordAuthentication? {
-                        if (requestorType != RequestorType.PROXY) return null
+                        // the JDK asks for a SOCKS login as a SERVER-type request with the protocol "SOCKS5", not as a PROXY one,
+                        // so refusing everything but PROXY made every SOCKS proxy with a login fail; HTTP 401 servers stay refused
+                        val isSocks = requestingProtocol?.startsWith("SOCKS", ignoreCase = true) == true
+                        if (requestorType != RequestorType.PROXY && !isSocks) return null
                         if (requestingPort != expectedPort) return null
                         val hostMatches = requestingHost?.equals(expectedHost, ignoreCase = true) == true ||
                             requestingSite?.hostAddress?.equals(expectedHost, ignoreCase = true) == true
