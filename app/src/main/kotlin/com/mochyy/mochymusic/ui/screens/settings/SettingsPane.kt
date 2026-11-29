@@ -129,7 +129,7 @@ fun SettingsPanePlaceholder() {
             Icon(
                 painter = com.mochyy.mochymusic.ui.component.geneMarkPainter(),
                 contentDescription = null,
-                tint = androidx.compose.ui.graphics.Color.Unspecified),
+                tint = androidx.compose.ui.graphics.Color.Unspecified,
                 modifier = Modifier.size(40.dp),
             )
             Text(

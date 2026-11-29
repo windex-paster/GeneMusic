@@ -165,7 +165,7 @@ internal fun BoxScope.MochyPhoneScreen() {
         Icon(
             painter = com.mochyy.mochymusic.ui.component.geneMarkPainter(),
             contentDescription = null,
-            tint = androidx.compose.ui.graphics.Color.Unspecified),
+            tint = androidx.compose.ui.graphics.Color.Unspecified,
             modifier = Modifier
                 .fillMaxWidth(0.42f)
                 .aspectRatio(128f / 139f),
