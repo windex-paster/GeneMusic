@@ -133,12 +133,11 @@ internal fun ShazamSheet(onSearch: (String) -> Unit, onDismiss: () -> Unit) {
                         label = "shazamScale",
                     )
                     Spacer(Modifier.height(16.dp))
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier.size(120.dp).scale(pulse).clip(CircleShape).background(Color(0xFF1C1C1E)),
-                    ) {
-                        Icon(painterResource(R.drawable.shazam_glyph), contentDescription = null, tint = Color.White, modifier = Modifier.size(56.dp))
-                    }
+                    androidx.compose.foundation.Image(
+                        painter = painterResource(R.drawable.shazam_logo),
+                        contentDescription = null,
+                        modifier = Modifier.size(120.dp).scale(pulse).clip(CircleShape),
+                    )
                     Spacer(Modifier.height(24.dp))
                     Text(
                         stringResource(if (current is RecognitionStatus.Processing) R.string.shazam_processing else R.string.shazam_listening),

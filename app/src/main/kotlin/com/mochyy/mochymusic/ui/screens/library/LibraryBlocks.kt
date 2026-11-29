@@ -17,6 +17,9 @@ import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -25,7 +28,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateIntAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.zIndex
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -103,7 +112,7 @@ internal fun LibraryBlocksGrid(blocks: List<LibraryBlock>, modifier: Modifier = 
     var finger by remember { mutableStateOf(Offset.Zero) }
     var grab by remember { mutableStateOf(Offset.Zero) }
     val haptic = LocalHapticFeedback.current
-    // where each block sits in the grid, kept as the layout places them so a touch can be matched to a block
+    // where each block belongs in the grid, so a touch can be matched to a block
     val bounds = remember { HashMap<String, IntRect>() }
     var gridWidth by remember { mutableStateOf(0) }
 
@@ -130,49 +139,7 @@ internal fun LibraryBlocksGrid(blocks: List<LibraryBlock>, modifier: Modifier = 
             }
         }
 
-        Layout(
-            content = {
-                working.forEach { state ->
-                    val block = blocks.firstOrNull { it.id == state.id } ?: return@forEach
-                    androidx.compose.runtime.key(state.id) {
-                        val lifted = draggingId == state.id
-                        Box(
-                            modifier = Modifier
-                                .layoutId(state.id)
-                                .graphicsLayer {
-                                    if (lifted) {
-                                        val at = bounds[state.id]
-                                        translationX = finger.x - grab.x - (at?.left ?: 0)
-                                        translationY = finger.y - grab.y - (at?.top ?: 0)
-                                        scaleX = 1.03f
-                                        scaleY = 1.03f
-                                        shadowElevation = 24f
-                                    }
-                                    clip = false
-                                },
-                        ) {
-                            block.content(Modifier.fillMaxSize())
-                            if (editing) {
-                                // taps on a block do nothing while arranging
-                                Box(
-                                    Modifier
-                                        .fillMaxSize()
-                                        .clip(RoundedCornerShape(18.dp))
-                                        .border(1.5.dp, Color.White.copy(alpha = if (lifted) 0.6f else 0.22f), RoundedCornerShape(18.dp))
-                                        .pointerInput(Unit) { detectTapGestures { } },
-                                )
-                                ResizeHandle(
-                                    modifier = Modifier.align(Alignment.BottomEnd),
-                                    startState = { working.firstOrNull { it.id == state.id } },
-                                    gridWidth = { gridWidth },
-                                    onChange = { changed -> working = working.map { if (it.id == changed.id) changed else it } },
-                                    onEnd = { saved = serialize(working) },
-                                )
-                            }
-                        }
-                    }
-                }
-            },
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = SearchHorizontalPadding)
@@ -212,45 +179,99 @@ internal fun LibraryBlocksGrid(blocks: List<LibraryBlock>, modifier: Modifier = 
                         },
                     )
                 },
-        ) { measurables, constraints ->
-            val width = constraints.maxWidth
-            gridWidth = width
-            val gap = 10.dp.roundToPx()
-            val half = (width - gap) / 2
-            val byId = measurables.associateBy { it.layoutId as? String }
-            val placed = ArrayList<Triple<androidx.compose.ui.layout.Placeable, Int, Int>>()
+        ) {
+            val density = LocalDensity.current
+            val widthPx = with(density) { maxWidth.roundToPx() }
+            gridWidth = widthPx
+            // where every block is meant to be; the blocks glide there on springs instead of jumping
+            val slots = remember(working, widthPx) { arrange(working, widthPx, density) }
             bounds.clear()
-            var y = 0
-            var column = 0
-            var rowHeight = 0
-            for (state in working) {
-                val measurable = byId[state.id] ?: continue
-                val h = heightOf(state, density = this).roundToInt()
-                val w = if (state.wide) width else half
-                val placeable = measurable.measure(Constraints.fixed(w, h))
-                if (state.wide) {
-                    if (column == 1) { y += rowHeight + gap; column = 0; rowHeight = 0 }
-                    placed += Triple(placeable, 0, y)
-                    bounds[state.id] = IntRect(0, y, w, y + h)
-                    y += h + gap
-                } else {
-                    val x = if (column == 0) 0 else half + gap
-                    placed += Triple(placeable, x, y)
-                    bounds[state.id] = IntRect(x, y, x + w, y + h)
-                    rowHeight = maxOf(rowHeight, h)
-                    if (column == 0) {
-                        column = 1
-                    } else {
-                        y += rowHeight + gap; column = 0; rowHeight = 0
+            bounds.putAll(slots.rects)
+            val totalHeight by animateIntAsState(slots.height, spring(stiffness = Spring.StiffnessMediumLow), label = "blocksHeight")
+
+            Box(Modifier.fillMaxWidth().height(with(density) { totalHeight.toDp() })) {
+                working.forEach { state ->
+                    val block = blocks.firstOrNull { it.id == state.id } ?: return@forEach
+                    val slot = slots.rects[state.id] ?: return@forEach
+                    key(state.id) {
+                        val lifted = draggingId == state.id
+                        val glide = spring<Int>(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow)
+                        val x by animateIntAsState(slot.left, glide, label = "blockX")
+                        val y by animateIntAsState(slot.top, glide, label = "blockY")
+                        val w by animateIntAsState(slot.width, glide, label = "blockW")
+                        val h by animateIntAsState(slot.height, glide, label = "blockH")
+                        Box(
+                            modifier = Modifier
+                                // the block in the hand is above every other block, wherever they glide to
+                                .zIndex(if (lifted) 10f else 0f)
+                                .offset { IntOffset(x, y) }
+                                .size(with(density) { w.toDp() }, with(density) { h.toDp() })
+                                .graphicsLayer {
+                                    if (lifted) {
+                                        translationX = finger.x - grab.x - x
+                                        translationY = finger.y - grab.y - y
+                                        scaleX = 1.03f
+                                        scaleY = 1.03f
+                                        shadowElevation = 24f
+                                    }
+                                    clip = false
+                                },
+                        ) {
+                            block.content(Modifier.fillMaxSize())
+                            if (editing) {
+                                // taps on a block do nothing while arranging
+                                Box(
+                                    Modifier
+                                        .fillMaxSize()
+                                        .clip(RoundedCornerShape(18.dp))
+                                        .border(1.5.dp, Color.White.copy(alpha = if (lifted) 0.6f else 0.22f), RoundedCornerShape(18.dp))
+                                        .pointerInput(Unit) { detectTapGestures { } },
+                                )
+                                ResizeHandle(
+                                    modifier = Modifier.align(Alignment.BottomEnd),
+                                    startState = { working.firstOrNull { it.id == state.id } },
+                                    gridWidth = { gridWidth },
+                                    onChange = { changed -> working = working.map { if (it.id == changed.id) changed else it } },
+                                    onEnd = { saved = serialize(working) },
+                                )
+                            }
+                        }
                     }
                 }
             }
-            val total = (if (column == 1) y + rowHeight else y - gap).coerceAtLeast(0)
-            layout(width, total) {
-                placed.forEach { (p, x, py) -> p.placeRelative(x, py) }
+        }
+    }
+}
+
+private class Slots(val rects: Map<String, IntRect>, val height: Int)
+
+// the blocks in rows: a wide block has a row to itself, narrow ones go two to a row, and a row is as tall as its tallest block
+private fun arrange(blocks: List<BlockState>, width: Int, density: androidx.compose.ui.unit.Density): Slots {
+    val gap = with(density) { 10.dp.roundToPx() }
+    val half = (width - gap) / 2
+    val rects = LinkedHashMap<String, IntRect>()
+    var y = 0
+    var column = 0
+    var rowHeight = 0
+    for (state in blocks) {
+        val h = heightOf(state, density).roundToInt()
+        if (state.wide) {
+            if (column == 1) { y += rowHeight + gap; column = 0; rowHeight = 0 }
+            rects[state.id] = IntRect(0, y, width, y + h)
+            y += h + gap
+        } else {
+            val x = if (column == 0) 0 else half + gap
+            rects[state.id] = IntRect(x, y, x + half, y + h)
+            rowHeight = maxOf(rowHeight, h)
+            if (column == 0) {
+                column = 1
+            } else {
+                y += rowHeight + gap; column = 0; rowHeight = 0
             }
         }
     }
+    val total = (if (column == 1) y + rowHeight else y - gap).coerceAtLeast(0)
+    return Slots(rects, total)
 }
 
 // a half-width card is 78dp tall and a full-width one 104dp, as they always were; each level above the first adds a row's worth

@@ -140,6 +140,8 @@ fun SearchScreen(
     var active by rememberSaveable { mutableStateOf(false) }
     // the place to search picked on this page's start (null is YouTube Music)
     var homeSource by rememberSaveable { mutableStateOf<String?>(null) }
+    var sourceSheet by rememberSaveable { mutableStateOf(false) }
+    var shazamOpen by remember { mutableStateOf(false) }
     var historyOpen by rememberSaveable { mutableStateOf(false) }
     val homeViewModel: SearchHomeViewModel = hiltViewModel()
     val homeSources by homeViewModel.sources.collectAsState()
@@ -418,11 +420,44 @@ fun SearchScreen(
                 },
                 focusRequester = focusRequester,
                 onFocusChanged = { focused -> if (focused) active = true },
+                // the place to search and the song listener are round buttons beside the field
+                outside = {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (homeSources.size > 1) {
+                            SearchSourceCircle(
+                                current = (homeSources.firstOrNull { it.id == pickedSource } ?: homeSources.first()).choice,
+                                onClick = { sourceSheet = true },
+                            )
+                        }
+                        SearchShazamCircle(onClick = { shazamOpen = true })
+                    }
+                },
                 readOnlyClick = if (!active) {
                     { active = true }
                 } else {
                     null
                 },
+            )
+        }
+        if (sourceSheet && homeSources.size > 1) {
+            SearchSourceSheet(
+                choices = homeSources.map { it.choice },
+                selected = homeSources.indexOfFirst { it.id == pickedSource }.coerceAtLeast(0),
+                onSelect = { index ->
+                    sourceSheet = false
+                    homeSource = homeSources[index].id
+                },
+                onDismiss = { sourceSheet = false },
+            )
+        }
+        if (shazamOpen) {
+            ShazamSheet(
+                onSearch = { found ->
+                    shazamOpen = false
+                    query = TextFieldValue(found, TextRange(found.length))
+                    commit(found)
+                },
+                onDismiss = { shazamOpen = false },
             )
         }
     }
@@ -535,13 +570,6 @@ private class HomeParts(
 )
 
 private fun androidx.compose.foundation.lazy.LazyListScope.homeItems(home: HomeParts) {
-    if (home.sources.size > 1) {
-        item(key = "home_sources") {
-            Box(Modifier.padding(top = 4.dp, bottom = 8.dp)) {
-                HomeSources(home.sources, home.selected, home.onSelect)
-            }
-        }
-    }
     if (home.recentSongs.isNotEmpty()) {
         item(key = "home_recent_header") {
             SearchSectionHeader(title = stringResource(R.string.search_recently_played), ruleAbove = false)

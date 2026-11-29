@@ -547,10 +547,9 @@ internal fun SettingsSections(
             .fillMaxWidth()
             .padding(horizontal = horizontalPadding),
     ) {
-        SettingsLabel(stringResource(R.string.theme_card_section))
-        ThemeCard()
-
         SettingsLabel(stringResource(R.string.mset_section_look))
+        ThemeCard()
+        Spacer(Modifier.height(12.dp))
         SettingsGroup {
             SettingsLinkRow(stringResource(R.string.settings_customisation_category), stringResource(R.string.mset_customisation_sub), R.drawable.palette, selected == "customisation_settings", { open("customisation_settings") })
             SettingsLinkRow(stringResource(R.string.settings_now_playing), stringResource(R.string.mset_now_playing_sub), R.drawable.lyrics, selected == NowPlayingSettingsRoute, { open(NowPlayingSettingsRoute) })

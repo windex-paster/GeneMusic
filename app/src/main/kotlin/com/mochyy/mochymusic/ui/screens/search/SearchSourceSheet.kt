@@ -51,19 +51,17 @@ internal fun SearchSourceCircle(current: SearchSourceChoice, onClick: () -> Unit
     }
 }
 
-/** the round button that listens for a song playing nearby */
+/** the round button that listens for a song playing nearby: Shazam's own blue disc and S */
 @Composable
 internal fun SearchShazamCircle(onClick: () -> Unit, modifier: Modifier = Modifier) {
-    Box(
-        contentAlignment = Alignment.Center,
+    androidx.compose.foundation.Image(
+        painter = painterResource(R.drawable.shazam_logo),
+        contentDescription = androidx.compose.ui.res.stringResource(R.string.shazam_cd),
         modifier = modifier
             .size(SearchFieldHeight)
             .clip(CircleShape)
-            .background(SearchColors.Field)
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = RemoteFocus, onClick = onClick),
-    ) {
-        Icon(painterResource(R.drawable.shazam_glyph), contentDescription = null, tint = SearchColors.Secondary, modifier = Modifier.size(26.dp))
-    }
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
