@@ -260,6 +260,7 @@ fun OnlineSearchResult(
 
     // where to search: YouTube Music, then each source with a search of its own, in a list behind the round button
     var sourceMenu by rememberSaveable { mutableStateOf(false) }
+    var shazamOpen by remember { mutableStateOf(false) }
     val sourceIndexNow = sourceId?.let { id -> viewModel.sources.indexOfFirst { it.info.id == id } }?.takeIf { it >= 0 } ?: -1
     val ytDesc = stringResource(R.string.search_src_youtube_desc)
     val scDesc = stringResource(R.string.search_src_soundcloud_desc)
@@ -595,29 +596,42 @@ fun OnlineSearchResult(
                                     ) { query = TextFieldValue("") },
                             )
                         }
+                    }
+                },
+                // the place to search and the song listener are round buttons beside the field
+                outside = {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         if (sourceChoices.size > 1) {
-                            SearchSourceButton(
+                            SearchSourceCircle(
                                 current = sourceChoices[sourceIndexNow + 1],
                                 onClick = { sourceMenu = true },
                             )
                         }
+                        SearchShazamCircle(onClick = { shazamOpen = true })
                     }
                 },
             )
         }
-        if (!landscape && sourceChoices.size > 1) {
-            SearchSourceMenu(
-                open = sourceMenu,
+        if (!landscape && sourceChoices.size > 1 && sourceMenu) {
+            SearchSourceSheet(
                 choices = sourceChoices,
                 selected = sourceIndexNow + 1,
-                glassState = glassState,
                 onSelect = { index ->
                     sourceMenu = false
                     sourceCat = 0
                     sourceId = if (index == 0) null else viewModel.sources[index - 1].info.id
                 },
                 onDismiss = { sourceMenu = false },
-                topInset = statusTop + SearchTopClearance + SearchFieldHeight + 8.dp,
+            )
+        }
+        if (shazamOpen) {
+            ShazamSheet(
+                onSearch = { found ->
+                    shazamOpen = false
+                    query = TextFieldValue(found)
+                    submit(found)
+                },
+                onDismiss = { shazamOpen = false },
             )
         }
     }

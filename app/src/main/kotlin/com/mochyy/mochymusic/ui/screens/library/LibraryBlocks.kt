@@ -88,6 +88,8 @@ private fun parseLayout(saved: String, available: List<String>): List<BlockState
     return fromSaved + missing
 }
 
+private fun Offset.toIntOffset() = IntOffset(x.roundToInt(), y.roundToInt())
+
 private fun serialize(blocks: List<BlockState>): String =
     blocks.joinToString(",") { "${it.id}:${if (it.wide) 1 else 0}:${it.levels}" }
 
@@ -177,20 +179,20 @@ internal fun LibraryBlocksGrid(blocks: List<LibraryBlock>, modifier: Modifier = 
                 .pointerInput(ids) {
                     detectDragGesturesAfterLongPress(
                         onDragStart = { pos ->
-                            val hit = bounds.entries.firstOrNull { it.value.contains(pos.round()) }?.key
+                            val hit = bounds.entries.firstOrNull { it.value.contains(pos.toIntOffset()) }?.key
                             if (hit != null) {
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                 editing = true
                                 draggingId = hit
                                 finger = pos
-                                grab = pos - bounds.getValue(hit).topLeft.toOffset()
+                                grab = pos - bounds.getValue(hit).let { Offset(it.left.toFloat(), it.top.toFloat()) }
                             }
                         },
                         onDrag = { change, amount ->
                             val id = draggingId ?: return@detectDragGesturesAfterLongPress
                             change.consume()
                             finger += amount
-                            val target = bounds.entries.firstOrNull { it.key != id && it.value.contains(finger.round()) }?.key
+                            val target = bounds.entries.firstOrNull { it.key != id && it.value.contains(finger.toIntOffset()) }?.key
                             if (target != null) {
                                 val from = working.indexOfFirst { it.id == id }
                                 val to = working.indexOfFirst { it.id == target }

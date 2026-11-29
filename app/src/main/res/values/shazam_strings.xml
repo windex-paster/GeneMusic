@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="search_source_sheet_title">Search in</string>
+    <string name="shazam_listening">Listening…</string>
+    <string name="shazam_processing">Recognizing…</string>
+    <string name="shazam_search">Search</string>
+    <string name="shazam_retry">Try again</string>
+    <string name="shazam_close">Close</string>
+    <string name="shazam_no_permission">Allow the microphone to recognize a song playing nearby</string>
+    <string name="shazam_grant">Allow</string>
+    <string name="shazam_cd">Recognize a song</string>
+</resources>

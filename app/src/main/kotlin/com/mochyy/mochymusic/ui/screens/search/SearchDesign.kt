@@ -464,8 +464,39 @@ fun SearchAvatar(
     }
 }
 
+/**
+ * The field. [outside] hangs round buttons off its right, beside the pill rather than in it.
+ */
 @Composable
 fun SearchField(
+    value: TextFieldValue,
+    onValueChange: (TextFieldValue) -> Unit,
+    onSearch: (String) -> Unit,
+    placeholder: String,
+    modifier: Modifier = Modifier,
+    focused: Boolean = false,
+    leading: (@Composable () -> Unit)? = null,
+    trailing: (@Composable () -> Unit)? = null,
+    enabled: Boolean = true,
+    readOnlyClick: (() -> Unit)? = null,
+
+    focusRequester: FocusRequester? = null,
+    onFocusChanged: ((Boolean) -> Unit)? = null,
+    outside: (@Composable () -> Unit)? = null,
+) {
+    if (outside == null) {
+        SearchFieldBody(value, onValueChange, onSearch, placeholder, modifier, focused, leading, trailing, enabled, readOnlyClick, focusRequester, onFocusChanged)
+    } else {
+        Row(modifier = modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            SearchFieldBody(value, onValueChange, onSearch, placeholder, Modifier.weight(1f), focused, leading, trailing, enabled, readOnlyClick, focusRequester, onFocusChanged)
+            Spacer(modifier = Modifier.width(10.dp))
+            outside()
+        }
+    }
+}
+
+@Composable
+private fun SearchFieldBody(
     value: TextFieldValue,
     onValueChange: (TextFieldValue) -> Unit,
     onSearch: (String) -> Unit,

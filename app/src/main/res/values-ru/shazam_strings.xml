@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="search_source_sheet_title">Искать в</string>
+    <string name="shazam_listening">Слушаю…</string>
+    <string name="shazam_processing">Распознаю…</string>
+    <string name="shazam_search">Искать</string>
+    <string name="shazam_retry">Ещё раз</string>
+    <string name="shazam_close">Закрыть</string>
+    <string name="shazam_no_permission">Разрешите микрофон, чтобы узнать песню, которая играет рядом</string>
+    <string name="shazam_grant">Разрешить</string>
+    <string name="shazam_cd">Распознать песню</string>
+</resources>
