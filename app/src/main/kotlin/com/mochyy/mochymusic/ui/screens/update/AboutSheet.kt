@@ -525,9 +525,9 @@ private fun ColumnScope.AboutSheetContent(
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        painter = painterResource(R.drawable.ic_mochy_mark),
+                        painter = com.mochyy.mochymusic.ui.component.geneMarkPainter(),
                         contentDescription = null,
-                        tint = Color.White,
+                        tint = androidx.compose.ui.graphics.Color.Unspecified,
                         modifier = Modifier.size(38.dp),
                     )
                 }

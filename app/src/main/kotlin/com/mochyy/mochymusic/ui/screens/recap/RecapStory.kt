@@ -601,9 +601,9 @@ private suspend fun animateDragBack(s: StoryState) {
 private fun StoryLogo(s: StoryState) {
     val geo = s.geo
     Icon(
-        painter = painterResource(R.drawable.ic_mochy_mark),
+        painter = com.mochyy.mochymusic.ui.component.geneMarkPainter(),
         contentDescription = null,
-        tint = Color.White,
+        tint = androidx.compose.ui.graphics.Color.Unspecified,
         modifier = Modifier
             .requiredSize(31.dp, 34.dp)
             .graphicsLayer {

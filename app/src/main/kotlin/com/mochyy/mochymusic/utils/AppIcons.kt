@@ -19,6 +19,8 @@ class AppIcon private constructor(
     @DrawableRes val foreground: Int,
     @ColorRes val background: Int,
     val number: Int,
+    /** the same picture on a see-through background, for the brand mark the app draws in its own screens */
+    @DrawableRes val mark: Int,
 ) {
     companion object {
         private val Art = listOf(
@@ -42,11 +44,32 @@ class AppIcon private constructor(
         R.drawable.gene_icon_18,
         )
 
+        private val Marks = listOf(
+        R.drawable.gene_mark_01,
+        R.drawable.gene_mark_02,
+        R.drawable.gene_mark_03,
+        R.drawable.gene_mark_04,
+        R.drawable.gene_mark_05,
+        R.drawable.gene_mark_06,
+        R.drawable.gene_mark_07,
+        R.drawable.gene_mark_08,
+        R.drawable.gene_mark_09,
+        R.drawable.gene_mark_10,
+        R.drawable.gene_mark_11,
+        R.drawable.gene_mark_12,
+        R.drawable.gene_mark_13,
+        R.drawable.gene_mark_14,
+        R.drawable.gene_mark_15,
+        R.drawable.gene_mark_16,
+        R.drawable.gene_mark_17,
+        R.drawable.gene_mark_18,
+        )
+
         // the tenth is the one the app ships with, the plain gradient arrow; its alias is the manifest's default one
-        val Default = AppIcon("Default", "IconDefault", Art[9], R.color.gene_icon_background, 10)
+        val Default = AppIcon("Default", "IconDefault", Art[9], R.color.gene_icon_background, 10, Marks[9])
 
         val entries: List<AppIcon> = Art.mapIndexed { i, art ->
-            if (i == 9) Default else AppIcon("Gene%02d".format(i + 1), "IconGene%02d".format(i + 1), art, R.color.gene_icon_background, i + 1)
+            if (i == 9) Default else AppIcon("Gene%02d".format(i + 1), "IconGene%02d".format(i + 1), art, R.color.gene_icon_background, i + 1, Marks[i])
         }
 
         /** the picker's two rows of nine: the glass and 3d ones, then the flat ones */
@@ -55,6 +78,12 @@ class AppIcon private constructor(
 }
 
 object AppIcons {
+
+    private var live: androidx.compose.runtime.MutableState<AppIcon>? = null
+
+    /** the icon in use as state, so every mark in the app changes the moment another one is picked */
+    fun live(context: Context): androidx.compose.runtime.State<AppIcon> =
+        live ?: androidx.compose.runtime.mutableStateOf(current(context)).also { live = it }
 
     fun current(context: Context): AppIcon =
         prefs(context).getString(Key, null)?.let { name -> AppIcon.entries.firstOrNull { it.name == name } } ?: AppIcon.Default
@@ -87,6 +116,7 @@ object AppIcons {
             pm.setComponentEnabledSetting(componentOf(context, it), PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP)
         }
         prefs(context).edit { putString(Key, icon.name) }
+        live?.value = icon
     }
 
     // the aliases are named after the code's package, which a debug build's app id doesn't share

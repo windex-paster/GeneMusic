@@ -127,9 +127,9 @@ fun SettingsPanePlaceholder() {
             modifier = Modifier.padding(horizontal = 40.dp),
         ) {
             Icon(
-                painter = painterResource(R.drawable.ic_mochy_mark),
+                painter = com.mochyy.mochymusic.ui.component.geneMarkPainter(),
                 contentDescription = null,
-                tint = Color.White.copy(alpha = 0.35f),
+                tint = androidx.compose.ui.graphics.Color.Unspecified),
                 modifier = Modifier.size(40.dp),
             )
             Text(

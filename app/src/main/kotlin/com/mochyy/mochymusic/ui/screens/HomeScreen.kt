@@ -541,9 +541,9 @@ private fun HomeShell() {
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
-                painter = painterResource(R.drawable.ic_mochy_mark),
+                painter = com.mochyy.mochymusic.ui.component.geneMarkPainter(),
                 contentDescription = "Gene",
-                tint = Color.White,
+                tint = androidx.compose.ui.graphics.Color.Unspecified,
                 modifier = Modifier
                     .launchMarkTarget()
                     .size(HomeMarkWidth, HomeMarkHeight)
@@ -1846,9 +1846,9 @@ fun HomeScreen(
                     // it's also where the launch intro lands the splash mark
                     Box(contentAlignment = Alignment.CenterStart) {
                         Icon(
-                            painter = painterResource(R.drawable.ic_mochy_mark),
+                            painter = com.mochyy.mochymusic.ui.component.geneMarkPainter(),
                             contentDescription = "Gene",
-                            tint = Color.White,
+                            tint = androidx.compose.ui.graphics.Color.Unspecified,
                             modifier = Modifier
                                 .launchMarkTarget()
                                 .size(HomeMarkWidth, HomeMarkHeight)

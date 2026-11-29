@@ -8,6 +8,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.WindowInsets
@@ -242,56 +244,29 @@ fun AppNavigationBar(
         )
         return
     }
-    val glassState = LocalGlassState.current ?: remember { GlassState() }
-    val accentWash = rememberChromeAccentWash()
-    val selectedIndex = navigationItems.indexOfFirst { it.route == selectedTabRoute }
-    val tabCount = navigationItems.size
-    val pill = rememberNavPill(selectedIndex)
-    // a look's glass can draw its own edge and its own pill, and then mochy leaves its hairline, shadow or highlight out
-    val moduleGlass = rememberChromeModuleGlass()
-    val density = LocalDensity.current
-    val glassPill = remember(pill, tabCount, density) {
-        { bar: Size -> pill.forGlass(bar, with(density) { NavRowPadding.toPx() }, tabCount, density) }
-    }
-
     Box(modifier = modifier) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Horizontal))
-                .padding(horizontal = 24.dp, vertical = 8.dp)
+                .padding(vertical = 8.dp)
                 .align(Alignment.TopCenter)
-                .height(NavBarHeight)
-                .press3D(maxTilt = 4f, pressedScale = 0.985f)
-                .then(if (moduleGlass?.shadow == false) Modifier else Modifier.dropShadow(NavBarShape, ChromeShadow))
-                .clip(NavBarShape)
-                .drawWithContent {
-                    drawContent()
-                    if (moduleGlass?.outline != false) drawChromeOutline(Offset.Zero, size, cornerRadius = size.height / 2f)
-                }
+                .height(NavBarHeight),
+            contentAlignment = Alignment.Center,
         ) {
-            FrostedChromeGlass(
-                state = glassState,
-                pureBlack = pureBlack,
-                accentWash = accentWash,
-                modifier = Modifier.fillMaxSize(),
-                pill = glassPill,
-            )
-
+            // the bar is a small flat card: no glass, no shadow, the lit tab sits on a square of its own
             Row(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = NavRowPadding)
-                    .navHighlight(pill, tabCount) { moduleGlass?.drawsPill != true }
-                    .navPillDrag(pill, tabCount, selectedIndex) { index ->
-                        navigationItems.getOrNull(index)?.let { onItemClick(it, index == selectedIndex) }
-                    },
-                verticalAlignment = Alignment.CenterVertically
+                    .height(NavBarHeight)
+                    .clip(MinimalNavShape)
+                    .background(MinimalNavSurface)
+                    .padding(horizontal = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 navigationItems.forEach { screen ->
                     // lit = the tab this page belongs to. what a tap on it does (scroll to the top
                     // on the tab's own page, back to that page from deeper in) is the caller's call
-                    NavTab(
+                    MinimalNavTab(
                         screen = screen,
                         isSelected = screen.route == selectedTabRoute,
                         onItemClick = onItemClick,
@@ -299,6 +274,70 @@ fun AppNavigationBar(
                     )
                 }
             }
+        }
+    }
+}
+
+private val MinimalNavShape = RoundedCornerShape(24.dp)
+private val MinimalNavTileShape = RoundedCornerShape(17.dp)
+private val MinimalNavSurface = Color(0xFF161616)
+private val MinimalNavTileLit = Color(0xFF262626)
+private val MinimalNavAccent = Color(0xFFA8C7FA)
+private val MinimalNavIdle = Color(0xFF8E8E93)
+
+private fun minimalNavIcon(screen: Screens): Int = when (screen) {
+    Screens.Home -> com.mochyy.mochymusic.R.drawable.nav_tab_home
+    Screens.Search -> com.mochyy.mochymusic.R.drawable.nav_tab_search
+    Screens.Library -> com.mochyy.mochymusic.R.drawable.nav_tab_folder
+    Screens.Settings -> com.mochyy.mochymusic.R.drawable.nav_tab_settings
+}
+
+/** one tab of the flat bar: a flat icon, grey until its tab is lit, then light blue on a square of its own */
+@Composable
+private fun RowScope.MinimalNavTab(
+    screen: Screens,
+    isSelected: Boolean,
+    onItemClick: (Screens, Boolean) -> Unit,
+    onDoubleTap: (() -> Unit)?,
+) {
+    val viewConfiguration = LocalViewConfiguration.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val lastTap = remember { longArrayOf(0L) }
+    val tile by androidx.compose.animation.animateColorAsState(if (isSelected) MinimalNavTileLit else Color.Transparent, tween(200), label = "nav_tile")
+    val tint by androidx.compose.animation.animateColorAsState(if (isSelected) MinimalNavAccent else MinimalNavIdle, tween(200), label = "nav_tint")
+
+    Box(
+        modifier = Modifier
+            .width(60.dp)
+            .fillMaxHeight()
+            .pressBounce(interactionSource, pressedScale = 0.88f)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = RemoteFocus,
+                onClick = {
+                    tabTapped(lastTap, viewConfiguration.doubleTapTimeoutMillis, onDoubleTap) {
+                        onItemClick(screen, isSelected)
+                    }
+                }
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(50.dp)
+                .clip(MinimalNavTileShape)
+                .background(tile),
+            contentAlignment = Alignment.Center,
+        ) {
+            val icon: @Composable () -> Unit = {
+                Icon(
+                    painter = androidx.compose.ui.res.painterResource(minimalNavIcon(screen)),
+                    contentDescription = stringResource(screen.titleId),
+                    tint = tint,
+                    modifier = Modifier.size(26.dp),
+                )
+            }
+            if (screen == Screens.Library) LibraryDownloadIcon { icon() } else icon()
         }
     }
 }

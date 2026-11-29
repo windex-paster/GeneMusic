@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="theme_card_section">Оформление</string>
+    <string name="theme_card_title">Тема оформления</string>
+    <string name="theme_card_night">Ночная монохромная</string>
+    <string name="theme_card_day">Дневная монохромная</string>
+    <string name="theme_card_light">Светлая</string>
+    <string name="theme_card_dark">Тёмная</string>
+    <string name="theme_card_system">Системная</string>
+</resources>

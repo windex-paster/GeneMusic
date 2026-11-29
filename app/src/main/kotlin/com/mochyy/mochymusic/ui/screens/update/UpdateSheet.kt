@@ -230,9 +230,9 @@ private fun ColumnScope.UpdateSheetContent(
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    painter = painterResource(R.drawable.ic_mochy_mark),
+                    painter = com.mochyy.mochymusic.ui.component.geneMarkPainter(),
                     contentDescription = null,
-                    tint = Color.White,
+                    tint = androidx.compose.ui.graphics.Color.Unspecified,
                     modifier = Modifier.size(38.dp),
                 )
             }
@@ -557,7 +557,7 @@ private fun ColumnScope.UpdateDetailContent(
         )
         Spacer(modifier = Modifier.width(8.dp))
         Icon(
-            painter = painterResource(R.drawable.ic_mochy_mark),
+            painter = com.mochyy.mochymusic.ui.component.geneMarkPainter(),
             contentDescription = null,
             modifier = Modifier.size(22.dp),
         )
@@ -744,7 +744,7 @@ internal fun AppIconImage(modifier: Modifier = Modifier) {
             modifier = modifier.background(MenuSurface),
         ) {
             Icon(
-                painter = painterResource(R.drawable.ic_mochy_mark),
+                painter = com.mochyy.mochymusic.ui.component.geneMarkPainter(),
                 contentDescription = null,
                 modifier = Modifier.fillMaxSize(0.6f),
             )

@@ -82,7 +82,7 @@ jobs:
       - name: Upload Debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: app-universal-gms-fork
+          name: GeneMusic
           path: app/build/outputs/apk/universalGms/fork/*.apk
           # a debug apk is only for trying the build, after a week it's just eating actions storage
           retention-days: 7

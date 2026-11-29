@@ -59,9 +59,9 @@ import com.mochyy.mochymusic.playback.PlayerConnection
 @Composable
 internal fun TvLogo(modifier: Modifier = Modifier) {
     Icon(
-        painter = painterResource(R.drawable.ic_mochy_mark),
+        painter = com.mochyy.mochymusic.ui.component.geneMarkPainter(),
         contentDescription = null,
-        tint = Color.White,
+        tint = androidx.compose.ui.graphics.Color.Unspecified,
         modifier = modifier.size(22.dp),
     )
 }

@@ -276,9 +276,9 @@ fun MochySettingsScreen(navController: NavController, pane: SettingsPane? = null
             titleContent = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Icon(
-                        painter = painterResource(R.drawable.ic_mochy_mark),
-                        contentDescription = "Mochy",
-                        tint = Color.White,
+                        painter = com.mochyy.mochymusic.ui.component.geneMarkPainter(),
+                        contentDescription = "Gene",
+                        tint = androidx.compose.ui.graphics.Color.Unspecified,
                         modifier = Modifier.size(SettingsMarkSize),
                     )
                     Text(
@@ -547,6 +547,9 @@ internal fun SettingsSections(
             .fillMaxWidth()
             .padding(horizontal = horizontalPadding),
     ) {
+        SettingsLabel(stringResource(R.string.theme_card_section))
+        ThemeCard()
+
         SettingsLabel(stringResource(R.string.mset_section_look))
         SettingsGroup {
             SettingsLinkRow(stringResource(R.string.settings_customisation_category), stringResource(R.string.mset_customisation_sub), R.drawable.palette, selected == "customisation_settings", { open("customisation_settings") })

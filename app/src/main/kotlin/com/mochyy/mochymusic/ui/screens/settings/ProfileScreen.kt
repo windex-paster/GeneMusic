@@ -856,9 +856,9 @@ fun ProfileScreen(navController: NavController) {
 
             // ---- logo, and the greeting sliding into the bar beside it ----
             Icon(
-                painter = painterResource(R.drawable.ic_mochy_mark),
+                painter = com.mochyy.mochymusic.ui.component.geneMarkPainter(),
                 contentDescription = "Gene",
-                tint = Color.White,
+                tint = androidx.compose.ui.graphics.Color.Unspecified,
                 modifier = Modifier
                     .padding(start = HomeContentInset, top = statusBarTop + TopBarLogoTop)
                     .size(width = 31.dp, height = 34.dp)
