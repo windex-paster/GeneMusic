@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="about_app">О приложении</string>
-    <string name="about_mochy_music_version">Mochy Music | %1$s</string>
-    <string name="about_app_description">Mochy Music — это музыкальное приложение,\nно как-то круче.</string>
+    <string name="about_mochy_music_version">Gene Music | %1$s</string>
+    <string name="about_app_description">Gene Music — это музыкальное приложение,\nно как-то круче.</string>
     <string name="about_actions">Действия</string>
     <string name="about_support_me">Поддержи меня, пожалуйста :3 →</string>
-    <string name="about_github">Mochy Music на GitHub →</string>
+    <string name="about_github">Gene Music на GitHub →</string>
     <string name="about_meet_lead_dev">Знакомься: главный разработчик</string>
     <string name="about_we_wont_exist">Без этих ребят нас бы не было</string>
     <string name="about_and_more">И другие →</string>
@@ -28,7 +28,7 @@
     <string name="update_status_failed">Не удалось проверить обновления</string>
     <string name="update_status_offline">Нет сети?</string>
     <string name="update_action_try_again">ПОВТОРИТЬ</string>
-    <string name="update_install_permission_error">Разреши «Установку неизвестных приложений» для mochy, затем снова нажми «Установить».</string>
+    <string name="update_install_permission_error">Разреши «Установку неизвестных приложений» для Gene, затем снова нажми «Установить».</string>
     <string name="update_back_desc">Назад</string>
     <string name="update_changelog">Список изменений</string>
     <string name="update_to_be_installed">Будет установлено —</string>

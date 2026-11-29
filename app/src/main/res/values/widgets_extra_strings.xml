@@ -8,7 +8,7 @@
     <string name="nw_widget_pill_default_desc">A dark pill with round buttons: previous, play, next and like</string>
     <string name="nw_widget_card_glass_desc">A frosted card with the cover, the song and controls</string>
     <string name="nw_widget_card_default_desc">A dark card with the cover, the song and controls</string>
-    <string name="nw_widget_idle_title">Mochy</string>
+    <string name="nw_widget_idle_title">Gene</string>
     <string name="nw_widget_idle_artist">Play something</string>
     <string name="nw_widget_cover_glass">Cover square · Glass</string>
     <string name="nw_widget_cover_default">Cover square · Default</string>

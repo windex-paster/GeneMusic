@@ -26,7 +26,7 @@
     <string name="car_pair_code">Код привязки</string>
     <string name="car_pair_status">Статус</string>
     <string name="car_pair_how">Как привязать</string>
-    <string name="car_pair_steps">На другом телефоне открой Mochy и перейди в Настройки › Интеграция устройств › Добавить устройство, затем введи этот код. Оба телефона должны быть в одной сети Wi-Fi.</string>
+    <string name="car_pair_steps">На другом телефоне открой Gene и перейди в Настройки › Интеграция устройств › Добавить устройство, затем введи этот код. Оба телефона должны быть в одной сети Wi-Fi.</string>
     <string name="car_pair_waiting">Не подключено. Ждём привязки телефона.</string>
     <string name="car_pair_connected">Подключено к %1$s</string>
     <string name="car_pair_getting_code">Готовим код…</string>
@@ -84,7 +84,7 @@
     <string name="bedside_lock_screen">Показывать на экране блокировки</string>
     <string name="bedside_lock_screen_caption">Заблокируй телефон с открытым режимом, и он останется на месте, когда экран включится</string>
     <string name="bedside_lock_blocked">Телефон блокирует это</string>
-    <string name="bedside_lock_blocked_caption">Нажми, чтобы включить «Показывать на экране блокировки» для Mochy</string>
+    <string name="bedside_lock_blocked_caption">Нажми, чтобы включить «Показывать на экране блокировки» для Gene</string>
     <string name="bedside_lock_blocked_tag">ИСПРАВИТЬ</string>
     <string name="flagship_output_speaker">Встроенный динамик</string>
     <string name="flagship_output_wired">Проводные наушники</string>
@@ -119,7 +119,7 @@
     <string name="audiopass_stat_skip_decoded_16">Этот трек начался до включения passthrough, поэтому уже был обрезан до 16 бит. Следующий пойдёт прямо на ЦАП</string>
     <string name="audiopass_stat_skip_fell">Эту частоту и разрядность не удалось открыть на ЦАП раньше, поэтому играет обычным способом</string>
     <string name="audiopass_stat_skip_no_dac">ЦАП для этого режима не найден. Подключи его или выбери другой режим</string>
-    <string name="audiopass_stat_skip_no_access">Mochy пока не может использовать ЦАП. Нажми «Разрешить доступ к USB» на странице Audio Pass</string>
+    <string name="audiopass_stat_skip_no_access">Gene пока не может использовать ЦАП. Нажми «Разрешить доступ к USB» на странице Audio Pass</string>
     <string name="audiopass_stat_skip_dac_cant">У твоего ЦАП нет настройки для частоты и разрядности этого трека</string>
     <string name="audiopass_stat_unknown">Включено, но этот трек играл обычным способом</string>
     <string name="audiopass_offer_title">Кое-что мешает</string>

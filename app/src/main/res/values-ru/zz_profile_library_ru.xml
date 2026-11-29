@@ -20,12 +20,12 @@
     <string name="profile_capsule_about">О приложении</string>
     <string name="profile_capsule_update">Обновить</string>
     <string name="profile_meet_dev_contributors">знакомься: разработчик и помощники :3</string>
-    <string name="profile_join_discord">Заходи на сервер Mochy в Discord!</string>
+    <string name="profile_join_discord">Заходи на сервер Gene в Discord!</string>
     <string name="profile_discord_cd">Discord</string>
     <string name="profile_settings_title">Настройки</string>
     <string name="profile_open_settings">Открыть настройки</string>
     <string name="profile_edit_title">Редактировать профиль</string>
-    <string name="profile_data_privacy_hint">Mochy никогда не хранит твои данные в интернете!</string>
+    <string name="profile_data_privacy_hint">Gene никогда не хранит твои данные в интернете!</string>
     <string name="profile_done">Готово</string>
     <string name="profile_username_label">имя пользователя</string>
     <string name="profile_username_placeholder">имя пользователя</string>
@@ -73,7 +73,7 @@
     <string name="lib_manage_imports_pill">Управление импортом</string>
     <string name="lib_manage_local_pill">Управление локальной</string>
     <string name="lib_local_or">Или</string>
-    <string name="lib_local_let_read">Разреши Mochy читать хранилище, чтобы найти все твои треки</string>
+    <string name="lib_local_let_read">Разреши Gene читать хранилище, чтобы найти все твои треки</string>
     <string name="lib_local_import_here">Импортируй локальную музыку сюда</string>
     <string name="lib_local_imported_from_local">Импортировано с устройства</string>
     <string name="lib_import_banner_title">Импортируй свою музыку сюда!</string>
@@ -83,7 +83,7 @@
     <string name="lib_import_adding_from">Добавляем %1$d из %2$d треков из %3$s</string>
     <string name="lib_import_adding">Добавляем %1$d из %2$d треков</string>
     <string name="lib_import_still_running">Импорт ещё идёт. Повтори, когда он закончится.</string>
-    <string name="lib_local_no_access">Mochy не видит твою музыку без доступа</string>
+    <string name="lib_local_no_access">Gene не видит твою музыку без доступа</string>
     <string name="lib_local_no_new_songs">В твоих музыкальных папках нет новых треков</string>
     <string name="lib_transfer_download_title">Ход загрузки</string>
     <string name="lib_transfer_download_idle">Сейчас ничего не загружается.</string>

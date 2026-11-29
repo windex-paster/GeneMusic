@@ -123,7 +123,7 @@
     <string name="pc_resync_open_playlist">Открой плейлист и синхронизируй его заново из его меню.</string>
     <string name="pc_resync_busy">Импорт ещё идёт. Повтори, когда он закончится.</string>
     <string name="pc_resync_nothing">Ни один из твоих плейлистов не пришёл из музыкального сервиса, так что синхронизировать нечего.</string>
-    <string name="pc_resync_link_hint">Этот плейлист был импортирован до того, как Mochy стал запоминать, откуда он. По его ссылке повторная синхронизация находит его снова.</string>
+    <string name="pc_resync_link_hint">Этот плейлист был импортирован до того, как Gene стал запоминать, откуда он. По его ссылке повторная синхронизация находит его снова.</string>
     <string name="pc_search_playlist_songs">Поиск любого трека в плейлисте</string>
     <string name="pc_search_songs_here">Поиск любого трека здесь</string>
     <string name="pc_lock_order">Закрепить порядок</string>
@@ -184,7 +184,7 @@
     <string name="pc_stat_speed">Скорость</string>
     <string name="pc_stat_pitch">Высота тона</string>
     <string name="pc_stat_semitones">%1$s полутонов</string>
-    <string name="pc_stat_rs_mochy">Mochy hi-fi, оконный sinc (Кайзер)</string>
+    <string name="pc_stat_rs_mochy">Gene hi-fi, оконный sinc (Кайзер)</string>
     <string name="pc_stat_passband">Полоса пропускания</string>
     <string name="pc_stat_flat_to">ровная до %1$s</string>
     <string name="pc_stat_stopband">−%1$d дБ в полосе подавления, 32-бит float</string>

@@ -2,9 +2,9 @@
 <resources>
     <string name="tv_hii">приветик!</string>
     <string name="tv_tap_anything">Нажми любую кнопку, чтобы продолжить</string>
-    <string name="tv_welcome">добро пожаловать\nв Mochy Music</string>
+    <string name="tv_welcome">добро пожаловать\nв Gene Music</string>
     <string name="tv_lets_sync">Давай синхронизируемся с телефоном</string>
-    <string name="tv_skip_phone">Использовать Mochy без телефона</string>
+    <string name="tv_skip_phone">Использовать Gene без телефона</string>
     <string name="tv_whats_your_name">Как тебя называть?</string>
     <string name="tv_continue">Продолжить</string>
     <string name="tv_whos_listening">Кто слушает?</string>
@@ -50,7 +50,7 @@
     <string name="tv_copy_to_tv">Скопировать с телефона на этот ТВ</string>
     <string name="tv_sync_from_phone">Синхронизировать с телефона</string>
     <string name="tv_same_wifi">Убедись, что телефон в той же сети Wi-Fi, что и этот ТВ</string>
-    <string name="tv_pair_step_open">Открой Mochy на телефоне и перейди в Настройки → Интеграция устройств → Добавить устройство</string>
+    <string name="tv_pair_step_open">Открой Gene на телефоне и перейди в Настройки → Интеграция устройств → Добавить устройство</string>
     <string name="tv_pair_step_pick">Выбери %1$s из списка</string>
     <string name="tv_pair_step_code">Введи код выше</string>
     <string name="tv_from_phone">С устройства %1$s</string>
@@ -60,12 +60,12 @@
     <string name="tv_controlled_from">Управляется с %1$s</string>
     <string name="tv_sync_looking">Ищем твой телефон…</string>
     <string name="tv_sync_syncing">Синхронизируем библиотеку…</string>
-    <string name="tv_sync_away">Телефона нет рядом. Открой на нём Mochy в той же сети Wi-Fi.</string>
+    <string name="tv_sync_away">Телефона нет рядом. Открой на нём Gene в той же сети Wi-Fi.</string>
     <string name="tv_sync_unlinked">Телефон отвязал этот ТВ. Библиотека остаётся здесь.</string>
-    <string name="tv_sync_failed">Не удалось синхронизировать. Убедись, что Mochy обновлён на обоих устройствах, и повтори.</string>
+    <string name="tv_sync_failed">Не удалось синхронизировать. Убедись, что Gene обновлён на обоих устройствах, и повтори.</string>
     <string name="tv_sync_no_phone">Телефон не привязан</string>
     <string name="tv_sync_just_now">Только что синхронизировано</string>
-    <string name="tv_link_title">Mochy на твоём ТВ</string>
+    <string name="tv_link_title">Gene на твоём ТВ</string>
     <string name="tv_link_tap_to_unlink">Привязано. Нажми, чтобы отвязать.</string>
     <string name="tv_link_found">ТВ в этой сети Wi-Fi</string>
     <string name="tv_link_enter_code">Введи код на %1$s</string>
@@ -73,14 +73,14 @@
     <string name="tv_link_pair">Привязать</string>
     <string name="tv_link_pairing">Привязываем…</string>
     <string name="tv_link_channel">Связь с ТВ</string>
-    <string name="tv_mochy">Mochy</string>
+    <string name="tv_mochy">Gene</string>
     <string name="tv_mochy_version">Версия %1$s</string>
     <string name="tv_mochy_link_phone">Привяжи телефон, чтобы перенести библиотеку</string>
     <string name="tv_mochy_phone_control">Телефон может управлять этим ТВ</string>
     <string name="tv_on">Вкл.</string>
     <string name="tv_off">Выкл.</string>
     <string name="tv_mochy_updates">Обновления</string>
-    <string name="tv_mochy_support">Поддержать Mochy</string>
+    <string name="tv_mochy_support">Поддержать Gene</string>
     <string name="tv_mochy_support_detail">Помоги проекту жить</string>
     <string name="tv_playing_next">Дальше играет</string>
     <string name="tv_queue_empty">После этого трека ничего нет</string>
@@ -93,7 +93,7 @@
     <string name="tv_menu_control">Управлять %1$s</string>
     <string name="tv_menu_sent">Играет на %1$s</string>
     <string name="tv_menu_next_sent">Поставлено следующим на %1$s</string>
-    <string name="tv_menu_unreachable">Не удалось связаться с %1$s. Убедись, что на нём открыт Mochy.</string>
+    <string name="tv_menu_unreachable">Не удалось связаться с %1$s. Убедись, что на нём открыт Gene.</string>
     <string name="tv_menu_nothing_on">Ничего не играет</string>
     <string name="tv_link_open_now">Сейчас открыто. Нажми, чтобы отвязать.</string>
     <string name="tv_link_control_title">Открыто сейчас</string>
@@ -103,7 +103,7 @@
     <string name="tv_link_status_open">Открыто сейчас</string>
     <string name="tv_link_status_open_synced">Открыто сейчас · синхронизировано %1$s</string>
     <string name="tv_link_status_seen">Последний раз открыто %1$s</string>
-    <string name="tv_link_status_waiting">Ждём, пока на нём откроется Mochy</string>
+    <string name="tv_link_status_waiting">Ждём, пока на нём откроется Gene</string>
     <string name="tv_link_status_connected">Подключено к %1$s</string>
     <string name="tv_link_status_connected_detail">Твоя библиотека синхронизирована</string>
     <string name="tv_link_status_streaming">Трансляция на %1$s</string>
@@ -139,7 +139,7 @@
     <string name="devices_status_controlling">Управляется отсюда</string>
     <string name="devices_status_connected_detail">Вы можете управлять друг другом</string>
     <string name="devices_stay_reachable">Оставаться на связи в фоне</string>
-    <string name="devices_stay_reachable_detail">Устройства могут синхронизироваться, транслировать и управляться, даже когда Mochy закрыт. Показывает тихое уведомление.</string>
+    <string name="devices_stay_reachable_detail">Устройства могут синхронизироваться, транслировать и управляться, даже когда Gene закрыт. Показывает тихое уведомление.</string>
     <string name="devices_in_player_menu">Показывать мои устройства в меню плеера</string>
     <string name="devices_in_player_menu_detail">Играй на них, ставь треки в очередь или управляй ими из меню плеера</string>
     <string name="devices_notification_title">Твои устройства могут связаться с этим телефоном</string>
@@ -153,7 +153,7 @@
     <string name="devices_remote_control_tv_detail">Включай, переключай и меняй настройки ТВ с этого телефона</string>
     <string name="devices_remote_control_phone_detail">Включай, переключай и меняй настройки друг друга с любого телефона</string>
     <string name="devices_auto_control">Брать управление при подключении</string>
-    <string name="devices_auto_control_detail">Как только на нём откроется Mochy, этот телефон станет его пультом</string>
+    <string name="devices_auto_control_detail">Как только на нём откроется Gene, этот телефон станет его пультом</string>
     <string name="devices_stream_local">Транслировать локальные файлы с этого устройства</string>
     <string name="devices_stream_local_detail">Твои загрузки и файлы треков играют на нём прямо с этого телефона</string>
     <string name="devices_override_library">Заменять библиотеку устройства</string>
@@ -165,7 +165,7 @@
     <string name="devices_pairing_code">Код режима привязки</string>
     <string name="devices_detected">Обнаружено</string>
     <string name="devices_looking">Ищем устройства…</string>
-    <string name="devices_looking_detail">Открой «Добавить устройство» на другом телефоне или страницу телефона в Mochy на ТВ</string>
+    <string name="devices_looking_detail">Открой «Добавить устройство» на другом телефоне или страницу телефона в Gene на ТВ</string>
     <string name="devices_connect">Подключить</string>
     <string name="devices_or">Или</string>
     <string name="devices_enter_code">Ввести код</string>
@@ -175,13 +175,13 @@
     <string name="devices_wrong_code">Код не подошёл. Проверь другой экран и повтори.</string>
     <string name="devices_pair_full">У одного из вас уже 10 устройств. Сначала отвяжи одно.</string>
     <string name="devices_pair_failed">Не удалось связаться. Убедись, что оба устройства в одной сети Wi-Fi.</string>
-    <string name="devices_pair_outdated">На том устройстве старая версия Mochy. Обнови её и повтори ввод кода</string>
+    <string name="devices_pair_outdated">На том устройстве старая версия Gene. Обнови её и повтори ввод кода</string>
     <string name="remote_controlling">Управление: %1$s</string>
     <string name="remote_stop">Прекратить управление</string>
     <string name="remote_playing">Играет</string>
     <string name="remote_paused">Пауза</string>
     <string name="remote_connecting">Спрашиваем, что играет…</string>
-    <string name="remote_unreachable">Сейчас не получается связаться. Mochy на нём открыт?</string>
+    <string name="remote_unreachable">Сейчас не получается связаться. Gene на нём открыт?</string>
     <string name="remote_up_next">Далее</string>
     <string name="remote_hand_over">Играть очередь этого телефона на %1$s</string>
     <string name="remote_queued_on">Добавлено в очередь на %1$s</string>
@@ -193,7 +193,7 @@
     <string name="remote_remove_from_queue">Убрать из очереди</string>
     <string name="remote_settings_on">Настройки на %1$s</string>
     <string name="remote_settings_loading">Получаем настройки…</string>
-    <string name="remote_settings_failed">Не удалось получить настройки. Убедись, что Mochy открыт там и разрешает управление с этого телефона.</string>
+    <string name="remote_settings_failed">Не удалось получить настройки. Убедись, что Gene открыт там и разрешает управление с этого телефона.</string>
     <string name="remote_settings_retry">Повторить</string>
     <string name="remote_setting_failed">Не удалось изменить это на %1$s</string>
     <string name="remote_seconds">%1$d с</string>

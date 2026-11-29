@@ -437,6 +437,7 @@ class MainActivity : ComponentActivity() {
         introRequested = savedInstanceState == null && intent?.action == Intent.ACTION_MAIN
         if (introRequested) LaunchGate.begin() else LaunchGate.skip()
         // kept in step with the icon in use, in case it was switched some way other than customisation
+        runCatching { com.mochyy.mochymusic.utils.AppIcons.migrate(this) }
         com.mochyy.mochymusic.utils.AppIcons.syncSplash(this)
         // the first start after an import says so once the intro is out of the way
         com.mochyy.mochymusic.importer.transfer.TransferRestore.takeRestoredNote(this)?.let { note ->
@@ -951,9 +952,6 @@ class MainActivity : ComponentActivity() {
                         onOpenDevSpace = { personIndex ->
                             navController.navigate("developer_space?person=$personIndex")
                         },
-                    )
-                    com.mochyy.mochymusic.ui.screens.donate.DonatePromptScheduler(
-                        enabled = setupCompleted && onboardedHere && !forceShowSetup,
                     )
                         SetupWizardContainer(
                             isVisible = !setupCompleted || !onboardedHere || forceShowSetup,

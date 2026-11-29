@@ -559,7 +559,6 @@ internal fun SettingsSections(
             SettingsLinkRow(stringResource(R.string.audio_quality), stringResource(R.string.mset_quality_sub), R.drawable.music_note, selected == "audio_quality", { open("audio_quality") })
             SettingsLinkRow(stringResource(R.string.mset_equalizer), stringResource(R.string.mset_equalizer_sub), R.drawable.equalizer, selected == "equalizer", { open("equalizer") })
             SettingsLinkRow(stringResource(R.string.settings_playback_category), stringResource(R.string.mset_playback_sub), R.drawable.speed, selected == PlaybackSettingsRoute, { open(PlaybackSettingsRoute) })
-            SettingsLinkRow(stringResource(R.string.mset_crossfade), stringResource(R.string.mset_crossfade_sub), R.drawable.timer, selected == "crossmix_settings", { open("crossmix_settings") })
             SettingsLinkRow(stringResource(R.string.settings_audio_lab_category), stringResource(R.string.mset_audio_lab_sub), R.drawable.tune, selected == "audio_lab", { open("audio_lab") }, last = true)
         }
 

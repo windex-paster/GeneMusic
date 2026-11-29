@@ -19,4 +19,5 @@
     <color name="app_icon_custom_pink">#E93D82</color>
     <color name="app_icon_custom_graphite">#2E3135</color>
     <color name="app_icon_custom_cream">#F1E7D0</color>
+    <string name="app_icon_gene_title">Icon %1$d</string>
 </resources>

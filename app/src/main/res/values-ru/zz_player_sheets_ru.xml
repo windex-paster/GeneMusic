@@ -199,7 +199,7 @@
     <string name="ps_action_download">Скачать</string>
     <string name="ps_action_add_to_playlist">Добавить в плейлист</string>
     <string name="ps_extras_screen_can_sleep">Экран снова может гаснуть</string>
-    <string name="ps_extras_screen_stays_on">Экран не гаснет, пока открыт Mochy</string>
+    <string name="ps_extras_screen_stays_on">Экран не гаснет, пока открыт Gene</string>
     <string name="ps_extras_download_removed">Загрузка удалена</string>
     <string name="ps_extras_download_stopped">Загрузка остановлена</string>
     <string name="ps_extras_downloading">Скачиваем «%1$s»</string>

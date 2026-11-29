@@ -59,8 +59,8 @@ jobs:
         run: |
           TAG="${TAG:-build-${{ github.run_number }}}"
           APK=$(ls app/build/outputs/apk/universalGms/fork/*.apk | head -n 1)
-          cp "$APK" "Mochy-$TAG.apk"
-          gh release create "$TAG" "Mochy-$TAG.apk" \
-            --title "Mochy $TAG" \
-            --notes "Mochy with SoundCloud, Yandex Music and the other changes of this fork. Built from ${{ github.sha }}." \
+          cp "$APK" "Gene-$TAG.apk"
+          gh release create "$TAG" "Gene-$TAG.apk" \
+            --title "Gene $TAG" \
+            --notes "Gene with SoundCloud, Yandex Music and the other changes of this fork. Built from ${{ github.sha }}." \
             --target "${{ github.sha }}"

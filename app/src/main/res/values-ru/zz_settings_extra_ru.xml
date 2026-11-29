@@ -16,7 +16,7 @@
     <string name="experimental_force_yt_blur_desc">Заменяет значение по умолчанию (120 px); может нагрузить GPU</string>
     <string name="experimental_force_recap_title">Принудительно показывать итоги месяца</string>
     <string name="experimental_force_recap_desc">Открыть итоги раньше срока</string>
-    <string name="experimental_force_recap_detail">Открыть итоги за карточкой Mochy прямо сейчас, не дожидаясь 3-го числа или 10 треков</string>
+    <string name="experimental_force_recap_detail">Открыть итоги за карточкой Gene прямо сейчас, не дожидаясь 3-го числа или 10 треков</string>
     <string name="experimental_big_disc_title">Стили больших дисков на обложке</string>
     <string name="experimental_big_disc_desc">Не закончено — огромные диски, выходящие за экран</string>
     <string name="experimental_music_haptics_title">Вибрация под музыку</string>
@@ -40,7 +40,7 @@
     <string name="cipher_status_not_loaded">Не загружен</string>
     <string name="cipher_status_stale">Устарел — обновится при следующем воспроизведении</string>
     <string name="cipher_status_ready">Готов</string>
-    <string name="cipher_card_description">YouTube подписывает ссылки на потоки скриптом плеера, который периодически меняется. Mochy кэширует этот скрипт и сам скачивает его заново.</string>
+    <string name="cipher_card_description">YouTube подписывает ссылки на потоки скриптом плеера, который периодически меняется. Gene кэширует этот скрипт и сам скачивает его заново.</string>
     <string name="cipher_player_id">ID плеера</string>
     <string name="cipher_last_updated">Последнее обновление</string>
     <string name="cipher_script_size">Размер скрипта</string>
@@ -103,10 +103,10 @@
     <string name="discord_no_browser_toast">Нет браузера, чтобы открыть страницу входа Discord.</string>
     <string name="discord_settings_title">Discord</string>
     <string name="discord_subtitle_rich_presence">Rich presence в твоём профиле</string>
-    <string name="discord_status_not_configured">Не настроено в этой сборке Mochy</string>
+    <string name="discord_status_not_configured">Не настроено в этой сборке Gene</string>
     <string name="discord_status_signing_in">Вход…</string>
     <string name="discord_status_login_below">Войди ниже, чтобы включить</string>
-    <string name="discord_status_off">Выключено, в профиле ничего от Mochy не показывается</string>
+    <string name="discord_status_off">Выключено, в профиле ничего от Gene не показывается</string>
     <string name="discord_status_live">Сейчас в твоём профиле</string>
     <string name="discord_status_connecting">Подключение к Discord…</string>
     <string name="discord_status_retrying">Не удаётся связаться с Discord. Пробую снова…</string>
@@ -143,7 +143,7 @@
     <string name="discord_cd_close">Закрыть</string>
     <string name="discord_spin_full_turn">Один полный оборот</string>
     <string name="discord_spin_smoothness">Плавность</string>
-    <string name="discord_spin_note">Вращается бесконечно. Discord показывает только картинки из интернета, поэтому Mochy делает GIF из обложки и кладёт его на бесплатный файлообменник (uguu.se, он удаляет файл через три часа). Чем медленнее и плавнее вращение, тем больше GIF и тем дольше он появляется; пока вместо него показывается неподвижная обложка. 50 кадров/с — самая плавная скорость для GIF.</string>
+    <string name="discord_spin_note">Вращается бесконечно. Discord показывает только картинки из интернета, поэтому Gene делает GIF из обложки и кладёт его на бесплатный файлообменник (uguu.se, он удаляет файл через три часа). Чем медленнее и плавнее вращение, тем больше GIF и тем дольше он появляется; пока вместо него показывается неподвижная обложка. 50 кадров/с — самая плавная скорость для GIF.</string>
     <string name="discord_placeholder_list_title">Список подстановок</string>
     <string name="discord_placeholder_example_title">Например, это название активности</string>
     <string name="discord_placeholder_shows_up_as">выглядит как</string>
@@ -155,7 +155,7 @@
     <string name="discord_image_artwork">Обложка трека</string>
     <string name="discord_image_artist">Фото исполнителя</string>
     <string name="discord_image_playback_status">Статус воспроизведения</string>
-    <string name="discord_image_app_logo">Логотип Mochy</string>
+    <string name="discord_image_app_logo">Логотип Gene</string>
     <string name="discord_image_spinning_artist">Вращающееся фото исполнителя</string>
     <string name="discord_image_spinning_artwork">Вращающаяся обложка</string>
     <string name="discord_image_custom">Твоя картинка</string>
@@ -163,11 +163,11 @@
     <string name="discord_target_spotify">Spotify</string>
     <string name="discord_target_apple_music">Apple Music</string>
     <string name="discord_target_tidal">Tidal</string>
-    <string name="discord_target_mochy">Mochy на GitHub</string>
+    <string name="discord_target_mochy">Gene на GitHub</string>
     <string name="discord_ph_name">Название трека</string>
     <string name="discord_ph_artist">Имя исполнителя</string>
     <string name="discord_ph_album">Альбом</string>
-    <string name="discord_ph_app">Mochy</string>
+    <string name="discord_ph_app">Gene</string>
     <string name="discord_ph_quality">Формат и битрейт, например OPUS · 160 kbps</string>
     <string name="discord_ph_apple">Логотип Apple (его покажут только устройства Apple)</string>
     <string name="discord_enable_rich_presence">Включить rich presence</string>

@@ -409,26 +409,13 @@ fun SetupWizardScreen(
                             onBack = { if (sessionState is AccountImportState.Reading) session?.cancelReading() else back() },
                         )
 
-                        Step.Profile -> ProfilePage(
-                            username = username,
-                            onUsernameChange = { username = it },
-                            photo = profilePicUri,
-                            onPhotoClick = {
-                                val existing = lastPickedUri
-                                if (existing != null) selectedUncroppedUri = existing else openPhotoPicker()
-                            },
-                            cardNumber = vm.cardNumber,
-                            joinedText = stringResource(R.string.profile_joined_at, vm.joinedDateText),
-                            onNext = { if (username.isNotBlank()) go(Step.Hello) },
-                        )
-
-                        Step.Hello -> HelloCardStep(
-                            card = card,
-                            onProbe = vm::onBlurProbe,
-                            onFinished = {
-                                go(afterHello(), replaceCurrent = true)
-                            },
-                        )
+                        // the profile card's name page and the hello card are gone: the account's own name (or Gene) is used and the flow moves straight on
+                        Step.Profile, Step.Hello -> LaunchedEffect(Unit) {
+                            if (username.isBlank()) vm.accountName()?.let { username = it }
+                            if (username.isBlank()) username = "Gene"
+                            if (profilePicUri == null) vm.accountPhoto()?.let { profilePicUri = it }
+                            go(afterHello(), replaceCurrent = true)
+                        }
 
                         Step.BlurWarning -> BlurWarningPage(
                             disableBlur = disableBlur,

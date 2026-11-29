@@ -44,7 +44,7 @@
     <string name="scrobble_keys_set">Свой ключ задан. Нажми, чтобы изменить</string>
     <string name="scrobble_keys_unset">Нужен для входа: в этой сборке нет своего ключа</string>
     <string name="scrobble_keys_title">API-ключ %1$s</string>
-    <string name="scrobble_keys_body">В этой сборке Mochy нет собственного ключа %1$s, поэтому для входа нужен твой. Он бесплатный и делается за минуту; хранится только на этом телефоне, в защищённом виде, как остальные секреты.</string>
+    <string name="scrobble_keys_body">В этой сборке Gene нет собственного ключа %1$s, поэтому для входа нужен твой. Он бесплатный и делается за минуту; хранится только на этом телефоне, в защищённом виде, как остальные секреты.</string>
     <string name="scrobble_keys_key">API-ключ</string>
     <string name="scrobble_keys_key_hint">Вставь API-ключ</string>
     <string name="scrobble_keys_secret">Секрет (Shared secret)</string>
