@@ -367,59 +367,66 @@ private fun LazyListScope.libraryAllTab(
         }
     }
 
-    item(key = "categories") {
-        LibraryCardGrid(
-            listOf(
-                LibraryCardEntry(stringResource(R.string.songs), songs.size, songs.take(4).map { it.song.thumbnailUrl }, {
-                    navController.navigate("library/songs")
-                }),
-                LibraryCardEntry(stringResource(R.string.playlists), playlists, playlistCovers, { navController.navigate("library/playlists") }),
-                LibraryCardEntry(stringResource(R.string.albums), albums, albumCovers, { navController.navigate("library/albums") }),
-                LibraryCardEntry(stringResource(R.string.artists), artists, artistCovers, { navController.navigate("library/artists") }, roundCovers = true),
-            ),
-        )
-        Spacer(modifier = Modifier.height(10.dp))
-    }
-
-    if (songs.isNotEmpty()) {
-        item(key = "recently_added") {
-            LibraryWideCard(
-                title = stringResource(R.string.library_recently_added),
-                count = songs.size,
-                covers = songs.take(4).map { it.song.thumbnailUrl },
-                onClick = { navController.navigate("library/added") },
-                modifier = Modifier.padding(horizontal = SearchHorizontalPadding),
-            )
-            Spacer(modifier = Modifier.height(10.dp))
-        }
-    }
-
-    if (likedSongs.isNotEmpty()) {
-        item(key = "liked_songs") {
-            LibraryWideCard(
-                title = stringResource(R.string.liked),
-                count = likedSongs.size,
-                covers = likedSongs.take(4).map { it.song.thumbnailUrl },
-                onClick = { navController.navigate("auto_playlist/liked") },
-                sharedElementKey = "playlist-liked",
-                art = { LikedCover(it) },
-                modifier = Modifier.padding(horizontal = SearchHorizontalPadding),
-            )
-        }
-    }
-
-    // the songs marked "don't recommend", always there so the page can be reached
-    item(key = "dislikes") {
+    // the cards are blocks the page lets you arrange: hold one to move it, drag its corner to resize it
+    item(key = "blocks") {
         val dislikeVersion by com.mochyy.mochymusic.utils.NotRecommended.version.collectAsState()
         val dislikes = remember(dislikeVersion) { com.mochyy.mochymusic.utils.NotRecommended.entries() }
-        Spacer(modifier = Modifier.height(10.dp))
-        LibraryWideCard(
-            title = stringResource(R.string.dislikes_card),
-            count = dislikes.size,
-            covers = dislikes.take(4).mapNotNull { it.thumbnail },
-            onClick = { navController.navigate("dislikes") },
-            modifier = Modifier.padding(horizontal = SearchHorizontalPadding),
-        )
+        val songsTitle = stringResource(R.string.songs)
+        val playlistsTitle = stringResource(R.string.playlists)
+        val albumsTitle = stringResource(R.string.albums)
+        val artistsTitle = stringResource(R.string.artists)
+        val recentTitle = stringResource(R.string.library_recently_added)
+        val likedTitle = stringResource(R.string.liked)
+        val dislikesTitle = stringResource(R.string.dislikes_card)
+        val blocks = buildList {
+            add(LibraryBlock("songs") { m ->
+                LibraryCategoryCard(songsTitle, songs.size, songs.take(4).map { it.song.thumbnailUrl }, { navController.navigate("library/songs") }, m)
+            })
+            add(LibraryBlock("playlists") { m ->
+                LibraryCategoryCard(playlistsTitle, playlists, playlistCovers, { navController.navigate("library/playlists") }, m)
+            })
+            add(LibraryBlock("albums") { m ->
+                LibraryCategoryCard(albumsTitle, albums, albumCovers, { navController.navigate("library/albums") }, m)
+            })
+            add(LibraryBlock("artists") { m ->
+                LibraryCategoryCard(artistsTitle, artists, artistCovers, { navController.navigate("library/artists") }, m, roundCovers = true)
+            })
+            if (songs.isNotEmpty()) {
+                add(LibraryBlock("recent") { m ->
+                    LibraryWideCard(
+                        title = recentTitle,
+                        count = songs.size,
+                        covers = songs.take(4).map { it.song.thumbnailUrl },
+                        onClick = { navController.navigate("library/added") },
+                        modifier = m,
+                    )
+                })
+            }
+            if (likedSongs.isNotEmpty()) {
+                add(LibraryBlock("liked") { m ->
+                    LibraryWideCard(
+                        title = likedTitle,
+                        count = likedSongs.size,
+                        covers = likedSongs.take(4).map { it.song.thumbnailUrl },
+                        onClick = { navController.navigate("auto_playlist/liked") },
+                        sharedElementKey = "playlist-liked",
+                        art = { LikedCover(it) },
+                        modifier = m,
+                    )
+                })
+            }
+            // the songs marked "don't recommend", always there so the page can be reached
+            add(LibraryBlock("dislikes") { m ->
+                LibraryWideCard(
+                    title = dislikesTitle,
+                    count = dislikes.size,
+                    covers = dislikes.take(4).mapNotNull { it.thumbnail },
+                    onClick = { navController.navigate("dislikes") },
+                    modifier = m,
+                )
+            })
+        }
+        LibraryBlocksGrid(blocks)
     }
 }
 

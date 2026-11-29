@@ -140,23 +140,18 @@ private fun <T> layoutOf(
     } else {
         pairs.filter { (_, e) -> e.title.contains(q, ignoreCase = true) || e.subtitle?.contains(q, ignoreCase = true) == true }
     }
-    val sections = indexSections(visible) { it.second.title }
-    val rows = ArrayList<CollectionRow<T>>(visible.size + sections.size)
-    val firstRowOf = HashMap<String, Int>()
-    sections.forEach { (section, entries) ->
-        firstRowOf[section.key] = rows.size
-        rows += CollectionRow.Letter(section)
-        if (grid) {
-            entries.chunked(GridColumns).forEachIndexed { i, chunk -> rows += CollectionRow.Tiles("t_${section.key}_$i", chunk) }
-        } else {
-            entries.forEach { (item, entry) -> rows += CollectionRow.Single(item, entry) }
-        }
+    // one run in the order the list came in: no letters between the rows and no rail beside them
+    val rows = ArrayList<CollectionRow<T>>(visible.size)
+    if (grid) {
+        visible.chunked(GridColumns).forEachIndexed { i, chunk -> rows += CollectionRow.Tiles("t_$i", chunk) }
+    } else {
+        visible.forEach { (item, entry) -> rows += CollectionRow.Single(item, entry) }
     }
     return CollectionLayout(
         rows = rows,
-        ordered = sections.flatMap { (_, entries) -> entries.map { it.first } },
-        sections = sections.map { it.first },
-        firstRowOf = firstRowOf,
+        ordered = visible.map { it.first },
+        sections = emptyList(),
+        firstRowOf = emptyMap(),
         count = items.size,
         totalSeconds = secondsOf?.let { seconds -> items.sumOf(seconds) } ?: 0,
         coverUrl = pairs.firstNotNullOfOrNull { it.second.thumbnailUrl?.takeIf(String::isNotEmpty) },
@@ -248,6 +243,7 @@ fun <T> LibraryCollectionPage(
             val thisQueue = queueTitle.value == title
             PlaylistHeader(
                 title = title,
+                compact = true,
                 creators = emptyList(),
                 stats = stats,
                 isPlaying = thisQueue && isPlaying.value,

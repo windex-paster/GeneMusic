@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="library_blocks_hint">Перетаскивайте блок, чтобы переставить, тяните за угол, чтобы изменить размер</string>
+    <string name="library_blocks_reset">Сбросить</string>
+    <string name="library_blocks_done">Готово</string>
+</resources>

@@ -434,7 +434,8 @@ class MainActivity : ComponentActivity() {
             finish()
             return
         }
-        introRequested = savedInstanceState == null && intent?.action == Intent.ACTION_MAIN
+        // the launch intro (the old logo morphing into home's) is gone: the app opens straight onto home
+        introRequested = false
         if (introRequested) LaunchGate.begin() else LaunchGate.skip()
         // kept in step with the icon in use, in case it was switched some way other than customisation
         runCatching { com.mochyy.mochymusic.utils.AppIcons.migrate(this) }

@@ -78,23 +78,19 @@ private fun songLayout(songs: List<Song>, query: String): SongLayout {
     } else {
         songs.filter { song -> song.song.title.contains(q, true) || song.artists.any { it.name.contains(q, true) } }
     }
-    val rows = ArrayList<SongRow>(visible.size + 30)
+    // one run in the order the songs came in: no letters between the rows and no rail beside them
+    val rows = ArrayList<SongRow>(visible.size)
     val ordered = ArrayList<Song>(visible.size)
-    val sections = ArrayList<IndexSection>()
-    val firstRowOf = HashMap<String, Int>()
-    indexSections(visible) { it.song.title }.forEach { (section, entries) ->
-        sections += section
-        firstRowOf[section.key] = rows.size
-        rows += SongRow.Heading("h_${section.key}", section.label)
-        entries.forEach { song ->
-            val subtitle = listOfNotNull(
-                song.artists.joinToString { it.name }.ifBlank { null },
-                song.song.duration.takeIf { it > 0 }?.let { makeTimeString(it * 1000L) },
-            ).joinToString(" • ")
-            rows += SongRow.Track(song, subtitle)
-            ordered += song
-        }
+    visible.forEach { song ->
+        val subtitle = listOfNotNull(
+            song.artists.joinToString { it.name }.ifBlank { null },
+            song.song.duration.takeIf { it > 0 }?.let { makeTimeString(it * 1000L) },
+        ).joinToString(" • ")
+        rows += SongRow.Track(song, subtitle)
+        ordered += song
     }
+    val sections = emptyList<IndexSection>()
+    val firstRowOf = emptyMap<String, Int>()
     return SongLayout(rows, ordered, sections, firstRowOf)
 }
 

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="library_blocks_hint">Drag a block to move it, drag its corner to resize</string>
+    <string name="library_blocks_reset">Reset</string>
+    <string name="library_blocks_done">Done</string>
+</resources>

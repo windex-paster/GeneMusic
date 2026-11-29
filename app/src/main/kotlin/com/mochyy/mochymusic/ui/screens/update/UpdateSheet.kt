@@ -209,7 +209,7 @@ private fun ColumnScope.UpdateSheetContent(
     Box(Modifier.fillMaxWidth()) {
         // centred just inside the sheet's top-right corner so its edge cuts the ring off, no size of its own so it never pushes content around
         VersionRing(
-            text = "MOCHY $installed",
+            text = "GENE $installed",
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .layout { measurable, constraints ->
@@ -283,38 +283,10 @@ private fun ColumnScope.UpdateSheetContent(
                         )
                     }
                 }
-                if (channel == UpdateChannel.Release) {
-                    ActionRow(
-                        icon = R.drawable.bedtime,
-                        label = stringResource(R.string.channel_switch_to_nightly),
-                        onClick = { popup.showPathChangeSheet(toNightly = true) { switchTo(UpdateChannel.Nightly) } },
-                    )
-                } else {
-                    val canLeave = canLeaveNightly(latestRelease)
-                    ActionRow(
-                        icon = R.drawable.update,
-                        label = stringResource(R.string.channel_switch_to_release),
-                        hint = if (canLeave) null else stringResource(R.string.channel_release_waits),
-                        enabled = canLeave,
-                        onClick = {
-                            // nothing nightly installed yet, so there's nothing to warn about
-                            if (installedIsNightly) {
-                                popup.showPathChangeSheet(toNightly = false) { switchTo(UpdateChannel.Release) }
-                            } else {
-                                switchTo(UpdateChannel.Release)
-                            }
-                        },
-                    )
-                }
                 ActionRow(
                     icon = R.drawable.info,
                     label = stringResource(R.string.about_app),
                     onClick = { popup.showAboutSheet(onOpenDevSpace = onOpenDevSpace) },
-                )
-                ActionRow(
-                    icon = R.drawable.favorite,
-                    label = stringResource(R.string.update_help_us),
-                    onClick = { popup.showSupportSheet() },
                 )
             }
             Spacer(Modifier.height(6.dp))
