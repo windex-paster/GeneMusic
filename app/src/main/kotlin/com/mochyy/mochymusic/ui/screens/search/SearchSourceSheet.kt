@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -36,32 +37,49 @@ import androidx.compose.ui.unit.sp
 import com.mochyy.mochymusic.R
 import com.mochyy.mochymusic.ui.component.RemoteFocus
 
-/** the round button beside the search field: the picture of the place being searched */
+/**
+ * One block beside the search field holding two buttons: the place being searched (its own picture)
+ * and the song listener (Shazam's). Both logos are the same size.
+ */
 @Composable
-internal fun SearchSourceCircle(current: SearchSourceChoice, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    Box(
-        contentAlignment = Alignment.Center,
+internal fun SearchSourcePill(
+    current: SearchSourceChoice?,
+    onSource: () -> Unit,
+    onShazam: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    androidx.compose.foundation.layout.Row(
+        verticalAlignment = Alignment.CenterVertically,
         modifier = modifier
-            .size(SearchFieldHeight)
-            .clip(CircleShape)
-            .background(SearchColors.Field)
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = RemoteFocus, onClick = onClick),
+            .size(width = if (current != null) 112.dp else 56.dp, height = SearchFieldHeight)
+            .clip(RoundedCornerShape(SearchFieldHeight / 2))
+            .background(SearchColors.Field),
     ) {
-        SearchSourceLogo(current, 28.dp)
+        if (current != null) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = RemoteFocus, onClick = onSource),
+            ) {
+                SearchSourceLogo(current, 28.dp)
+            }
+        }
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight()
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = RemoteFocus, onClick = onShazam),
+        ) {
+            androidx.compose.foundation.Image(
+                painter = painterResource(R.drawable.shazam_logo),
+                contentDescription = androidx.compose.ui.res.stringResource(R.string.shazam_cd),
+                modifier = Modifier.size(28.dp),
+            )
+        }
     }
-}
-
-/** the round button that listens for a song playing nearby: Shazam's own blue disc and S */
-@Composable
-internal fun SearchShazamCircle(onClick: () -> Unit, modifier: Modifier = Modifier) {
-    androidx.compose.foundation.Image(
-        painter = painterResource(R.drawable.shazam_logo),
-        contentDescription = androidx.compose.ui.res.stringResource(R.string.shazam_cd),
-        modifier = modifier
-            .size(SearchFieldHeight)
-            .clip(CircleShape)
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = RemoteFocus, onClick = onClick),
-    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

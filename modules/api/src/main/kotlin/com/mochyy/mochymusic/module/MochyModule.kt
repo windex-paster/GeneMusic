@@ -407,6 +407,12 @@ interface BrowsableSourceModule : SourceModule {
     /** songs the service lists as like the one with [id], for its radio; empty when it has none or doesn't say */
     suspend fun related(id: String, limit: Int = 30): List<SearchHit> = emptyList()
 
+    /** the service's own endless radio made for the listener (Yandex's "My Wave"); null when it has none */
+    val waveSpec: WaveSpec? get() = null
+
+    /** the next songs of that radio with the listener's [settings] (a group's key to an option's id); [after] are the ids played last, newest at the end */
+    suspend fun waveTracks(settings: Map<String, String>, after: List<String> = emptyList()): List<SearchHit> = emptyList()
+
     /** the kinds of things besides songs this service's search can find; empty when it only has songs */
     val entryKinds: List<EntryKind> get() = emptyList()
 
@@ -416,6 +422,15 @@ interface BrowsableSourceModule : SourceModule {
     /** the songs of an artist, album or playlist, by the [SourceEntry.id] its search gave */
     suspend fun entryTracks(kind: EntryKind, id: String): List<SearchHit> = emptyList()
 }
+
+/** one choice in a group of a wave's settings; [id] is what the service is told, [label] what it's called in English */
+data class WaveOption(val id: String, val label: String)
+
+/** a row of exclusive choices in a wave's settings ("Mood") */
+data class WaveGroup(val key: String, val label: String, val options: List<WaveOption>)
+
+/** what a service's wave offers: its name, its groups of settings and the option each starts on */
+data class WaveSpec(val label: String, val groups: List<WaveGroup>, val defaults: Map<String, String>)
 
 enum class EntryKind { Artist, Album, Playlist }
 

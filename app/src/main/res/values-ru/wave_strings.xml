@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wave_title">Волна</string>
+    <string name="wave_tagline">Музыка, подобранная под ваш вкус</string>
+    <string name="wave_play">Включить волну</string>
+    <string name="wave_tune">Настройки волны</string>
+    <string name="wave_group_diversity">Подбор</string>
+    <string name="wave_group_mood">Настроения</string>
+    <string name="wave_group_language">Язык</string>
+    <string name="wave_opt_favorite">Знакомое</string>
+    <string name="wave_opt_default">Вперемешку</string>
+    <string name="wave_opt_discover">Новое</string>
+    <string name="wave_opt_all">Обычная</string>
+    <string name="wave_opt_calm">Спокойная</string>
+    <string name="wave_opt_fun">Радостная</string>
+    <string name="wave_opt_active">Хайп</string>
+    <string name="wave_opt_sad">Грустная</string>
+    <string name="wave_opt_any">Любой</string>
+</resources>

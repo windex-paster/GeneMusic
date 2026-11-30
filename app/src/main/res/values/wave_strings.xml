@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wave_title">Wave</string>
+    <string name="wave_tagline">Music picked for your taste</string>
+    <string name="wave_play">Play the wave</string>
+    <string name="wave_tune">Wave settings</string>
+    <string name="wave_group_diversity">Mix</string>
+    <string name="wave_group_mood">Moods</string>
+    <string name="wave_group_language">Language</string>
+    <string name="wave_opt_favorite">Familiar</string>
+    <string name="wave_opt_default">Mixed</string>
+    <string name="wave_opt_discover">New</string>
+    <string name="wave_opt_all">Usual</string>
+    <string name="wave_opt_calm">Calm</string>
+    <string name="wave_opt_fun">Happy</string>
+    <string name="wave_opt_active">Hype</string>
+    <string name="wave_opt_sad">Sad</string>
+    <string name="wave_opt_any">Any</string>
+</resources>

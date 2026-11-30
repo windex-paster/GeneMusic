@@ -1444,6 +1444,10 @@ fun HomeScreen(
                 }
 
                 // nothing but bones while the launch intro plays; the rows reveal once it lands
+                // a service's own endless radio, when an installed one has it
+                if (!launchHold) item(key = "wave", contentType = "wave") {
+                    com.mochyy.mochymusic.ui.screens.wave.WaveCard()
+                }
                 if (!launchHold) homeSections.forEach { section ->
                     when (section) {
                         HomeSection.Pinned -> {

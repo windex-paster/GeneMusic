@@ -600,15 +600,11 @@ fun OnlineSearchResult(
                 },
                 // the place to search and the song listener are round buttons beside the field
                 outside = {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        if (sourceChoices.size > 1) {
-                            SearchSourceCircle(
-                                current = sourceChoices[sourceIndexNow + 1],
-                                onClick = { sourceMenu = true },
-                            )
-                        }
-                        SearchShazamCircle(onClick = { shazamOpen = true })
-                    }
+                    SearchSourcePill(
+                        current = sourceChoices.getOrNull(sourceIndexNow + 1)?.takeIf { sourceChoices.size > 1 },
+                        onSource = { sourceMenu = true },
+                        onShazam = { shazamOpen = true },
+                    )
                 },
             )
         }

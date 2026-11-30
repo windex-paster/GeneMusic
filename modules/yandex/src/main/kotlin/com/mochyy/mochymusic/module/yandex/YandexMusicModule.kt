@@ -21,6 +21,9 @@ import com.mochyy.mochymusic.module.StreamOption
 import com.mochyy.mochymusic.module.StreamFormat
 import com.mochyy.mochymusic.module.TrackMatcher
 import com.mochyy.mochymusic.module.TrackQuery
+import com.mochyy.mochymusic.module.WaveGroup
+import com.mochyy.mochymusic.module.WaveOption
+import com.mochyy.mochymusic.module.WaveSpec
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -146,6 +149,38 @@ class YandexMusicModule : BrowsableSourceModule, ModuleFields, com.mochyy.mochym
         }.getOrNull() ?: return emptyList()
         val own = id.substringBefore(':')
         return tracks.mapNotNull { (it as? JsonObject)?.let(::hitOf) }.filter { it.id.substringBefore(':') != own }.take(limit)
+    }
+
+    // ---- the wave -------------------------------------------------------------------------------
+
+    override val waveSpec = WaveSpec(
+        label = "My Wave",
+        groups = listOf(
+            WaveGroup("diversity", "Mix", listOf(WaveOption("favorite", "Familiar"), WaveOption("default", "Mixed"), WaveOption("discover", "New"))),
+            WaveGroup(
+                "moodEnergy", "Mood",
+                listOf(WaveOption("all", "Usual"), WaveOption("calm", "Calm"), WaveOption("fun", "Happy"), WaveOption("active", "Hype"), WaveOption("sad", "Sad")),
+            ),
+            WaveGroup("language", "Language", listOf(WaveOption("any", "Any"), WaveOption("russian", "Russian"), WaveOption("not-russian", "Foreign"))),
+        ),
+        defaults = mapOf("diversity" to "default", "moodEnergy" to "all", "language" to "any"),
+    )
+
+    override suspend fun waveTracks(settings: Map<String, String>, after: List<String>): List<SearchHit> {
+        // what was picked goes to the station first; a refusal here only leaves the wave on its old settings
+        val chosen = buildString {
+            append("{\"moodEnergy\":\"").append(settings["moodEnergy"] ?: "all")
+            append("\",\"diversity\":\"").append(settings["diversity"] ?: "default").append("\"")
+            settings["language"]?.takeIf { it != "any" }?.let { append(",\"language\":\"").append(it).append("\"") }
+            append("}")
+        }
+        runCatching { apiPost("the wave's settings", "$Api/rotor/station/user:onyourwave/settings2", chosen) }
+        val queue = after.lastOrNull()?.let { "&queue=${enc(it)}" }.orEmpty()
+        val body = apiGet("the wave") { "$Api/rotor/station/user:onyourwave/tracks?settings2=true$queue" }
+        val sequence = runCatching {
+            json.parseToJsonElement(body).jsonObject["result"]?.jsonObject?.get("sequence")?.jsonArray
+        }.getOrNull() ?: return emptyList()
+        return sequence.mapNotNull { ((it as? JsonObject)?.get("track") as? JsonObject)?.let(::hitOf) }
     }
 
     override val entryKinds = listOf(EntryKind.Artist, EntryKind.Album, EntryKind.Playlist)
@@ -501,6 +536,17 @@ class YandexMusicModule : BrowsableSourceModule, ModuleFields, com.mochyy.mochym
             response.code == 451 -> throw ModuleUnavailable("Yandex refuses this connection's region (451). A VPN or proxy that exits outside Russia does that: turn it off for Mochy, or pick a Russian exit")
             else -> throw ModuleUnavailable("Yandex answered ${response.code} for $what")
         }
+    }
+
+    private fun apiPost(what: String, url: String, jsonBody: String): String {
+        val t = token ?: throw ModuleUnavailable("Put your Yandex Music token in this module's settings")
+        val response = try {
+            host.http(HttpRequest(url, method = "POST", headers = headersFor(t, false), body = jsonBody.toByteArray(), contentType = "application/json"))
+        } catch (e: Exception) {
+            throw ModuleUnavailable("Yandex didn't answer for $what")
+        }
+        if (!response.ok) throw ModuleUnavailable("Yandex answered ${response.code} for $what")
+        return response.text
     }
 
     private fun headersFor(t: String, desktop: Boolean) = mapOf(

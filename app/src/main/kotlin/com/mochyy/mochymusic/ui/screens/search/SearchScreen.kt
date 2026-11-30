@@ -422,15 +422,11 @@ fun SearchScreen(
                 onFocusChanged = { focused -> if (focused) active = true },
                 // the place to search and the song listener are round buttons beside the field
                 outside = {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        if (homeSources.size > 1) {
-                            SearchSourceCircle(
-                                current = (homeSources.firstOrNull { it.id == pickedSource } ?: homeSources.first()).choice,
-                                onClick = { sourceSheet = true },
-                            )
-                        }
-                        SearchShazamCircle(onClick = { shazamOpen = true })
-                    }
+                    SearchSourcePill(
+                        current = (homeSources.firstOrNull { it.id == pickedSource } ?: homeSources.firstOrNull())?.choice?.takeIf { homeSources.size > 1 },
+                        onSource = { sourceSheet = true },
+                        onShazam = { shazamOpen = true },
+                    )
                 },
                 readOnlyClick = if (!active) {
                     { active = true }
