@@ -12,6 +12,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -48,6 +50,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layoutId
@@ -143,6 +147,16 @@ internal fun LibraryBlocksGrid(blocks: List<LibraryBlock>, modifier: Modifier = 
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = SearchHorizontalPadding)
+                .pointerInput(Unit) {
+                    // a block held and let go is not a tap: its release is taken before the card under the finger can see it
+                    awaitEachGesture {
+                        awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                        do {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            if (draggingId != null) event.changes.forEach { if (it.changedToUpIgnoreConsumed()) it.consume() }
+                        } while (event.changes.any { it.pressed })
+                    }
+                }
                 .pointerInput(ids) {
                     detectDragGesturesAfterLongPress(
                         onDragStart = { pos ->
@@ -164,7 +178,6 @@ internal fun LibraryBlocksGrid(blocks: List<LibraryBlock>, modifier: Modifier = 
                                 val from = working.indexOfFirst { it.id == id }
                                 val to = working.indexOfFirst { it.id == target }
                                 if (from >= 0 && to >= 0 && from != to) {
-                                    haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
                                     working = working.toMutableList().apply { add(to, removeAt(from)) }
                                 }
                             }
@@ -190,6 +203,9 @@ internal fun LibraryBlocksGrid(blocks: List<LibraryBlock>, modifier: Modifier = 
             val totalHeight by animateIntAsState(slots.height, spring(stiffness = Spring.StiffnessMediumLow), label = "blocksHeight")
 
             Box(Modifier.fillMaxWidth().height(with(density) { totalHeight.toDp() })) {
+                draggingId?.let { id ->
+                    slots.rects[id]?.let { slot -> DropPreview(slot) }
+                }
                 working.forEach { state ->
                     val block = blocks.firstOrNull { it.id == state.id } ?: return@forEach
                     val slot = slots.rects[state.id] ?: return@forEach
@@ -241,6 +257,25 @@ internal fun LibraryBlocksGrid(blocks: List<LibraryBlock>, modifier: Modifier = 
             }
         }
     }
+}
+
+/** where the block in the hand lands if it's let go now: an outline that glides along as the other blocks make room */
+@Composable
+private fun DropPreview(slot: IntRect) {
+    val density = LocalDensity.current
+    val glide = spring<Int>(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)
+    val x by animateIntAsState(slot.left, glide, label = "dropX")
+    val y by animateIntAsState(slot.top, glide, label = "dropY")
+    val w by animateIntAsState(slot.width, glide, label = "dropW")
+    val h by animateIntAsState(slot.height, glide, label = "dropH")
+    Box(
+        Modifier
+            .offset { IntOffset(x, y) }
+            .size(with(density) { w.toDp() }, with(density) { h.toDp() })
+            .clip(RoundedCornerShape(18.dp))
+            .background(Color.White.copy(alpha = 0.07f))
+            .border(1.5.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(18.dp)),
+    )
 }
 
 private class Slots(val rects: Map<String, IntRect>, val height: Int)

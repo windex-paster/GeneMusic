@@ -39,6 +39,12 @@ enum class SeekBarStyle(val displayName: String, @StringRes val labelRes: Int) {
     M3_EXPRESSIVE("Material 3 Expressive 1", R.string.pc_seek_m3_expressive_1),
     M3_EXPRESSIVE_LINE("Material 3 Expressive slider 2", R.string.pc_seek_m3_expressive_2),
     PLAIN("plain", R.string.pc_seek_plain),
+    /** a straight bar with a bar for its thumb, a gap either side */
+    SMOOTH("Smooth", R.string.pc_seek_smooth),
+    /** a thin bar with soft waves rolling over its played part, a dot for its thumb */
+    FLOW("Flow", R.string.pc_seek_flow),
+    /** the bar as a row of upright bars of different heights */
+    BARS("Waveform", R.string.pc_seek_bars),
 }
 
 private const val WaveSpeedMillis = 1400
@@ -106,7 +112,7 @@ fun SeekBarTrack(
     // how far the bar has opened under the finger, 0 to 1; without it the bar springs open on its own while active
     expandProvider: (() -> Float)? = null,
 ) {
-    val wavy = style == SeekBarStyle.M3_EXPRESSIVE || style == SeekBarStyle.M3_EXPRESSIVE_LINE
+    val wavy = style == SeekBarStyle.M3_EXPRESSIVE || style == SeekBarStyle.M3_EXPRESSIVE_LINE || style == SeekBarStyle.FLOW
     val ownExpand = animateFloatAsState(
         targetValue = if (active) 1f else 0f,
         animationSpec = SeekBarExpandSpring,
@@ -148,6 +154,9 @@ fun SeekBarTrack(
         SeekBarStyle.DEFAULT -> 16.dp
         SeekBarStyle.M3_EXPRESSIVE, SeekBarStyle.M3_EXPRESSIVE_LINE -> 20.dp
         SeekBarStyle.PLAIN -> 16.dp
+        SeekBarStyle.SMOOTH -> 20.dp
+        SeekBarStyle.FLOW -> 26.dp
+        SeekBarStyle.BARS -> 30.dp
     }
 
     Canvas(
@@ -165,6 +174,9 @@ fun SeekBarTrack(
         when (style) {
             SeekBarStyle.DEFAULT -> drawDefaultTrack(f, open, activeColor, inactiveColor)
             SeekBarStyle.PLAIN -> drawPlainTrack(f, open, activeColor, inactiveColor)
+            SeekBarStyle.SMOOTH -> drawSmoothTrack(f, open, activeColor, inactiveColor)
+            SeekBarStyle.FLOW -> drawFlowTrack(wavePath, f, open, phase, waveScale, activeColor, inactiveColor)
+            SeekBarStyle.BARS -> drawBarsTrack(f, open, activeColor, inactiveColor)
             SeekBarStyle.M3_EXPRESSIVE -> drawWavyTrack(
                 path = wavePath,
                 fraction = f,
@@ -229,6 +241,89 @@ private fun DrawScope.drawLoadingSweep(progress: Float, color: Color, alpha: Flo
 }
 
 private enum class ThumbShape { ROUND, LINE }
+
+// a straight bar split around a bar-shaped thumb
+private fun DrawScope.drawSmoothTrack(fraction: Float, open: Float, activeColor: Color, inactiveColor: Color) {
+    val y = size.height / 2f
+    val stroke = heldStroke(open).toPx()
+    val gap = 5.dp.toPx()
+    val x = (size.width * fraction).coerceIn(0f, size.width)
+    val thumbW = 4.dp.toPx()
+    val thumbH = (14f + 4f * open).dp.toPx()
+    val activeEnd = x - gap
+    if (activeEnd > stroke / 2f) {
+        drawLine(activeColor, Offset(stroke / 2f, y), Offset(activeEnd, y), strokeWidth = stroke, cap = StrokeCap.Round)
+    }
+    val inactiveStart = x + gap
+    if (inactiveStart < size.width - stroke / 2f) {
+        drawLine(inactiveColor, Offset(inactiveStart, y), Offset(size.width - stroke / 2f, y), strokeWidth = stroke, cap = StrokeCap.Round)
+    }
+    drawRoundRect(
+        color = activeColor,
+        topLeft = Offset(x - thumbW / 2f, y - thumbH / 2f),
+        size = androidx.compose.ui.geometry.Size(thumbW, thumbH),
+        cornerRadius = androidx.compose.ui.geometry.CornerRadius(thumbW / 2f),
+    )
+}
+
+// a thin bar whose played part has soft waves rolling over it, and a dot at the position
+private fun DrawScope.drawFlowTrack(
+    path: Path,
+    fraction: Float,
+    open: Float,
+    phase: Float,
+    waveScale: Float,
+    activeColor: Color,
+    inactiveColor: Color,
+) {
+    val y = size.height / 2f + 3.dp.toPx()
+    val stroke = heldStroke(open).toPx() * 0.75f
+    val x = (size.width * fraction).coerceIn(0f, size.width)
+    drawLine(inactiveColor, Offset(stroke / 2f, y), Offset(size.width - stroke / 2f, y), strokeWidth = stroke, cap = StrokeCap.Round)
+    if (x > stroke / 2f) {
+        // three waves of different lengths and speeds, each fading out toward both ends of the played part
+        val waves = listOf(Triple(1.6f, 1f, 9f), Triple(2.4f, -1.3f, 6.5f), Triple(3.5f, 0.8f, 4.5f))
+        waves.forEachIndexed { index, (cycles, speed, amplitude) ->
+            path.reset()
+            path.moveTo(0f, y)
+            val steps = 48
+            for (i in 0..steps) {
+                val t = i / steps.toFloat()
+                val px = x * t
+                val envelope = sin(Math.PI.toFloat() * t)
+                val lift = (0.5f + 0.5f * sin((t * cycles + phase * speed) * 2f * Math.PI.toFloat())) * amplitude.dp.toPx() * envelope * waveScale
+                path.lineTo(px, y - lift)
+            }
+            path.lineTo(x, y)
+            path.close()
+            drawPath(path, activeColor.copy(alpha = activeColor.alpha * (0.2f - 0.04f * index)))
+        }
+        drawLine(activeColor, Offset(stroke / 2f, y), Offset(x, y), strokeWidth = stroke, cap = StrokeCap.Round)
+    }
+    drawCircle(activeColor, radius = (4.5f + 1.5f * open).dp.toPx(), center = Offset(x.coerceIn(stroke, size.width - stroke), y))
+}
+
+// the bar as upright bars, the played ones bright; their heights are fixed by their place so the same song looks the same every time
+private fun DrawScope.drawBarsTrack(fraction: Float, open: Float, activeColor: Color, inactiveColor: Color) {
+    val barWidth = 3.dp.toPx()
+    val gap = 3.dp.toPx()
+    val count = ((size.width + gap) / (barWidth + gap)).toInt().coerceAtLeast(1)
+    val maxHeight = size.height * (0.78f + 0.2f * open)
+    val centre = size.height / 2f
+    for (i in 0 until count) {
+        val noise = ((sin((i + 1) * 12.9898f) * 43758.547f).let { it - kotlin.math.floor(it) })
+        val h = maxHeight * (0.3f + 0.7f * noise)
+        val x = i * (barWidth + gap) + barWidth / 2f
+        val played = (i + 0.5f) / count <= fraction
+        drawLine(
+            color = if (played) activeColor else inactiveColor,
+            start = Offset(x, centre - h / 2f),
+            end = Offset(x, centre + h / 2f),
+            strokeWidth = barWidth,
+            cap = StrokeCap.Round,
+        )
+    }
+}
 
 // one spring for the bar opening under the finger and everything that moves with it
 val SeekBarExpandSpring = spring<Float>(dampingRatio = 0.72f, stiffness = 520f)

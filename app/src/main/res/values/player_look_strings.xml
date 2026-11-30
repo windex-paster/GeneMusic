@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="customise_player_look">Player</string>
+    <string name="player_look_bg_title">Player background</string>
+    <string name="player_look_bg_none">None</string>
+    <string name="player_look_bg_tint">Tint</string>
+    <string name="player_look_bg_combined">Combined</string>
+    <string name="player_look_bg_cover">Cover</string>
+    <string name="player_look_bg_color">Color</string>
+    <string name="player_look_queue">Queue</string>
+    <string name="player_look_queue_sub">How the queue looks</string>
+    <string name="player_look_queue_normal">Normal</string>
+    <string name="player_look_queue_expanded">Expanded</string>
+    <string name="player_look_title">Title</string>
+    <string name="player_look_title_sub">Where the track name sits</string>
+    <string name="player_look_title_left">Left</string>
+    <string name="player_look_title_center">Centre</string>
+    <string name="player_look_title_right">Right</string>
+    <string name="player_look_seek">Slider</string>
+    <string name="player_look_seek_sub">How the seek bar looks</string>
+    <string name="player_look_seek_classic">Classic</string>
+    <string name="player_look_seek_thin">Thin</string>
+    <string name="player_look_seek_wavy">Wavy</string>
+    <string name="player_look_seek_live">Live wave</string>
+    <string name="player_look_play">Play button</string>
+    <string name="player_look_play_sub">Shape of the play button</string>
+    <string name="player_look_play_circle">Circle</string>
+    <string name="player_look_play_square">Square</string>
+    <string name="player_look_play_plain">Plain</string>
+</resources>

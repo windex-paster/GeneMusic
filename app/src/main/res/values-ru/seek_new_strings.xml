@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pc_seek_smooth">Плавный</string>
+    <string name="pc_seek_flow">Переливы</string>
+    <string name="pc_seek_bars">Волновой</string>
+</resources>

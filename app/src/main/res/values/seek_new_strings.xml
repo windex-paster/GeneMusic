@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pc_seek_smooth">Smooth</string>
+    <string name="pc_seek_flow">Flow</string>
+    <string name="pc_seek_bars">Waveform</string>
+</resources>

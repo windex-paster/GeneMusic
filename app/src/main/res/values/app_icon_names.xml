@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_icon_name_01">Ice</string>
+    <string name="app_icon_name_02">Steel</string>
+    <string name="app_icon_name_03">Neon</string>
+    <string name="app_icon_name_04">Chrome</string>
+    <string name="app_icon_name_05">Aurora</string>
+    <string name="app_icon_name_06">Night</string>
+    <string name="app_icon_name_07">Glitch</string>
+    <string name="app_icon_name_08">Facet</string>
+    <string name="app_icon_name_09">Smoke</string>
+    <string name="app_icon_name_10">Gene</string>
+    <string name="app_icon_name_11">Snow</string>
+    <string name="app_icon_name_12">Laser</string>
+    <string name="app_icon_name_13">Dawn</string>
+    <string name="app_icon_name_14">Layers</string>
+    <string name="app_icon_name_15">Lime</string>
+    <string name="app_icon_name_16">Static</string>
+    <string name="app_icon_name_17">Prism</string>
+    <string name="app_icon_name_18">Sunset</string>
+</resources>

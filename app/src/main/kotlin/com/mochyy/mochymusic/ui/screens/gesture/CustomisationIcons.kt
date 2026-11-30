@@ -156,7 +156,7 @@ private fun PickedIcon(icon: AppIcon, expanded: Boolean, onToggle: () -> Unit) {
             IconArt(icon = icon, picked = true)
             Spacer(Modifier.width(16.dp))
             Text(
-                text = stringResource(R.string.app_icon_gene_title, icon.number),
+                text = stringResource(icon.label),
                 style = CardLabelStyle,
                 color = Color.White,
                 maxLines = 1,

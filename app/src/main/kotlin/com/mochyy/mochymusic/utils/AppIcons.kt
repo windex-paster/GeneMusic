@@ -21,6 +21,8 @@ class AppIcon private constructor(
     val number: Int,
     /** the same picture on a see-through background, for the brand mark the app draws in its own screens */
     @DrawableRes val mark: Int,
+    /** the icon's own short name, shown in the picker */
+    @androidx.annotation.StringRes val label: Int,
 ) {
     companion object {
         private val Art = listOf(
@@ -42,6 +44,27 @@ class AppIcon private constructor(
         R.drawable.gene_icon_16,
         R.drawable.gene_icon_17,
         R.drawable.gene_icon_18,
+        )
+
+        private val Labels = listOf(
+        R.string.app_icon_name_01,
+        R.string.app_icon_name_02,
+        R.string.app_icon_name_03,
+        R.string.app_icon_name_04,
+        R.string.app_icon_name_05,
+        R.string.app_icon_name_06,
+        R.string.app_icon_name_07,
+        R.string.app_icon_name_08,
+        R.string.app_icon_name_09,
+        R.string.app_icon_name_10,
+        R.string.app_icon_name_11,
+        R.string.app_icon_name_12,
+        R.string.app_icon_name_13,
+        R.string.app_icon_name_14,
+        R.string.app_icon_name_15,
+        R.string.app_icon_name_16,
+        R.string.app_icon_name_17,
+        R.string.app_icon_name_18,
         )
 
         private val Marks = listOf(
@@ -66,10 +89,10 @@ class AppIcon private constructor(
         )
 
         // the tenth is the one the app ships with, the plain gradient arrow; its alias is the manifest's default one
-        val Default = AppIcon("Default", "IconDefault", Art[9], R.color.gene_icon_background, 10, Marks[9])
+        val Default = AppIcon("Default", "IconDefault", Art[9], R.color.gene_icon_background, 10, Marks[9], Labels[9])
 
         val entries: List<AppIcon> = Art.mapIndexed { i, art ->
-            if (i == 9) Default else AppIcon("Gene%02d".format(i + 1), "IconGene%02d".format(i + 1), art, R.color.gene_icon_background, i + 1, Marks[i])
+            if (i == 9) Default else AppIcon("Gene%02d".format(i + 1), "IconGene%02d".format(i + 1), art, R.color.gene_icon_background, i + 1, Marks[i], Labels[i])
         }
 
         /** the picker's two rows of nine: the glass and 3d ones, then the flat ones */

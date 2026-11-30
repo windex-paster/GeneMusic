@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_icon_name_01">Лёд</string>
+    <string name="app_icon_name_02">Сталь</string>
+    <string name="app_icon_name_03">Неон</string>
+    <string name="app_icon_name_04">Хром</string>
+    <string name="app_icon_name_05">Аврора</string>
+    <string name="app_icon_name_06">Ночь</string>
+    <string name="app_icon_name_07">Глитч</string>
+    <string name="app_icon_name_08">Грань</string>
+    <string name="app_icon_name_09">Дым</string>
+    <string name="app_icon_name_10">Gene</string>
+    <string name="app_icon_name_11">Снег</string>
+    <string name="app_icon_name_12">Лазер</string>
+    <string name="app_icon_name_13">Рассвет</string>
+    <string name="app_icon_name_14">Слои</string>
+    <string name="app_icon_name_15">Лайм</string>
+    <string name="app_icon_name_16">Сбой</string>
+    <string name="app_icon_name_17">Призма</string>
+    <string name="app_icon_name_18">Закат</string>
+</resources>

@@ -78,6 +78,9 @@ private const val ImmersiveScrollPx = 24f
 
 /** The artwork's top inside a 60dp row - where the card's artwork grows to. */
 private val RowArtTop = (60.dp - RowArtSize) / 2
+// the expanded queue's rows are taller, with the same cover centred in them
+private val ExpandedRowHeight = 76.dp
+private val ExpandedRowArtTop = (ExpandedRowHeight - RowArtSize) / 2
 private val RowArtShape = RoundedCornerShape(8.dp)
 
 /** The handle's touch target. Centred on the button column below (34dp at [PlayerHorizontalPadding]). */
@@ -133,6 +136,12 @@ fun QueueScreen(
     showHeader: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
+    val queueStyle by com.mochyy.mochymusic.utils.rememberEnumPreference(
+        com.mochyy.mochymusic.constants.PlayerQueueStyleKey,
+        com.mochyy.mochymusic.constants.PlayerQueueStyle.NORMAL,
+    )
+    val expanded = queueStyle == com.mochyy.mochymusic.constants.PlayerQueueStyle.EXPANDED
+    val rowArtTop = if (expanded) ExpandedRowArtTop else RowArtTop
     val playerConnection = LocalPlayerConnection.current ?: return
     // One value for list + current index + title, so the sections are never split against a
     // stale index.
@@ -344,7 +353,7 @@ fun QueueScreen(
                                     with(density) {
                                         morph!!.pageArtAnchor = androidx.compose.ui.geometry.Offset(
                                             origin.x + LyricsHeaderArtX.toPx(),
-                                            origin.y + RowArtTop.toPx(),
+                                            origin.y + rowArtTop.toPx(),
                                         )
                                     }
                                 }
@@ -360,7 +369,7 @@ fun QueueScreen(
                                 pageAnchor = morph.pageArtAnchor,
                                 localAnchor = androidx.compose.ui.geometry.Offset(
                                     LyricsHeaderArtX.toPx(),
-                                    RowArtTop.toPx(),
+                                    rowArtTop.toPx(),
                                 ),
                                 cardToPage = CardToPageArtScale,
                             )
@@ -418,6 +427,7 @@ fun QueueScreen(
                             },
                         ) {
                             QueueSongRow(
+                                expanded = expanded,
                                 item = row.item,
                                 dimmed = row.section == QueueSection.HISTORY,
                                 nowPlaying = nowPlaying,
@@ -626,6 +636,7 @@ private fun QueueSectionHeader(
 
 @Composable
 private fun QueueSongRow(
+    expanded: Boolean,
     item: QueueItemData,
     dimmed: Boolean,
     /** The song playing: a light highlight and the playing bars over its cover. */
@@ -649,7 +660,7 @@ private fun QueueSongRow(
         horizontalArrangement = Arrangement.Start,
         modifier = Modifier
             .fillMaxWidth()
-            .height(60.dp)
+            .height(if (expanded) ExpandedRowHeight else 60.dp)
             .graphicsLayer {
                 val s = if (isDragging) 1.02f else 1f
                 scaleX = s
@@ -694,8 +705,8 @@ private fun QueueSongRow(
         ) {
             Text(
                 text = item.title,
-                fontSize = 15.sp,
-                lineHeight = 19.sp,
+                fontSize = if (expanded) 17.sp else 15.sp,
+                lineHeight = if (expanded) 22.sp else 19.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = Color.White,
                 maxLines = 1,
@@ -704,8 +715,8 @@ private fun QueueSongRow(
             if (item.artist.isNotBlank()) {
                 Text(
                     text = item.artist,
-                    fontSize = 13.sp,
-                    lineHeight = 17.sp,
+                    fontSize = if (expanded) 14.sp else 13.sp,
+                    lineHeight = if (expanded) 19.sp else 17.sp,
                     color = Color.White.copy(alpha = 0.6f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,

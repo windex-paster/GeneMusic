@@ -305,7 +305,26 @@ private fun SongLines(
     modifier: Modifier = Modifier,
 ) {
     val playerConnection = LocalPlayerConnection.current ?: return
-    Column(modifier = modifier) {
+    val titleAlign by com.mochyy.mochymusic.utils.rememberEnumPreference(
+        com.mochyy.mochymusic.constants.PlayerTitleAlignKey,
+        com.mochyy.mochymusic.constants.PlayerTitleAlign.START,
+    )
+    val lineAlignment = when (titleAlign) {
+        com.mochyy.mochymusic.constants.PlayerTitleAlign.START -> Alignment.Start
+        com.mochyy.mochymusic.constants.PlayerTitleAlign.CENTER -> Alignment.CenterHorizontally
+        com.mochyy.mochymusic.constants.PlayerTitleAlign.END -> Alignment.End
+    }
+    val lineArrangement = when (titleAlign) {
+        com.mochyy.mochymusic.constants.PlayerTitleAlign.START -> Arrangement.Start
+        com.mochyy.mochymusic.constants.PlayerTitleAlign.CENTER -> Arrangement.Center
+        com.mochyy.mochymusic.constants.PlayerTitleAlign.END -> Arrangement.End
+    }
+    val lineTextAlign = when (titleAlign) {
+        com.mochyy.mochymusic.constants.PlayerTitleAlign.START -> androidx.compose.ui.text.style.TextAlign.Start
+        com.mochyy.mochymusic.constants.PlayerTitleAlign.CENTER -> androidx.compose.ui.text.style.TextAlign.Center
+        com.mochyy.mochymusic.constants.PlayerTitleAlign.END -> androidx.compose.ui.text.style.TextAlign.End
+    }
+    Column(modifier = modifier, horizontalAlignment = lineAlignment) {
         // each song keeps its own badge through the slide
         val facts by remember(mediaId) {
             playerConnection.streamFacts(mediaId)
@@ -322,6 +341,7 @@ private fun SongLines(
 
         Row(
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = lineArrangement,
             modifier = Modifier.fillMaxWidth(),
         ) {
             // A long title gives way to the badge: it ends short of it, fades out where
@@ -368,6 +388,7 @@ private fun SongLines(
             Text(
                 text = artist,
                 style = androidx.compose.material3.MaterialTheme.typography.titleMedium,
+                textAlign = lineTextAlign,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 color = Color.White.copy(alpha = 0.7f),

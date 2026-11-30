@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="customise_player_look">Плеер</string>
+    <string name="player_look_bg_title">Фон плеера</string>
+    <string name="player_look_bg_none">Нет</string>
+    <string name="player_look_bg_tint">Оттенок</string>
+    <string name="player_look_bg_combined">Объединённый</string>
+    <string name="player_look_bg_cover">Обложка</string>
+    <string name="player_look_bg_color">Цвет</string>
+    <string name="player_look_queue">Очередь</string>
+    <string name="player_look_queue_sub">Как выглядит очередь</string>
+    <string name="player_look_queue_normal">Обычный</string>
+    <string name="player_look_queue_expanded">Расширенный</string>
+    <string name="player_look_title">Заголовок</string>
+    <string name="player_look_title_sub">Где стоит название трека</string>
+    <string name="player_look_title_left">Слева</string>
+    <string name="player_look_title_center">По центру</string>
+    <string name="player_look_title_right">Справа</string>
+    <string name="player_look_seek">Ползунок</string>
+    <string name="player_look_seek_sub">Вид полосы перемотки</string>
+    <string name="player_look_seek_classic">Классический</string>
+    <string name="player_look_seek_thin">Тонкий</string>
+    <string name="player_look_seek_wavy">Волнистый</string>
+    <string name="player_look_seek_live">Живая волна</string>
+    <string name="player_look_play">Кнопка воспроизведения</string>
+    <string name="player_look_play_sub">Форма кнопки воспроизведения</string>
+    <string name="player_look_play_circle">Круг</string>
+    <string name="player_look_play_square">Квадрат</string>
+    <string name="player_look_play_plain">Чистый</string>
+</resources>

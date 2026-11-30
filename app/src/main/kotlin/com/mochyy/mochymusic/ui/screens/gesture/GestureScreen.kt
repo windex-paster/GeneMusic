@@ -132,6 +132,7 @@ private enum class CustomiseSection(@StringRes val titleRes: Int, val keys: List
     ROUNDING(R.string.customise_cover_rounding, listOf("Cover rounding"), "cover rounding corner radius square rounded art"),
     PLAYLIST(R.string.customise_playlist_styles, listOf("Playlist styles"), "playlist styles flow classic minimal header"),
     PLAYER(R.string.customise_player_styles, listOf("Player styles"), "player styles flagship turntable ipod poster timeline lyrics editor customize"),
+    PLAYER_LOOK(R.string.customise_player_look, listOf("Player look", "Player background", "Seek bar"), "player background queue title align left centre right slider seek bar wavy waveform play button circle square plain"),
     HOME(R.string.customise_home_styles, listOf("Home styles"), "home styles mochyy listen now hop in hero"),
     BLUR(R.string.appearance_blur, listOf("Blur", "Progressive blur", "Blur quality", "Blur strength"), "blur glass frosted progressive flat quality low high strength px"),
     ELEMENT_BLUR(R.string.customise_element_blur, listOf("Element blur"), "element blur lyrics lines cover zoom titles menus page swipes"),
@@ -297,6 +298,7 @@ private fun CustomiseSectionContent(section: CustomiseSection, fontSectionState:
             ) { PlaylistStylePreview(style = it, coverRadius = coverRadiusPx.dp) }
         }
         CustomiseSection.PLAYER -> PlayerSection()
+        CustomiseSection.PLAYER_LOOK -> PlayerLookSection()
         CustomiseSection.HOME -> {
             val (coverRadiusPx) = rememberPreference(ThumbnailCornerRadiusKey, defaultValue = 25f)
             val (homeStyle, onHomeStyleChange) = rememberEnumPreference(HomeStyleKey, defaultValue = HomeStyle.MOCHYY)
