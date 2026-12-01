@@ -31,6 +31,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -77,6 +78,9 @@ fun WaveCard(topSpace: Dp = 0.dp, viewModel: WaveViewModel = hiltViewModel()) {
     val module = viewModel.module() ?: return
     val spec = module.waveSpec ?: return
     val playerConnection = LocalPlayerConnection.current ?: return
+    // play and the wave's settings only while the service itself is switched on in the modules
+    val entries by viewModel.entries.collectAsState()
+    val on = remember(entries, module) { viewModel.isOn(module) }
     val scope = rememberCoroutineScope()
     var saved by rememberPreference(SettingsKey, defaultValue = "")
     val settings = spec.defaults + decodeWave(saved)
@@ -129,15 +133,15 @@ fun WaveCard(topSpace: Dp = 0.dp, viewModel: WaveViewModel = hiltViewModel()) {
                 )
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    stringResource(R.string.wave_tagline),
+                    if (on) stringResource(R.string.wave_tagline) else stringResource(R.string.wave_module_off, module.info.name),
                     fontSize = 18.sp,
                     lineHeight = 22.sp,
                     fontWeight = FontWeight.Medium,
                     color = Color.White.copy(alpha = 0.55f),
                 )
             }
-            Spacer(Modifier.width(12.dp))
-            Row(
+            if (on) Spacer(Modifier.width(12.dp))
+            if (on) Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -168,13 +172,13 @@ fun WaveCard(topSpace: Dp = 0.dp, viewModel: WaveViewModel = hiltViewModel()) {
                 }
             }
         }
-        problem?.let {
+        problem?.takeIf { on }?.let {
             Spacer(Modifier.height(12.dp))
             Text(it, fontSize = 13.sp, color = Color(0xFFFF8A80), modifier = Modifier.padding(horizontal = HomeContentInset - 4.dp))
         }
     }
 
-    if (sheet) {
+    if (sheet && on) {
         WaveSheet(
             spec = spec,
             settings = settings,
