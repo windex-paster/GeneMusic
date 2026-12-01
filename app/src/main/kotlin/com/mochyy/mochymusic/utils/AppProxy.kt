@@ -113,7 +113,7 @@ object AppProxy {
 
     private val yandexDomains = listOf("yandex.net", "yandex.ru", "yandex.com", "yandex.by", "yandex.kz", "ya.ru")
 
-    private fun isYandexHost(host: String): Boolean {
+    internal fun isYandexHost(host: String): Boolean {
         val h = host.lowercase()
         return yandexDomains.any { h == it || h.endsWith(".$it") }
     }
