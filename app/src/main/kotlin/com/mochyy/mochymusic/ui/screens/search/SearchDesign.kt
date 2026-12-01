@@ -109,6 +109,9 @@ object SearchColors {
     val Primary get() = com.mochyy.mochymusic.ui.theme.AppPalette.ink
     val Secondary get() = if (dark) Color(0xFF9A9AA0) else Color(0xFF6A6A70)
     val Placeholder get() = if (dark) Color(0xFF77777D) else Color(0xFF8A8A90)
+    /** the search field's outline */
+    fun FieldEdge(focused: Boolean): Color =
+        if (dark) Color.White.copy(alpha = if (focused) 0.16f else 0.09f) else Color.Black.copy(alpha = if (focused) 0.22f else 0.13f)
 
     fun page(pureBlack: Boolean): Color = com.mochyy.mochymusic.ui.theme.AppPalette.page
 }
@@ -534,6 +537,8 @@ private fun SearchFieldBody(
             .height(SearchFieldHeight)
             .clip(RoundedCornerShape(50))
             .then(if (glass) Modifier.glassFill() else Modifier.background(if (focused) SearchColors.FieldFocused else SearchColors.Field))
+            // a fine outline so the field stands out from the page, the light one most of all
+            .border(1.dp, SearchColors.FieldEdge(focused), RoundedCornerShape(50))
             .then(
                 if (readOnlyClick != null) {
                     Modifier.clickable(
