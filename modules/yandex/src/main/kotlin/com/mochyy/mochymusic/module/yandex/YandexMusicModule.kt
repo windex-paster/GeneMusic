@@ -625,7 +625,7 @@ class YandexMusicModule : BrowsableSourceModule, ModuleFields, com.mochyy.mochym
         val response = try {
             host.http(HttpRequest(urlFor(), headers = headersFor(t, desktop)))
         } catch (e: Exception) {
-            throw ModuleUnavailable("Yandex didn't answer for $what")
+            throw ModuleUnavailable("Yandex didn't answer for $what (${e.javaClass.simpleName})")
         }
         return answer(what, response)
     }
@@ -635,7 +635,7 @@ class YandexMusicModule : BrowsableSourceModule, ModuleFields, com.mochyy.mochym
         val response = try {
             host.http(HttpRequest(url, method = "POST", headers = headersFor(t, false), body = jsonBody.toByteArray(), contentType = "application/json"))
         } catch (e: Exception) {
-            throw ModuleUnavailable("Yandex didn't answer for $what")
+            throw ModuleUnavailable("Yandex didn't answer for $what (${e.javaClass.simpleName})")
         }
         return answer(what, response)
     }
