@@ -31,4 +31,5 @@
     <string name="wave_genre_indie">Инди</string>
     <string name="wave_genre_metal">Метал</string>
     <string name="wave_genre_jazz">Джаз</string>
+    <string name="wave_vpn_blocked">Яндекс работает только из России, а ваш VPN не пускает Mochy в обход. В приложении VPN добавьте правило «напрямую» для yandex.ru и yandex.net (YouTube и SoundCloud так и пойдут через VPN) и попробуйте снова</string>
 </resources>
