@@ -1344,7 +1344,7 @@ fun HomeScreen(
                 modifier = Modifier
                     .fillMaxSize()
             ) {
-                val backgroundColor = Color.Black
+                val backgroundColor = com.mochyy.mochymusic.ui.theme.AppPalette.page
                 CompositionLocalProvider(
                     com.mochyy.mochymusic.ui.component.LocalGridItemPadding provides 0.dp
                 ) {
@@ -1832,13 +1832,13 @@ fun HomeScreen(
                                 // every stop is black, so the fade is built once and only its alpha follows the scroll
                                 val fade = if (progressiveBar) {
                                     Brush.verticalGradient(
-                                        0f to Color.Black.copy(alpha = 0.9f),
-                                        0.3f to Color.Black.copy(alpha = 0.6f),
-                                        0.6f to Color.Black.copy(alpha = 0.3f),
+                                        0f to com.mochyy.mochymusic.ui.theme.AppPalette.page.copy(alpha = 0.9f),
+                                        0.3f to com.mochyy.mochymusic.ui.theme.AppPalette.page.copy(alpha = 0.6f),
+                                        0.6f to com.mochyy.mochymusic.ui.theme.AppPalette.page.copy(alpha = 0.3f),
                                         1f to Color.Transparent
                                     )
                                 } else {
-                                    androidx.compose.ui.graphics.SolidColor(Color.Black.copy(alpha = com.mochyy.mochymusic.ui.component.FlatBarScrimAlpha))
+                                    androidx.compose.ui.graphics.SolidColor(com.mochyy.mochymusic.ui.theme.AppPalette.page.copy(alpha = com.mochyy.mochymusic.ui.component.FlatBarScrimAlpha))
                                 }
                                 onDrawBehind {
                                     drawRect(brush = fade, alpha = heroScrollProgressProvider().coerceIn(0f, 1f))
@@ -1894,7 +1894,7 @@ fun HomeScreen(
                                 fontSize = 32.sp,
                                 letterSpacing = (-0.06).em,
                             ),
-                            color = Color.White,
+                            color = com.mochyy.mochymusic.ui.theme.AppPalette.ink,
                             maxLines = 1,
                             modifier = Modifier.graphicsLayer {
                                 alpha = topBarProgress
