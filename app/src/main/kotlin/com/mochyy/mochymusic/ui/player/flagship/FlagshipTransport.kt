@@ -259,24 +259,16 @@ private fun PlayButton(
     unit: Dp,
     playing: Boolean,
     ended: Boolean,
-    @Suppress("UNUSED_PARAMETER") circle: Boolean,
+    circle: Boolean,
     onClick: () -> Unit,
     circleSize: Dp = 0.dp,
     touch: Dp = ButtonTouch,
 ) {
-    // the shape behind the glyph is the listener's pick, not the layout's: a circle, a rounded square, or nothing
-    val shapePick by com.mochyy.mochymusic.utils.rememberEnumPreference(
-        com.mochyy.mochymusic.constants.PlayButtonShapeKey,
-        com.mochyy.mochymusic.constants.PlayButtonShape.CIRCLE,
-    )
-    val framed = shapePick != com.mochyy.mochymusic.constants.PlayButtonShape.PLAIN
-    val frameSize = if (circleSize > 0.dp) circleSize else touch * 0.8f
-    val frameShape = if (shapePick == com.mochyy.mochymusic.constants.PlayButtonShape.SQUARE) RoundedCornerShape(frameSize * 0.3f) else CircleShape
     val source = remember { MutableInteractionSource() }
     val press = pressScale(source)
     val glyph = rememberPlayGlyph(playing)
     val description = stringResource(if (playing) R.string.flagship_pause else R.string.flagship_play)
-    val glyphColor = if (framed) Color.Black else Color.White
+    val glyphColor = if (circle) Color.Black else Color.White
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
@@ -295,9 +287,9 @@ private fun PlayButton(
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
-                .size(if (framed) frameSize else touch)
+                .size(if (circle) circleSize else touch)
                 .then(
-                    if (framed) {
+                    if (circle) {
                         // the white circle squashes and bounces along with its glyph
                         Modifier
                             .graphicsLayer {
@@ -305,7 +297,7 @@ private fun PlayButton(
                                 scaleX = 0.85f + 0.15f * s
                                 scaleY = 0.85f + 0.15f * s
                             }
-                            .clip(frameShape)
+                            .clip(CircleShape)
                             .background(Color.White)
                     } else Modifier
                 ),

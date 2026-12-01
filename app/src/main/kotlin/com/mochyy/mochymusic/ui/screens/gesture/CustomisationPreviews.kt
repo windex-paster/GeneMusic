@@ -164,6 +164,16 @@ internal fun PlayerStylePreview(style: PlayerStyle) {
             Bar(64.dp, 7.dp, BoneDim)
             Bar(92.dp, 7.dp, BoneDim)
         }
+        // a rounded cover, the title over a thin bar, and a row of buttons
+        PlayerStyle.GENE -> Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxSize().padding(top = 14.dp)) {
+            Box(Modifier.size(72.dp).background(ArtFill, RoundedCornerShape(10.dp)))
+            Spacer(Modifier.height(10.dp))
+            Bar(62.dp, 7.dp)
+            Spacer(Modifier.height(4.dp))
+            Bar(36.dp, 5.dp, BoneDim)
+            Spacer(Modifier.height(9.dp))
+            Bar(PreviewWidth - 36.dp, 3.dp, BoneDim)
+        }
         else -> Column(Modifier.fillMaxSize()) {
             if (style == PlayerStyle.TURNTABLE) {
                 Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxWidth().height(96.dp)) {

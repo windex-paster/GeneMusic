@@ -140,7 +140,13 @@ fun QueueScreen(
         com.mochyy.mochymusic.constants.PlayerQueueStyleKey,
         com.mochyy.mochymusic.constants.PlayerQueueStyle.NORMAL,
     )
-    val expanded = queueStyle == com.mochyy.mochymusic.constants.PlayerQueueStyle.EXPANDED
+    val playerStyle by com.mochyy.mochymusic.utils.rememberEnumPreference(
+        com.mochyy.mochymusic.constants.PlayerStyleKey,
+        com.mochyy.mochymusic.constants.PlayerStyle.FLAGSHIP,
+    )
+    // the Gene player's own setting: the other players' queues stay as they were
+    val expanded = playerStyle == com.mochyy.mochymusic.constants.PlayerStyle.GENE &&
+        queueStyle == com.mochyy.mochymusic.constants.PlayerQueueStyle.EXPANDED
     val rowArtTop = if (expanded) ExpandedRowArtTop else RowArtTop
     val playerConnection = LocalPlayerConnection.current ?: return
     // One value for list + current index + title, so the sections are never split against a

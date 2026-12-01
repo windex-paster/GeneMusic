@@ -52,13 +52,13 @@ import androidx.compose.ui.unit.sp
 import com.mochyy.mochymusic.R
 import com.mochyy.mochymusic.constants.PlayButtonShape
 import com.mochyy.mochymusic.constants.PlayButtonShapeKey
-import com.mochyy.mochymusic.constants.PlayerBackgroundStyle
-import com.mochyy.mochymusic.constants.PlayerBackgroundStyleKey
+import com.mochyy.mochymusic.constants.GeneBackdrop
+import com.mochyy.mochymusic.constants.GeneBackdropKey
+import com.mochyy.mochymusic.constants.GeneSeekBarStyleKey
 import com.mochyy.mochymusic.constants.PlayerQueueStyle
 import com.mochyy.mochymusic.constants.PlayerQueueStyleKey
 import com.mochyy.mochymusic.constants.PlayerTitleAlign
 import com.mochyy.mochymusic.constants.PlayerTitleAlignKey
-import com.mochyy.mochymusic.constants.SeekBarStyleKey
 import com.mochyy.mochymusic.ui.component.RemoteFocus
 import com.mochyy.mochymusic.ui.component.SeekBarStyle
 import com.mochyy.mochymusic.ui.component.SeekBarTrack
@@ -72,15 +72,14 @@ private enum class LookSheet { QUEUE, TITLE, SLIDER, PLAY }
 
 private enum class BackdropKind { NONE, TINT, COMBINED, COVER, COLOR }
 
-private class BackdropChoice(val style: PlayerBackgroundStyle, val kind: BackdropKind, @StringRes val label: Int)
+private class BackdropChoice(val style: GeneBackdrop, val kind: BackdropKind, @StringRes val label: Int)
 
-// the five looks, each on the background the player already has that's nearest to it
 private val Backdrops = listOf(
-    BackdropChoice(PlayerBackgroundStyle.DARK_GRADIENT, BackdropKind.NONE, R.string.player_look_bg_none),
-    BackdropChoice(PlayerBackgroundStyle.COVER_GRADIENT, BackdropKind.TINT, R.string.player_look_bg_tint),
-    BackdropChoice(PlayerBackgroundStyle.AMBIENT, BackdropKind.COMBINED, R.string.player_look_bg_combined),
-    BackdropChoice(PlayerBackgroundStyle.APPLE_MUSIC, BackdropKind.COVER, R.string.player_look_bg_cover),
-    BackdropChoice(PlayerBackgroundStyle.SOLID, BackdropKind.COLOR, R.string.player_look_bg_color),
+    BackdropChoice(GeneBackdrop.NONE, BackdropKind.NONE, R.string.player_look_bg_none),
+    BackdropChoice(GeneBackdrop.TINT, BackdropKind.TINT, R.string.player_look_bg_tint),
+    BackdropChoice(GeneBackdrop.COMBINED, BackdropKind.COMBINED, R.string.player_look_bg_combined),
+    BackdropChoice(GeneBackdrop.COVER, BackdropKind.COVER, R.string.player_look_bg_cover),
+    BackdropChoice(GeneBackdrop.COLOR, BackdropKind.COLOR, R.string.player_look_bg_color),
 )
 
 private class SeekChoice(val style: SeekBarStyle, @StringRes val label: Int)
@@ -97,14 +96,15 @@ private val SeekChoices = listOf(
 
 @Composable
 internal fun PlayerLookSection() {
-    var background by rememberEnumPreference(PlayerBackgroundStyleKey, PlayerBackgroundStyle.COVER_GRADIENT)
+    var background by rememberEnumPreference(GeneBackdropKey, GeneBackdrop.TINT)
     var queue by rememberEnumPreference(PlayerQueueStyleKey, PlayerQueueStyle.NORMAL)
     var align by rememberEnumPreference(PlayerTitleAlignKey, PlayerTitleAlign.START)
-    var seek by rememberEnumPreference(SeekBarStyleKey, SeekBarStyle.DEFAULT)
+    var seek by rememberEnumPreference(GeneSeekBarStyleKey, SeekBarStyle.DEFAULT)
     var shape by rememberEnumPreference(PlayButtonShapeKey, PlayButtonShape.CIRCLE)
     var sheet by rememberSaveable { mutableStateOf<LookSheet?>(null) }
 
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Text(stringResource(R.string.player_look_only_gene), fontSize = 14.sp, color = Muted)
         Text(stringResource(R.string.player_look_bg_title), style = CardLabelStyle, color = Muted)
         Column(
             modifier = Modifier

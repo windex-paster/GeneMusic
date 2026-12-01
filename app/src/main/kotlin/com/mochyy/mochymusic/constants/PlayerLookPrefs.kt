@@ -20,3 +20,16 @@ val PlayButtonShapeKey = stringPreferencesKey("playButtonShape")
 enum class PlayerQueueStyle { NORMAL, EXPANDED }
 
 val PlayerQueueStyleKey = stringPreferencesKey("playerQueueStyle")
+
+// ---- the Gene player (its own look, its own settings: no other player reads these) ----
+
+/** what lies behind the Gene player */
+enum class GeneBackdrop { NONE, TINT, COMBINED, COVER, COLOR }
+
+val GeneBackdropKey = stringPreferencesKey("geneBackdrop")
+
+/** the Gene player's seek bar, kept apart from the flagship's */
+val GeneSeekBarStyleKey = stringPreferencesKey("geneSeekBarStyle")
+
+/** the button in each place of the Gene player, as "place=button;place=button"; a place with none says "none" */
+val GeneSlotsKey = stringPreferencesKey("geneSlots")
