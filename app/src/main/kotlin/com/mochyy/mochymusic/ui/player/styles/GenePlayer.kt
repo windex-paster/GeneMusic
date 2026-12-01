@@ -142,7 +142,7 @@ private fun geneIcon(button: GeneButton, on: Boolean): Int = when (button) {
     GeneButton.EQUALIZER -> iconForButton(ButtonKind.Equalizer, on)
     GeneButton.SIMILAR -> iconForButton(ButtonKind.Radio, on)
     GeneButton.DEVICES -> iconForButton(ButtonKind.Devices, on)
-    GeneButton.LIKE -> iconForButton(ButtonKind.Like, on)
+    GeneButton.LIKE -> R.drawable.thumb_up
 }
 
 // the places, in the order they're saved
@@ -533,7 +533,7 @@ private fun GenePlaceButton(
 }
 
 // the buttons that read dim until they're switched on
-private val Toggles = setOf(GeneButton.SHUFFLE, GeneButton.REPEAT)
+private val Toggles = setOf(GeneButton.SHUFFLE, GeneButton.REPEAT, GeneButton.LIKE)
 
 @Composable
 private fun GenePlayButton(playing: Boolean, shape: PlayButtonShape, onClick: () -> Unit) {
@@ -558,15 +558,19 @@ private fun GeneButtonStrip(chosen: GeneButton?, used: Set<GeneButton>, onPick: 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.6f))
+            .background(Color.Black.copy(alpha = 0.7f))
             .pointerInput(Unit) { detectTapGestures { onDone() } },
     ) {
+        // a window of its own on a solid surface, so the words in it never run into the player's behind it
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .statusBarsPadding()
+                .padding(12.dp)
+                .clip(RoundedCornerShape(28.dp))
+                .background(Color(0xFF151517))
                 .pointerInput(Unit) { detectTapGestures { } }
-                .padding(top = 24.dp),
+                .padding(top = 22.dp, bottom = 6.dp),
         ) {
             Row(verticalAlignment = Alignment.Top, modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
                 Column(modifier = Modifier.weight(1f)) {
@@ -590,7 +594,7 @@ private fun GeneButtonStrip(chosen: GeneButton?, used: Set<GeneButton>, onPick: 
                     GeneStripItem(geneIcon(button, false), stringResource(button.label), selected = chosen == button, dot = button in used) { onPick(button) }
                 }
             }
-            Spacer(Modifier.height(28.dp))
+            Spacer(Modifier.height(14.dp))
         }
     }
 }

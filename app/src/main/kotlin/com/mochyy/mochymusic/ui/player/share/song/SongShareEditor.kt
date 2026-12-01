@@ -103,10 +103,10 @@ private fun ColumnScope.EditorContent(session: SongShareSession, popup: PopupShe
     )
     val regions = remember { ShareRegions() }
     val heightFactor = when {
-        hasCard && timeline -> 0.39f
-        hasCard -> 0.49f
-        timeline -> 0.47f
-        else -> 0.58f
+        hasCard && timeline -> 0.31f
+        hasCard -> 0.39f
+        timeline -> 0.42f
+        else -> 0.52f
     }
     val height = (LocalConfiguration.current.screenHeightDp * heightFactor).dp
     Box(Modifier.fillMaxWidth().height(height)) {
@@ -150,7 +150,7 @@ private fun ColumnScope.EditorContent(session: SongShareSession, popup: PopupShe
         Spacer(Modifier.height(14.dp))
         SongTimeline(session, live)
     }
-    Spacer(Modifier.height(8.dp))
+    Spacer(Modifier.height(20.dp))
 }
 
 // the song plays while the editor is up, starts again each time it comes back to the front (the share page leaves it paused after handing off), and stops when you step back out of it

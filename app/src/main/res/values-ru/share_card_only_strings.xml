@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="song_share_card_only">Только карточка</string>
+    <string name="song_share_card_only_hint">Убрать фон и поделиться только карточкой</string>
+</resources>
