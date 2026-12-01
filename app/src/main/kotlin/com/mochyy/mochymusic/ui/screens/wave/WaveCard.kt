@@ -45,7 +45,9 @@ import com.mochyy.mochymusic.playback.queues.WaveQueue
 import com.mochyy.mochymusic.ui.component.HomeContentInset
 import com.mochyy.mochymusic.ui.component.RemoteFocus
 import com.mochyy.mochymusic.utils.rememberPreference
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private val SettingsKey = stringPreferencesKey("waveSettings")
 
@@ -71,7 +73,8 @@ fun WaveCard(viewModel: WaveViewModel = hiltViewModel()) {
         loading = true
         problem = null
         scope.launch {
-            val first = runCatching { module.waveTracks(settings) }
+            // a module asks its service with blocking calls: off the main thread, where Android forbids the network
+            val first = runCatching { withContext(Dispatchers.IO) { module.waveTracks(settings) } }
             loading = false
             first.onSuccess { hits ->
                 if (hits.isEmpty()) {
