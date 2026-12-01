@@ -19,6 +19,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.concurrent.ConcurrentHashMap
 
 class WaveQueue(
@@ -43,7 +44,8 @@ class WaveQueue(
     override fun hasNextPage(): Boolean = !exhausted
 
     override suspend fun nextPage(): List<MediaItem> {
-        val more = runCatching { module.waveTracks(settings, played) }.getOrDefault(emptyList())
+        // the player asks from the main thread; the module's calls block, so they go to IO
+        val more = runCatching { withContext(Dispatchers.IO) { module.waveTracks(settings, played) } }.getOrDefault(emptyList())
             .filter { it.id !in played }
         if (more.isEmpty()) {
             exhausted = true
