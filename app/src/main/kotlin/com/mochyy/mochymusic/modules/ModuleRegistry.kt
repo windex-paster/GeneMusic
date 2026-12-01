@@ -737,8 +737,11 @@ class ModuleRegistry @Inject constructor(
             }
         }
 
+        // a service that only answers at home (Yandex) goes around the phone's VPN when the VPN lets it
         override fun http(request: HttpRequest): HttpResponse =
-            ModuleUrlGuard.executeSandboxed(sandboxClient, id, request)
+            com.mochyy.mochymusic.modules.security.DirectRoute.run(context, id, sandboxClient) { client ->
+                ModuleUrlGuard.executeSandboxed(client, id, request)
+            }
 
         override fun log(message: String) {
             Timber.tag("Module:$safeId").d(SecretGuard.redact(message))
