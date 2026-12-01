@@ -147,7 +147,6 @@ import com.mochyy.mochymusic.constants.AppBarHeight
 import com.mochyy.mochymusic.constants.DarkModeKey
 import com.mochyy.mochymusic.ui.utils.defaultMotionEnter
 import com.mochyy.mochymusic.ui.utils.defaultMotionExit
-import com.mochyy.mochymusic.ui.theme.ForceDarkTheme
 import com.mochyy.mochymusic.constants.DefaultOpenTabKey
 import com.mochyy.mochymusic.constants.CropAlbumArtKey
 import com.mochyy.mochymusic.constants.GridItemsSizeKey
@@ -563,7 +562,8 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        val useDarkTheme = ForceDarkTheme
+        val useDarkTheme = com.mochyy.mochymusic.ui.theme.rememberUseDarkTheme()
+        androidx.compose.runtime.SideEffect { com.mochyy.mochymusic.ui.theme.AppPalette.dark = useDarkTheme }
 
         LaunchedEffect(useDarkTheme) {
             setSystemBarAppearance(useDarkTheme)
@@ -766,6 +766,19 @@ class MainActivity : ComponentActivity() {
                 )
 
                 PlayerSystemBarsSync(playerBottomSheetState)
+                // on the light theme the status bar's icons go dark, and back to white over the always-dark player
+                if (!useDarkTheme) {
+                    LaunchedEffect(playerBottomSheetState) {
+                        val controller = WindowCompat.getInsetsController(window, window.decorView.rootView)
+                        try {
+                            androidx.compose.runtime.snapshotFlow { playerBottomSheetState.progress > 0.5f }
+                                .distinctUntilChanged()
+                                .collect { open -> controller.isAppearanceLightStatusBars = !open }
+                        } finally {
+                            controller.isAppearanceLightStatusBars = !useDarkTheme
+                        }
+                    }
+                }
 
                 val sharedBarRow = wideBar != null
                 val playerAwareWindowInsets = remember(
@@ -1123,12 +1136,15 @@ class MainActivity : ComponentActivity() {
                                         }
 
                                         CompositionLocalProvider(com.mochyy.mochymusic.ui.component.LocalMiniPillFrame provides miniPill) {
-                                            BottomSheetPlayer(
-                                                state = playerBottomSheetState,
-                                                navController = navController,
-                                                pureBlack = pureBlack,
-                                                modifier = Modifier.launchRise(order = 3),
-                                            )
+                                            // the player stays dark whatever the app's theme
+                                            MochyTheme(darkTheme = true, pureBlack = pureBlackEnabled) {
+                                                BottomSheetPlayer(
+                                                    state = playerBottomSheetState,
+                                                    navController = navController,
+                                                    pureBlack = pureBlackEnabled,
+                                                    modifier = Modifier.launchRise(order = 3),
+                                                )
+                                            }
                                         }
 
                                         if (wideBar != null) {
