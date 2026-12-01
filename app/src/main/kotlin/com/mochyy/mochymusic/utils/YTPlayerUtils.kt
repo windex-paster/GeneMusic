@@ -1338,6 +1338,16 @@ object YTPlayerUtils {
     private fun failureSummary(failures: List<String>): String {
         val first = failures.firstOrNull() ?: return "YouTube didn't return a playable stream"
         val others = failures.size - 1
+        // "confirm you're not a bot" is about the network or the guest session, not the song, so say what actually helps
+        if (first.contains("LOGIN_REQUIRED") && (first.contains("bot", ignoreCase = true) || first.contains("бот", ignoreCase = true))) {
+            return if (java.util.Locale.getDefault().language == "ru") {
+                "YouTube просит подтвердить, что вы не бот: он не доверяет этой сети или прокси. " +
+                    "Войдите в аккаунт YouTube в настройках, а если включён прокси или VPN, попробуйте без него"
+            } else {
+                "YouTube wants to confirm you're not a bot: it doesn't trust this network or proxy. " +
+                    "Sign in to YouTube in settings, or try again without the proxy or VPN"
+            }
+        }
         return if (others > 0) {
             "YouTube wouldn't stream this song ($first; $others other clients failed too)"
         } else {
