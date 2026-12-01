@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -106,20 +107,23 @@ fun WaveCard(topSpace: Dp = 0.dp, viewModel: WaveViewModel = hiltViewModel()) {
         }
     }
 
+    // light or dark with the app: the dots, the title and the play button take the page's ink
+    val ink = MaterialTheme.colorScheme.onBackground
+    val page = MaterialTheme.colorScheme.background
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .padding(top = topSpace, bottom = 18.dp),
     ) {
         WaveCloud(
+            ink = ink,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(300.dp)
+                .height(240.dp)
                 .padding(horizontal = 24.dp),
         )
-        Spacer(Modifier.height(8.dp))
         Row(
-            verticalAlignment = Alignment.CenterVertically,
+            verticalAlignment = Alignment.Bottom,
             modifier = Modifier.padding(start = HomeContentInset - 4.dp, end = 20.dp),
         ) {
             Column(modifier = Modifier.weight(1f)) {
@@ -129,7 +133,9 @@ fun WaveCard(topSpace: Dp = 0.dp, viewModel: WaveViewModel = hiltViewModel()) {
                     lineHeight = 54.sp,
                     fontWeight = FontWeight.Black,
                     letterSpacing = (-1.5).sp,
-                    color = Color.White,
+                    color = ink,
+                    maxLines = 1,
+                    softWrap = false,
                 )
                 Spacer(Modifier.height(6.dp))
                 Text(
@@ -137,37 +143,39 @@ fun WaveCard(topSpace: Dp = 0.dp, viewModel: WaveViewModel = hiltViewModel()) {
                     fontSize = 18.sp,
                     lineHeight = 22.sp,
                     fontWeight = FontWeight.Medium,
-                    color = Color.White.copy(alpha = 0.55f),
+                    color = ink.copy(alpha = 0.55f),
                 )
             }
-            if (on) Spacer(Modifier.width(12.dp))
-            if (on) Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                // what the wave plays: a quiet round button just left of play
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .size(52.dp)
-                        .clip(CircleShape)
-                        .background(Color(0xFF1C1C1E))
-                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = RemoteFocus) { sheet = true },
+            if (on) {
+                Spacer(Modifier.width(12.dp))
+                // the wave's settings sit right above play, so the title keeps the whole width beside them
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Icon(painterResource(R.drawable.tune), stringResource(R.string.wave_tune), tint = Color.White, modifier = Modifier.size(24.dp))
-                }
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .size(80.dp)
-                        .clip(CircleShape)
-                        .background(Color.White)
-                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = RemoteFocus) { start() },
-                ) {
-                    if (loading) {
-                        CircularProgressIndicator(color = Color.Black, strokeWidth = 3.dp, modifier = Modifier.size(30.dp))
-                    } else {
-                        Icon(painterResource(R.drawable.play), stringResource(R.string.wave_play), tint = Color.Black, modifier = Modifier.size(40.dp))
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(52.dp)
+                            .clip(CircleShape)
+                            .background(ink.copy(alpha = 0.11f))
+                            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = RemoteFocus) { sheet = true },
+                    ) {
+                        Icon(painterResource(R.drawable.tune), stringResource(R.string.wave_tune), tint = ink, modifier = Modifier.size(24.dp))
+                    }
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(80.dp)
+                            .clip(CircleShape)
+                            .background(ink)
+                            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = RemoteFocus) { start() },
+                    ) {
+                        if (loading) {
+                            CircularProgressIndicator(color = page, strokeWidth = 3.dp, modifier = Modifier.size(30.dp))
+                        } else {
+                            Icon(painterResource(R.drawable.play), stringResource(R.string.wave_play), tint = page, modifier = Modifier.size(40.dp))
+                        }
                     }
                 }
             }
@@ -189,15 +197,15 @@ fun WaveCard(topSpace: Dp = 0.dp, viewModel: WaveViewModel = hiltViewModel()) {
 }
 
 /**
- * A cloud of white dots, like a halftone print: three soft blobs drift around each other and every dot of the
- * grid is as big as the cloud is thick there, with slow light and dark streaks running through it.
+ * A cloud of dots, like a halftone print: five soft blobs wander on their own loops, splitting off and running back
+ * together, and every dot of the grid is as big as the cloud is thick there, with slow light and dark streaks through it.
  */
 @Composable
-private fun WaveCloud(modifier: Modifier = Modifier) {
+private fun WaveCloud(ink: Color, modifier: Modifier = Modifier) {
     val time by rememberInfiniteTransition(label = "waveCloud").animateFloat(
         initialValue = 0f,
         targetValue = (2 * Math.PI).toFloat(),
-        animationSpec = infiniteRepeatable(tween(durationMillis = 24_000, easing = LinearEasing), RepeatMode.Restart),
+        animationSpec = infiniteRepeatable(tween(durationMillis = 18_000, easing = LinearEasing), RepeatMode.Restart),
         label = "waveCloudTime",
     )
     Canvas(modifier) {
@@ -209,13 +217,16 @@ private fun WaveCloud(modifier: Modifier = Modifier) {
         val left = (size.width - (cols - 1) * step) / 2f
         val top = (size.height - (rows - 1) * step) / 2f
         val aspect = size.height / size.width
-
-        // the blobs' centres (x in 0..1 across, y in 0..aspect down) and reach, each on its own slow loop
         val t = time
-        val ax = 0.33f + 0.10f * cos(t);            val ay = aspect * (0.42f + 0.08f * sin(t * 2))
-        val bx = 0.68f + 0.09f * sin(t + 1.3f);     val by = aspect * (0.50f + 0.10f * cos(t + 0.7f))
-        val cx = 0.50f + 0.18f * cos(t * 2 + 2.1f); val cy = aspect * (0.40f + 0.12f * sin(t + 2.6f))
-        val ar = 0.050f; val br = 0.044f; val cr = 0.030f
+
+        // each blob: its centre (x in 0..1 across, y in 0..aspect down) on a loop whose speeds are whole numbers,
+        // so the picture comes back round seamlessly, and its reach
+        val bx = FloatArray(Blobs.size)
+        val by = FloatArray(Blobs.size)
+        Blobs.forEachIndexed { i, blob ->
+            bx[i] = 0.5f + blob[0] * cos(blob[2] * t + blob[4])
+            by[i] = aspect * (0.5f + blob[1] * sin(blob[3] * t + blob[5]))
+        }
 
         for (row in 0 until rows) {
             val y = top + row * step
@@ -223,17 +234,20 @@ private fun WaveCloud(modifier: Modifier = Modifier) {
             for (col in 0 until cols) {
                 val x = left + col * step
                 val nx = x / size.width
-                val field = ar / ((nx - ax) * (nx - ax) + (ny - ay) * (ny - ay) + 0.004f) +
-                    br / ((nx - bx) * (nx - bx) + (ny - by) * (ny - by) + 0.004f) +
-                    cr / ((nx - cx) * (nx - cx) + (ny - cy) * (ny - cy) + 0.004f)
-                // 0 outside the cloud, 1 inside, a soft rim between
-                val e = ((field - 0.9f) / 1.1f).coerceIn(0f, 1f)
+                var field = 0f
+                for (i in Blobs.indices) {
+                    val dx = nx - bx[i]
+                    val dy = ny - by[i]
+                    field += Blobs[i][6] / (dx * dx + dy * dy + 0.002f)
+                }
+                // 0 outside the cloud, 1 inside, a soft rim between; high enough that the blobs come apart
+                val e = ((field - 1.1f) / 1.0f).coerceIn(0f, 1f)
                 val thickness = e * e * (3 - 2 * e)
                 if (thickness < 0.06f) continue
                 val streak = 0.5f + 0.5f * sin(nx * 9f + ny * 5f + t * 2) * cos(ny * 7f - t)
                 val shade = 0.45f + 0.55f * streak
                 drawCircle(
-                    color = Color.White.copy(alpha = (0.35f + 0.65f * shade) * thickness.coerceAtLeast(0.4f)),
+                    color = ink.copy(alpha = (0.35f + 0.65f * shade) * thickness.coerceAtLeast(0.4f)),
                     radius = maxRadius * thickness * (0.75f + 0.25f * shade),
                     center = Offset(x, y),
                 )
@@ -241,3 +255,12 @@ private fun WaveCloud(modifier: Modifier = Modifier) {
         }
     }
 }
+
+// x reach, y reach, x speed, y speed, x phase, y phase, size
+private val Blobs = arrayOf(
+    floatArrayOf(0.28f, 0.24f, 1f, 2f, 0.0f, 0.3f, 0.020f),
+    floatArrayOf(0.26f, 0.28f, 2f, 1f, 2.1f, 1.2f, 0.017f),
+    floatArrayOf(0.32f, 0.20f, 1f, 3f, 4.0f, 2.0f, 0.014f),
+    floatArrayOf(0.20f, 0.30f, 3f, 2f, 1.0f, 4.4f, 0.012f),
+    floatArrayOf(0.12f, 0.14f, 2f, 3f, 3.3f, 0.8f, 0.011f),
+)
