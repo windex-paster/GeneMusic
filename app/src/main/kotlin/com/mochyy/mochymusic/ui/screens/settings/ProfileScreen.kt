@@ -232,6 +232,15 @@ private object MochyGreeting {
 /** Where the header is in its pull-down / scratch / recap life. */
 private enum class HeaderStage { Collapsed, Pulling, Expanding, Expanded, Scanning, Invalid, Story }
 
+// the header turns light with the app; pulled all the way open it still becomes the dark recap story
+private val PageHeader get() = if (com.mochyy.mochymusic.ui.theme.AppPalette.dark) HeaderGrey else Color(0xFFEDEDF1)
+private val PageHeaderDots get() = if (com.mochyy.mochymusic.ui.theme.AppPalette.dark) HeaderDots else Color(0xFFD2D2D8)
+private val PageHeaderText get() = if (com.mochyy.mochymusic.ui.theme.AppPalette.dark) HeaderText else Color(0xFFE1E1E6)
+
+// the ID card's outline, and on the light header a soft shadow under it, so the card stands off the page
+private val CardEdge get() = if (com.mochyy.mochymusic.ui.theme.AppPalette.dark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.12f)
+private val CardShape = RoundedCornerShape(22.dp)
+
 private val PageCard get() = if (com.mochyy.mochymusic.ui.theme.AppPalette.dark) Color(0xFF0F0F0F) else Color(0xFFF2F2F5)
 
 @Composable
@@ -312,7 +321,7 @@ fun ProfileScreen(navController: NavController) {
     val time = rememberRecapTime(running = !storyCovering, held = { profile.holdsPage || obscured.value })
     val measurer = rememberTextMeasurer()
     val giant = remember {
-        GiantTextState("MOCHY", filledRows = 0..0).apply { color = { lerp(HeaderText, StoryTextDark, expand) } }
+        GiantTextState("MOCHY", filledRows = 0..0).apply { color = { lerp(PageHeaderText, StoryTextDark, expand) } }
     }
 
     // whether there's a recap waiting, so the pull hint can say so now and then
@@ -578,9 +587,9 @@ fun ProfileScreen(navController: NavController) {
                                 }
                             }
                             .then(if (landscape) Modifier.clipEndRounded(cornerPx) else Modifier.clipBottomRounded { cornerPx * (1f - expand) })
-                            .drawBehind { drawRect(lerp(HeaderGrey, StoryDark, expand)) }
+                            .drawBehind { drawRect(lerp(PageHeader, StoryDark, expand)) }
                             .giantText(giant, time, measurer, centerY = { windowHeight / 2f - rootOnScreen.y })
-                            .recapDots(color = { lerp(HeaderDots, StoryDots, expand) }),
+                            .recapDots(color = { lerp(PageHeaderDots, StoryDots, expand) }),
                     ) {
                         // greeting (in the header; its scrolled-away twin lives in the top bar); on its side it heads the cards at the right
                         if (!landscape) Text(
@@ -645,7 +654,14 @@ fun ProfileScreen(navController: NavController) {
                                     profile.cardTiltY = leanY
                                     cameraDistance = 14f * this.density
                                     alpha = if (cardHidden) 0f else 1f
+                                    // lifted off the light header; on the dark one a shadow wouldn't show
+                                    shadowElevation = if (com.mochyy.mochymusic.ui.theme.AppPalette.dark || cardHidden) 0f else 16.dp.toPx()
+                                    shape = CardShape
+                                    clip = false
+                                    ambientShadowColor = Color.Black
+                                    spotShadowColor = Color.Black
                                 }
+                                .border(1.dp, CardEdge, CardShape)
                                 .clickable(enabled = stage == HeaderStage.Collapsed, interactionSource = cardPress, indication = RemoteFocus) {
                                     if (expand > 0f) return@clickable
                                     haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
