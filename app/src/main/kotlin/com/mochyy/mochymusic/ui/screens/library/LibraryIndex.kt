@@ -444,8 +444,8 @@ fun LibraryIndexRail(
                 .background(
                     Brush.horizontalGradient(
                         0f to Color.Transparent,
-                        0.55f to Color.Black.copy(alpha = 0.55f),
-                        1f to Color.Black.copy(alpha = 0.88f),
+                        0.55f to com.mochyy.mochymusic.ui.theme.AppPalette.page.copy(alpha = 0.55f),
+                        1f to com.mochyy.mochymusic.ui.theme.AppPalette.page.copy(alpha = 0.88f),
                     )
                 ),
         )
@@ -489,7 +489,7 @@ fun LibraryIndexRail(
                         Text(
                             text = label,
                             style = if (isTag) RailTagStyle else RailLabelStyle,
-                            color = Color.White,
+                            color = com.mochyy.mochymusic.ui.theme.AppPalette.ink,
                             maxLines = 1,
                             softWrap = false,
                             modifier = Modifier.graphicsLayer {
