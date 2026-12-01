@@ -682,7 +682,7 @@ class YandexMusicModule : BrowsableSourceModule, ModuleFields, com.mochyy.mochym
                 throw ModuleUnavailable("Yandex turned down the token ($what, ${response.code}$why). It may be cut short, expired, or from another app; get a new one")
             }
             response.code == 404 -> throw ModuleUnavailable("Yandex has no $what (404)")
-            response.code == 451 -> throw ModuleUnavailable("Yandex refuses this connection's region (451). Your VPN or proxy exits outside Russia and doesn't let Mochy go around it: add Mochy to the VPN's exceptions (split tunnelling), or pick a Russian exit")
+            response.code == 451 -> throw ModuleUnavailable("Yandex refuses this connection's region (451). Your VPN exits outside Russia and doesn't let Mochy go around it: in the VPN app send yandex.ru and yandex.net direct (a routing rule), so YouTube and SoundCloud still go through the VPN")
             else -> throw ModuleUnavailable("Yandex answered ${response.code} for $what")
         }
     }
