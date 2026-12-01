@@ -16,4 +16,5 @@
     <string name="wave_opt_active">Hype</string>
     <string name="wave_opt_sad">Sad</string>
     <string name="wave_opt_any">Any</string>
+    <string name="wave_module_off">Turn on %1$s in modules to listen</string>
 </resources>
