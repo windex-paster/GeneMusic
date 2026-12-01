@@ -4085,6 +4085,8 @@ class MusicService :
                     }
                 }
             })
+            // Yandex's audio around the VPN when the VPN lets apps do that, like the module's own calls
+            .addInterceptor(com.mochyy.mochymusic.modules.security.DirectRoute.interceptor(applicationContext) { com.mochyy.mochymusic.utils.AppProxy.sharedClient })
             .build()
     }
 
