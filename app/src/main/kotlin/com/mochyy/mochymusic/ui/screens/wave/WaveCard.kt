@@ -88,6 +88,8 @@ fun WaveCard(topSpace: Dp = 0.dp, viewModel: WaveViewModel = hiltViewModel()) {
     var sheet by remember { mutableStateOf(false) }
     var loading by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf<String?>(null) }
+    // Yandex's 451: the VPN exits abroad and won't let us around it, so say what to change in the VPN
+    val vpnBlocked = stringResource(R.string.wave_vpn_blocked)
 
     fun start() {
         if (loading) return
@@ -103,7 +105,7 @@ fun WaveCard(topSpace: Dp = 0.dp, viewModel: WaveViewModel = hiltViewModel()) {
                 } else {
                     playerConnection.playQueue(WaveQueue(module, settings, hits, spec.label))
                 }
-            }.onFailure { problem = it.message ?: "${spec.label} didn't answer" }
+            }.onFailure { problem = if (it.message?.contains("(451)") == true) vpnBlocked else it.message ?: "${spec.label} didn't answer" }
         }
     }
 
