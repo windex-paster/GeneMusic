@@ -16,4 +16,5 @@
     <string name="wave_opt_active">Хайп</string>
     <string name="wave_opt_sad">Грустная</string>
     <string name="wave_opt_any">Любой</string>
+    <string name="wave_module_off">Включите модуль «%1$s», чтобы слушать</string>
 </resources>
