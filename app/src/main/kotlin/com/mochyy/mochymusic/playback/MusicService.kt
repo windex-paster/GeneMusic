@@ -230,6 +230,7 @@ import android.os.VibratorManager
 import android.os.VibrationEffect
 import com.mochyy.mochymusic.playback.queues.EmptyQueue
 import com.mochyy.mochymusic.playback.queues.ListQueue
+import com.mochyy.mochymusic.playback.queues.WaveQueue
 import kotlinx.coroutines.cancel
 import com.mochyy.mochymusic.playback.queues.Queue
 import com.mochyy.mochymusic.playback.queues.YouTubeQueue
@@ -2300,6 +2301,8 @@ class MusicService :
         read: Queue.Status? = null,
         manual: List<MediaItem> = upcomingManualItems(),
     ) {
+        // a wave left for another pick hears that the song it was on got skipped where it stood
+        if (currentQueue !== queue) (currentQueue as? WaveQueue)?.onLeave(player.currentPosition)
         currentQueue = queue
         val listQueue = queue as? ListQueue
         if (listQueue?.playlistId != null) {
@@ -2845,6 +2848,7 @@ class MusicService :
             val shufflePlaylistFirst = dataStore.get(ShufflePlaylistFirstKey, false)
             applyShuffleOrder(player.currentMediaItemIndex, player.mediaItemCount, shufflePlaylistFirst)
         }
+        if (currentQueue !== moreFrom) (currentQueue as? WaveQueue)?.onLeave(null)
         currentQueue = moreFrom
         queueTitle = getString(R.string.radio_queue_title, title)
         showBanner(getString(R.string.radio_started, title))
@@ -3282,10 +3286,31 @@ class MusicService :
 
     private var previousMediaItemIndex = C.INDEX_UNSET
 
+    // where the song before the current one stopped, as the player said just before moving on: its media id and position
+    private var lastSongEnd: Pair<String?, Long>? = null
+
+    // set when a crossfade or a mix took over as the song before ran out, which the player itself reports as a seek
+    private var lastSongRanOut = false
+
+    // a crossfade or a mix hands over to another player, and the old song's end never reaches this listener: it's taken here
+    private fun noteHandOver(outgoing: Player, ranOut: Boolean) {
+        lastSongEnd = outgoing.currentMediaItem?.mediaId to outgoing.currentPosition
+        lastSongRanOut = ranOut
+    }
+
     override fun onMediaItemTransition(
         mediaItem: MediaItem?,
         reason: Int,
     ) {
+        // the wave learns what was listened to: the song before played to its end or was skipped, and this one starts
+        (currentQueue as? WaveQueue)?.onSongChange(
+            mediaId = mediaItem?.mediaId,
+            endedMediaId = lastSongEnd?.first,
+            endedAtMs = lastSongEnd?.second,
+            naturally = lastSongRanOut || reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO || reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT,
+        )
+        lastSongEnd = null
+        lastSongRanOut = false
         clearStreamFailure()
         if (!promotingCrossmix) crossmixDirector.onItemChanged()
 
@@ -5165,6 +5190,7 @@ class MusicService :
         val sameSong = reason != Player.DISCONTINUITY_REASON_AUTO_TRANSITION &&
             oldPosition.mediaItemIndex == newPosition.mediaItemIndex
         playReporter.onJump(oldPosition.positionMs, newPosition.positionMs, sameSong)
+        if (!sameSong) lastSongEnd = oldPosition.mediaItem?.mediaId to oldPosition.positionMs
     }
 
     private fun scheduleCrossfade() {
@@ -5411,6 +5437,11 @@ class MusicService :
         val nextPlayer = secondaryPlayer ?: return
         isCrossfading = true
         val currentPlayer = player
+        // a fade near the song's end is the song running out; one far from it is a blended skip
+        noteHandOver(
+            currentPlayer,
+            ranOut = currentPlayer.duration > 0 && currentPlayer.currentPosition >= currentPlayer.duration - durationMs - 3_000,
+        )
 
         fadingPlayer = currentPlayer
         player = nextPlayer
@@ -5937,6 +5968,8 @@ class MusicService :
         }
 
         override fun promote(incoming: ExoPlayer, outgoing: ExoPlayer) {
+            // crossmix only mixes song endings into the next song
+            noteHandOver(outgoing, ranOut = true)
             fadingPlayer = outgoing
             player = incoming
             _playerFlow.value = incoming
