@@ -99,16 +99,18 @@ val SearchTitleBlockHeight = 62.dp
 val SearchTopClearance = 18.dp
 
 object SearchColors {
-    val Field = Color(0xFF141416)
-    val FieldFocused = Color(0xFF1E1E21)
-    val Tile = Color(0xFF121214)
-    val TileHigh = Color(0xFF1C1C1F)
-    val Divider = Color(0xFF232326)
-    val Primary = Color.White
-    val Secondary = Color(0xFF9A9AA0)
-    val Placeholder = Color(0xFF77777D)
+    // the same tones turned over on the light theme
+    private val dark get() = com.mochyy.mochymusic.ui.theme.AppPalette.dark
+    val Field get() = if (dark) Color(0xFF141416) else Color(0xFFEFEFF2)
+    val FieldFocused get() = if (dark) Color(0xFF1E1E21) else Color(0xFFE4E4E9)
+    val Tile get() = if (dark) Color(0xFF121214) else Color(0xFFF1F1F4)
+    val TileHigh get() = if (dark) Color(0xFF1C1C1F) else Color(0xFFE7E7EC)
+    val Divider get() = if (dark) Color(0xFF232326) else Color(0xFFDDDDE2)
+    val Primary get() = com.mochyy.mochymusic.ui.theme.AppPalette.ink
+    val Secondary get() = if (dark) Color(0xFF9A9AA0) else Color(0xFF6A6A70)
+    val Placeholder get() = if (dark) Color(0xFF77777D) else Color(0xFF8A8A90)
 
-    fun page(pureBlack: Boolean): Color = Color.Black
+    fun page(pureBlack: Boolean): Color = com.mochyy.mochymusic.ui.theme.AppPalette.page
 }
 
 val SearchCollapseEasing = CubicBezierEasing(0.57f, 0.53f, 0f, 1f)
@@ -794,7 +796,7 @@ fun SearchCategoryRow(
                 modifier = Modifier
                     .height(34.dp)
                     .clip(RoundedCornerShape(50))
-                    .background(if (selected) Color.White else SearchColors.Tile)
+                    .background(if (selected) com.mochyy.mochymusic.ui.theme.AppPalette.ink else SearchColors.Tile)
                     .clickable { onSelect(index) }
                     .padding(horizontal = 16.dp),
                 contentAlignment = Alignment.Center,
@@ -805,7 +807,7 @@ fun SearchCategoryRow(
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Medium,
                     ),
-                    color = if (selected) Color.Black else SearchColors.Primary,
+                    color = if (selected) com.mochyy.mochymusic.ui.theme.AppPalette.page else SearchColors.Primary,
                     maxLines = 1,
                 )
             }
@@ -972,7 +974,7 @@ fun SearchLoadingDots(modifier: Modifier = Modifier) {
 
 fun Modifier.searchCardBorder(radius: Dp = 16.dp): Modifier = this.border(
     width = androidx.compose.ui.unit.Dp.Hairline,
-    color = Color.White.copy(alpha = 0.05f),
+    color = com.mochyy.mochymusic.ui.theme.AppPalette.ink.copy(alpha = 0.05f),
     shape = RoundedCornerShape(radius),
 )
 
