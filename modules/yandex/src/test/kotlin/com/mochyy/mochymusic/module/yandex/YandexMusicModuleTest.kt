@@ -92,4 +92,45 @@ class YandexMusicModuleTest {
         assertEquals("u/128", YandexMusicModule().pickFile(listing, saver = true)!!.infoUrl)
         assertEquals("u/320", YandexMusicModule().pickFile(listing)!!.infoUrl)
     }
+
+    @Test
+    fun wave_seeds_carry_only_the_settings_that_change_something() {
+        assertEquals(listOf("user:onyourwave"), YandexMusicModule.waveSeeds(mapOf("diversity" to "default", "moodEnergy" to "all", "language" to "any")))
+        assertEquals(
+            listOf("user:onyourwave", "settingDiversity:discover", "settingMoodEnergy:calm", "settingLanguage:not-russian"),
+            YandexMusicModule.waveSeeds(mapOf("diversity" to "discover", "moodEnergy" to "calm", "language" to "not-russian")),
+        )
+    }
+
+    @Test
+    fun wave_requests_are_the_session_api_shapes() {
+        assertEquals(
+            """{"seeds":["user:onyourwave","settingMoodEnergy:fun"],"queue":["1:2"],"includeTracksInResponse":true,"includeWaveModel":true,"interactive":true}""",
+            YandexMusicModule.waveSessionBody(listOf("user:onyourwave", "settingMoodEnergy:fun"), listOf("1:2")),
+        )
+        assertEquals("""{"queue":["1:2","3:4"]}""", YandexMusicModule.waveTracksBody(listOf("1:2", "3:4")))
+        assertEquals(
+            """{"event":{"type":"radioStarted","timestamp":"1970-01-01T00:00:00.000Z"},"batchId":"b1"}""",
+            YandexMusicModule.waveFeedbackBody("radioStarted", "b1", java.util.Date(0)),
+        )
+        assertEquals(
+            """{"event":{"type":"radioStarted","timestamp":"1970-01-01T00:00:00.000Z"}}""",
+            YandexMusicModule.waveFeedbackBody("radioStarted", null, java.util.Date(0)),
+        )
+    }
+
+    @Test
+    fun wave_reads_the_session_its_batch_and_songs() {
+        val body = """{"invocationInfo":{},"result":{"radioSessionId":"s-1","batchId":"b-1","pumpkin":false,"sequence":[
+            {"type":"track","liked":false,"track":{"id":"10","title":"One","available":true,"artists":[{"name":"A"}],"albums":[{"id":20}]}},
+            {"type":"track","track":{"id":"11","title":"Gone","available":false}},
+            {"type":"track","track":{"id":12,"title":"Two","albums":[{"id":"21"}]}}]}}"""
+        val batch = YandexMusicModule().parseWave(body)
+        assertEquals("s-1", batch.sessionId)
+        assertEquals("b-1", batch.batchId)
+        assertEquals(listOf("10:20", "12:21"), batch.hits.map { it.id })
+        assertEquals(false, batch.unknownSession)
+        assertEquals(true, YandexMusicModule().parseWave("""{"result":{"unknownSession":true,"sequence":[]}}""").unknownSession)
+        assertEquals(0, YandexMusicModule().parseWave("not json").hits.size)
+    }
 }
