@@ -160,12 +160,22 @@ class YandexMusicModule : BrowsableSourceModule, ModuleFields, com.mochyy.mochym
         groups = listOf(
             WaveGroup("diversity", "Mix", listOf(WaveOption("favorite", "Familiar"), WaveOption("default", "Mixed"), WaveOption("discover", "New"))),
             WaveGroup(
-                "moodEnergy", "Mood",
-                listOf(WaveOption("all", "Usual"), WaveOption("calm", "Calm"), WaveOption("fun", "Happy"), WaveOption("active", "Hype"), WaveOption("sad", "Sad")),
+                "genre", "Genres",
+                WaveGenres.map { (id, label) -> WaveOption(id, label) },
+                multi = true,
             ),
-            WaveGroup("language", "Language", listOf(WaveOption("any", "Any"), WaveOption("russian", "Russian"), WaveOption("not-russian", "Foreign"))),
+            WaveGroup(
+                "language", "Language",
+                listOf(WaveOption("any", "Any"), WaveOption("russian", "Russian"), WaveOption("not-russian", "Foreign"), WaveOption("without-words", "No words")),
+                none = "any",
+            ),
+            WaveGroup(
+                "moodEnergy", "Mood",
+                listOf(WaveOption("all", "Usual"), WaveOption("active", "Hype"), WaveOption("fun", "Happy"), WaveOption("calm", "Calm"), WaveOption("sad", "Sad")),
+                none = "all",
+            ),
         ),
-        defaults = mapOf("diversity" to "default", "moodEnergy" to "all", "language" to "any"),
+        defaults = mapOf("diversity" to "default", "genre" to "", "language" to "any", "moodEnergy" to "all"),
     )
 
     // My Wave is a radio session on Yandex's side, the way its own apps play it: started with the chosen
@@ -537,7 +547,26 @@ class YandexMusicModule : BrowsableSourceModule, ModuleFields, com.mochyy.mochym
             settings["diversity"]?.takeIf { it.isNotBlank() && it != "default" }?.let { add("settingDiversity:$it") }
             settings["moodEnergy"]?.takeIf { it.isNotBlank() && it != "all" }?.let { add("settingMoodEnergy:$it") }
             settings["language"]?.takeIf { it.isNotBlank() && it != "any" }?.let { add("settingLanguage:$it") }
+            // every genre picked is a seed of its own, so the wave leans toward all of them at once
+            settings["genre"].orEmpty().split(',').map { it.trim() }
+                .filter { id -> WaveGenres.any { it.first == id } }
+                .distinct()
+                .forEach { add("genre:$it") }
         }
+
+        /** the genres the wave can lean toward: Yandex's own station ids and their English names */
+        internal val WaveGenres = listOf(
+            "rap" to "Rap & hip-hop",
+            "rusrap" to "Russian rap",
+            "pop" to "Pop",
+            "ruspop" to "Russian pop",
+            "dance" to "Dance",
+            "electronics" to "Electronic",
+            "rock" to "Rock",
+            "indie" to "Indie",
+            "metal" to "Metal",
+            "jazz" to "Jazz",
+        )
 
         private fun strings(values: List<String>) = JsonArray(values.map { JsonPrimitive(it) })
 
