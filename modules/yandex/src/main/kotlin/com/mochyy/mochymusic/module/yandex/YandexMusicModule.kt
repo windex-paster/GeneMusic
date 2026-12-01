@@ -22,6 +22,7 @@ import com.mochyy.mochymusic.module.StreamOption
 import com.mochyy.mochymusic.module.StreamFormat
 import com.mochyy.mochymusic.module.TrackMatcher
 import com.mochyy.mochymusic.module.TrackQuery
+import com.mochyy.mochymusic.module.WaveEvent
 import com.mochyy.mochymusic.module.WaveGroup
 import com.mochyy.mochymusic.module.WaveOption
 import com.mochyy.mochymusic.module.WaveSpec
@@ -173,6 +174,15 @@ class YandexMusicModule : BrowsableSourceModule, ModuleFields, com.mochyy.mochym
     @Volatile private var waveSession: String? = null
     @Volatile private var waveSessionSeeds: List<String> = emptyList()
 
+    // the session and batch each wave song came in, so what happens to it is told to that session
+    private val waveOrigins = ConcurrentHashMap<String, Pair<String, String?>>()
+
+    private fun rememberOrigin(session: String?, batch: WaveBatch) {
+        val id = batch.sessionId ?: session ?: return
+        if (waveOrigins.size > 1000) waveOrigins.clear()
+        batch.hits.forEach { waveOrigins[it.id] = id to batch.batchId }
+    }
+
     override suspend fun waveTracks(settings: Map<String, String>, after: List<String>): List<SearchHit> {
         val seeds = waveSeeds(settings)
         val session = waveSession
@@ -180,7 +190,10 @@ class YandexMusicModule : BrowsableSourceModule, ModuleFields, com.mochyy.mochym
             val next = runCatching {
                 parseWave(apiPost("the wave", "$Api/rotor/session/${enc(session)}/tracks", waveTracksBody(after)))
             }.getOrNull()
-            if (next != null && !next.unknownSession && next.hits.isNotEmpty()) return next.hits
+            if (next != null && !next.unknownSession && next.hits.isNotEmpty()) {
+                rememberOrigin(session, next)
+                return next.hits
+            }
             // the session ran out or Yandex forgot it: a fresh one below, told what already played
         }
         val started = try {
@@ -192,11 +205,23 @@ class YandexMusicModule : BrowsableSourceModule, ModuleFields, com.mochyy.mochym
         }
         waveSession = started.sessionId
         waveSessionSeeds = seeds
+        rememberOrigin(null, started)
         // tell the session it started, as the apps do; a refusal here changes nothing about what plays
         started.sessionId?.let { id ->
             runCatching { apiPost("the wave's start", "$Api/rotor/session/${enc(id)}/feedback", waveFeedbackBody("radioStarted", started.batchId)) }
         }
         return started.hits
+    }
+
+    override suspend fun waveFeedback(event: WaveEvent, id: String, playedSeconds: Double?) {
+        // only songs that came in a session can be told about; one from the older station call has none
+        val (session, batch) = waveOrigins[id] ?: return
+        val body = when (event) {
+            WaveEvent.TrackStarted -> waveFeedbackBody("trackStarted", batch, trackId = id)
+            WaveEvent.TrackFinished -> waveFeedbackBody("trackFinished", batch, trackId = id, playedSeconds = playedSeconds ?: 0.0)
+            WaveEvent.Skip -> waveFeedbackBody("skip", batch, trackId = id, playedSeconds = playedSeconds ?: 0.0)
+        }
+        apiPost("the wave's feedback", "$Api/rotor/session/${enc(session)}/feedback", body)
     }
 
     /** the older per-station call, kept only as a fallback when the session one doesn't answer */
@@ -528,12 +553,23 @@ class YandexMusicModule : BrowsableSourceModule, ModuleFields, com.mochyy.mochym
 
         internal fun waveTracksBody(queue: List<String>): String = JsonObject(mapOf("queue" to strings(queue))).toString()
 
-        internal fun waveFeedbackBody(type: String, batchId: String?, now: java.util.Date = java.util.Date()): String {
+        internal fun waveFeedbackBody(
+            type: String,
+            batchId: String?,
+            trackId: String? = null,
+            playedSeconds: Double? = null,
+            now: java.util.Date = java.util.Date(),
+        ): String {
             val stamp = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", java.util.Locale.US)
                 .apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }
                 .format(now)
-            val event = JsonObject(mapOf("type" to JsonPrimitive(type), "timestamp" to JsonPrimitive(stamp)))
-            return JsonObject(listOfNotNull("event" to event, batchId?.let { "batchId" to JsonPrimitive(it) }).toMap()).toString()
+            val event = listOfNotNull(
+                "type" to JsonPrimitive(type),
+                "timestamp" to JsonPrimitive(stamp),
+                trackId?.let { "trackId" to JsonPrimitive(it) },
+                playedSeconds?.let { "totalPlayedSeconds" to JsonPrimitive(Math.round(it.coerceAtLeast(0.0) * 10) / 10.0) },
+            ).toMap()
+            return JsonObject(listOfNotNull("event" to JsonObject(event), batchId?.let { "batchId" to JsonPrimitive(it) }).toMap()).toString()
         }
 
         private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
