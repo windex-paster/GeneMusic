@@ -240,7 +240,7 @@ internal fun LibraryBlocksGrid(blocks: List<LibraryBlock>, modifier: Modifier = 
                                     Modifier
                                         .fillMaxSize()
                                         .clip(RoundedCornerShape(18.dp))
-                                        .border(1.5.dp, Color.White.copy(alpha = if (lifted) 0.6f else 0.22f), RoundedCornerShape(18.dp))
+                                        .border(1.5.dp, com.mochyy.mochymusic.ui.theme.AppPalette.ink.copy(alpha = if (lifted) 0.6f else 0.22f), RoundedCornerShape(18.dp))
                                         .pointerInput(Unit) { detectTapGestures { } },
                                 )
                                 ResizeHandle(
@@ -273,8 +273,8 @@ private fun DropPreview(slot: IntRect) {
             .offset { IntOffset(x, y) }
             .size(with(density) { w.toDp() }, with(density) { h.toDp() })
             .clip(RoundedCornerShape(18.dp))
-            .background(Color.White.copy(alpha = 0.07f))
-            .border(1.5.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(18.dp)),
+            .background(com.mochyy.mochymusic.ui.theme.AppPalette.ink.copy(alpha = 0.07f))
+            .border(1.5.dp, com.mochyy.mochymusic.ui.theme.AppPalette.ink.copy(alpha = 0.35f), RoundedCornerShape(18.dp)),
     )
 }
 
@@ -330,12 +330,12 @@ private fun resized(start: BlockState, dx: Float, dy: Float, gridWidth: Int, den
 private fun BlocksPill(text: String, filled: Boolean = false, onClick: () -> Unit) {
     Text(
         text = text,
-        color = if (filled) Color.Black else Color.White,
+        color = if (filled) com.mochyy.mochymusic.ui.theme.AppPalette.page else com.mochyy.mochymusic.ui.theme.AppPalette.ink,
         fontSize = 13.sp,
         fontWeight = FontWeight.SemiBold,
         modifier = Modifier
             .clip(CircleShape)
-            .background(if (filled) Color.White else Color.White.copy(alpha = 0.12f))
+            .background(if (filled) com.mochyy.mochymusic.ui.theme.AppPalette.ink else com.mochyy.mochymusic.ui.theme.AppPalette.ink.copy(alpha = 0.12f))
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 7.dp),
     )
