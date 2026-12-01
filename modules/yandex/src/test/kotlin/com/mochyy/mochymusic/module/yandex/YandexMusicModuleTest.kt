@@ -96,6 +96,11 @@ class YandexMusicModuleTest {
     @Test
     fun wave_seeds_carry_only_the_settings_that_change_something() {
         assertEquals(listOf("user:onyourwave"), YandexMusicModule.waveSeeds(mapOf("diversity" to "default", "moodEnergy" to "all", "language" to "any")))
+        assertEquals(listOf("user:onyourwave"), YandexMusicModule.waveSeeds(mapOf("genre" to "")))
+        assertEquals(
+            listOf("user:onyourwave", "settingMoodEnergy:fun", "genre:rock", "genre:rusrap"),
+            YandexMusicModule.waveSeeds(mapOf("moodEnergy" to "fun", "genre" to "rock, rusrap,unknown,rock")),
+        )
         assertEquals(
             listOf("user:onyourwave", "settingDiversity:discover", "settingMoodEnergy:calm", "settingLanguage:not-russian"),
             YandexMusicModule.waveSeeds(mapOf("diversity" to "discover", "moodEnergy" to "calm", "language" to "not-russian")),
