@@ -6,6 +6,7 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import okhttp3.ConnectionPool
 import okhttp3.Dns
+import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import timber.log.Timber
 import java.io.IOException
@@ -32,7 +33,8 @@ internal object DirectRoute {
     /** how long a network that refused to be used directly is left alone before trying again */
     private const val RefusedForMs = 5 * 60_000L
 
-    @Volatile private var cached: Pair<Network, OkHttpClient>? = null
+    // one direct client per base client (the modules' sandbox, the player's), each tied to the network it was made for
+    private val cached = java.util.concurrent.ConcurrentHashMap<OkHttpClient, Pair<Network, OkHttpClient>>()
     @Volatile private var refused: Pair<Network, Long>? = null
 
     /** the network under the VPN, null when there's no VPN up or nothing under it */
@@ -64,7 +66,7 @@ internal object DirectRoute {
         refused?.let { (net, at) ->
             if (net == network && System.currentTimeMillis() - at < RefusedForMs) return null
         }
-        cached?.let { (net, client) -> if (net == network) return client }
+        cached[sandboxed]?.let { (net, client) -> if (net == network) return client }
         val dns = object : Dns {
             override fun lookup(hostname: String): List<InetAddress> {
             if (!ModuleUrlGuard.isSafeHostName(hostname)) throw UnknownHostException("lol blocked host: $hostname")
@@ -87,7 +89,7 @@ internal object DirectRoute {
             .connectionPool(ConnectionPool(2, 1, TimeUnit.MINUTES))
             .connectTimeout(6, TimeUnit.SECONDS)
             .build()
-        cached = network to client
+        cached[sandboxed] = network to client
         return client
     }
 
@@ -96,7 +98,28 @@ internal object DirectRoute {
         val network = underlying(context) ?: return
         Timber.tag(Tag).w(cause, "can't go around the VPN, using it as before")
         refused = network to System.currentTimeMillis()
-        cached = null
+        cached.clear()
+    }
+
+    /**
+     * For the player's client: Yandex's audio files are fetched around the VPN as well, so a track the wave found
+     * also plays. Every other host (YouTube, SoundCloud and the rest) goes through the VPN exactly as before.
+     * [base] is a client without this interceptor, the direct one is built from it.
+     */
+    fun interceptor(context: Context, base: () -> OkHttpClient): Interceptor = Interceptor { chain ->
+        val request = chain.request()
+        if (!com.mochyy.mochymusic.utils.AppProxy.isYandexHost(request.url.host)) return@Interceptor chain.proceed(request)
+        val direct = client(context, base()) ?: return@Interceptor chain.proceed(request)
+        try {
+            direct.newCall(request).execute()
+        } catch (e: IOException) {
+            if (chain.call().isCanceled()) throw e
+            markRefused(context, e)
+            chain.proceed(request)
+        } catch (e: SecurityException) {
+            markRefused(context, e)
+            chain.proceed(request)
+        }
     }
 
     /**
