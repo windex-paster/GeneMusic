@@ -321,4 +321,10 @@
     <string name="skin_surface_btn_slot">S%1$d</string>
     <string name="skin_surface_fullscreen">Fullscreen</string>
     <string name="skin_surface_fullscreen_exit">Exit fullscreen</string>
+    <string name="module_password_login">Login</string>
+    <string name="module_password_code">Code</string>
+    <string name="module_password_code_hint">The code VK sent you</string>
+    <string name="module_password_captcha">Letters in the picture</string>
+    <string name="module_password_check">%1$s wants to be sure you\'re not a robot. Finish the check below and signing in carries on by itself.</string>
+    <string name="module_password_continue">Continue</string>
 </resources>
