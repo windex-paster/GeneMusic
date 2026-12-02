@@ -173,8 +173,6 @@ private fun ModuleSignInContent(
     }
 }
 
-private val ProblemColor = Color(0xFFFF8A80)
-
 // listens on a robot check's page for the json answer holding the token it hands out once solved; asked again
 // every couple of seconds, it gives back what it caught so far ('' till then). Put in before the page's own
 // scripts where the web view can, and again after each load where it can't
