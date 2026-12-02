@@ -244,6 +244,9 @@ fun CaptureWebContent(
     modifier: Modifier = Modifier,
     onUrlChange: (String) -> Unit = {},
     onLoadingChange: (Boolean) -> Unit = {},
+    // a script put in before the page's own on these origins, such as one listening for a robot check's answer
+    pageScript: String? = null,
+    pageScriptOrigins: Set<String> = emptySet(),
 ) {
     val currentOnHeader by rememberUpdatedState(onHeader)
     val currentOnTick by rememberUpdatedState(onTick)
@@ -293,6 +296,9 @@ fun CaptureWebContent(
         // only the web player is watched; the sign-in pages themselves are left untouched
         if (documentStartSupported && playerOrigins.isNotEmpty()) {
             runCatching { WebViewCompat.addDocumentStartJavaScript(this, HOOK_JS, playerOrigins) }
+        }
+        if (documentStartSupported && pageScript != null && pageScriptOrigins.isNotEmpty()) {
+            runCatching { WebViewCompat.addDocumentStartJavaScript(this, pageScript, pageScriptOrigins) }
         }
 
         webViewClient = object : WebViewClient() {
