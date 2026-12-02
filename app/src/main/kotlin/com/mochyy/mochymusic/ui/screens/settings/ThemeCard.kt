@@ -37,9 +37,9 @@ import com.mochyy.mochymusic.ui.screens.DarkMode
 import com.mochyy.mochymusic.ui.theme.InterFontFamily
 import com.mochyy.mochymusic.utils.rememberEnumPreference
 
-private val CardColor = Color(0xFF1C1C1E)
-private val TileColor = Color(0xFF262626)
-private val IdleColor = Color(0xFF8E8E93)
+private val CardColor get() = com.mochyy.mochymusic.ui.theme.AppPalette.bubble
+private val TileColor get() = com.mochyy.mochymusic.ui.theme.AppPalette.tile
+private val IdleColor get() = com.mochyy.mochymusic.ui.theme.AppPalette.muted
 
 /** [inGroup]: drawn as the first part of the card its neighbours share, with no card of its own */
 @Composable
@@ -61,11 +61,11 @@ internal fun ThemeCard(inGroup: Boolean = false) {
                 contentAlignment = Alignment.Center,
                 modifier = Modifier.size(54.dp).clip(RoundedCornerShape(16.dp)).background(TileColor),
             ) {
-                Icon(painterResource(if (dark) R.drawable.theme_moon else R.drawable.theme_sun), null, tint = Color.White, modifier = Modifier.size(26.dp))
+                Icon(painterResource(if (dark) R.drawable.theme_moon else R.drawable.theme_sun), null, tint = com.mochyy.mochymusic.ui.theme.AppPalette.ink, modifier = Modifier.size(26.dp))
             }
             Spacer(Modifier.width(16.dp))
             Column {
-                Text(stringResource(R.string.theme_card_title), fontFamily = InterFontFamily, fontWeight = FontWeight.Bold, fontSize = 20.sp, color = Color.White)
+                Text(stringResource(R.string.theme_card_title), fontFamily = InterFontFamily, fontWeight = FontWeight.Bold, fontSize = 20.sp, color = com.mochyy.mochymusic.ui.theme.AppPalette.ink)
                 Spacer(Modifier.height(4.dp))
                 Text(
                     stringResource(if (dark) R.string.theme_card_night else R.string.theme_card_day),
@@ -84,14 +84,14 @@ internal fun ThemeCard(inGroup: Boolean = false) {
 
 @Composable
 private fun ThemeTile(icon: Int, label: Int, selected: Boolean, onClick: () -> Unit, modifier: Modifier) {
-    val content = if (selected) Color.Black else IdleColor
+    val content = if (selected) com.mochyy.mochymusic.ui.theme.AppPalette.page else IdleColor
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
         modifier = modifier
             .height(84.dp)
             .clip(RoundedCornerShape(20.dp))
-            .background(if (selected) Color.White else TileColor)
+            .background(if (selected) com.mochyy.mochymusic.ui.theme.AppPalette.ink else TileColor)
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = RemoteFocus, onClick = onClick),
     ) {
         Icon(painterResource(icon), null, tint = content, modifier = Modifier.size(24.dp))

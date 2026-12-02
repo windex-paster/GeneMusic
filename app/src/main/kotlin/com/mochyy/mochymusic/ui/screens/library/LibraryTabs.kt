@@ -55,9 +55,9 @@ enum class LibraryTab(val labelRes: Int, val shelf: LibraryShelfKind? = null) {
     Imported(R.string.library_tab_imported),
 }
 
-private val ChipTrack = Color(0xFF161618)
-private val Chip = Color(0xFF232326)
-private val ChipSelected = Color(0xFF3D3D41)
+private val ChipTrack get() = if (com.mochyy.mochymusic.ui.theme.AppPalette.dark) Color(0xFF161618) else Color(0xFFF0F0F3)
+private val Chip get() = if (com.mochyy.mochymusic.ui.theme.AppPalette.dark) Color(0xFF232326) else Color(0xFFE4E4E9)
+private val ChipSelected get() = if (com.mochyy.mochymusic.ui.theme.AppPalette.dark) Color(0xFF3D3D41) else Color(0xFFCFCFD6)
 
 private val ChipTrackPadding = 3.dp
 private val ChipGap = 4.dp
@@ -174,7 +174,7 @@ fun LibraryManagePill(text: String, onClick: () -> Unit, modifier: Modifier = Mo
             contentAlignment = Alignment.Center,
             modifier = Modifier
                 .clip(RoundedCornerShape(percent = 50))
-                .background(Color(0xFF2E2E31))
+                .background(if (com.mochyy.mochymusic.ui.theme.AppPalette.dark) Color(0xFF2E2E31) else Color(0xFFD6D6DC))
                 .clickable(role = Role.Button, onClick = onClick)
                 .heightIn(min = 30.dp)
                 .padding(horizontal = 18.dp, vertical = 6.dp),

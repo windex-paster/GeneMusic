@@ -38,7 +38,7 @@ internal fun SettingsSection(title: String?, items: List<SettingsItem>) {
             fontFamily = InterFontFamily,
             fontWeight = FontWeight.Medium,
             fontSize = 13.sp,
-            color = Color(0xFF8E8E93),
+            color = com.mochyy.mochymusic.ui.theme.AppPalette.muted,
             modifier = Modifier.padding(bottom = 8.dp, start = 6.dp),
         )
     }
@@ -70,7 +70,7 @@ internal fun ValueTitle(title: String, value: String) {
             fontFamily = InterFontFamily,
             fontWeight = FontWeight.Bold,
             fontSize = 13.sp,
-            color = Color.White.copy(alpha = 0.70f),
+            color = com.mochyy.mochymusic.ui.theme.AppPalette.ink.copy(alpha = 0.70f),
         )
     }
 }
@@ -129,7 +129,7 @@ private fun NextArrow() {
     Icon(
         painter = painterResource(R.drawable.navigate_next),
         contentDescription = null,
-        tint = Color.White.copy(alpha = 0.5f),
+        tint = com.mochyy.mochymusic.ui.theme.AppPalette.ink.copy(alpha = 0.5f),
         modifier = Modifier.size(20.dp),
     )
 }

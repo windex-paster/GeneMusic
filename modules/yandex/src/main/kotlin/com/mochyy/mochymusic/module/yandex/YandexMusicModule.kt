@@ -8,6 +8,7 @@ import com.mochyy.mochymusic.module.EntryKind
 import com.mochyy.mochymusic.module.SourceEntry
 import com.mochyy.mochymusic.module.FieldKind
 import com.mochyy.mochymusic.module.HttpRequest
+import com.mochyy.mochymusic.module.HttpResponse
 import com.mochyy.mochymusic.module.MatchedTrack
 import com.mochyy.mochymusic.module.ModuleField
 import com.mochyy.mochymusic.module.ModuleFields
@@ -21,6 +22,7 @@ import com.mochyy.mochymusic.module.StreamOption
 import com.mochyy.mochymusic.module.StreamFormat
 import com.mochyy.mochymusic.module.TrackMatcher
 import com.mochyy.mochymusic.module.TrackQuery
+import com.mochyy.mochymusic.module.WaveEvent
 import com.mochyy.mochymusic.module.WaveGroup
 import com.mochyy.mochymusic.module.WaveOption
 import com.mochyy.mochymusic.module.WaveSpec
@@ -158,29 +160,101 @@ class YandexMusicModule : BrowsableSourceModule, ModuleFields, com.mochyy.mochym
         groups = listOf(
             WaveGroup("diversity", "Mix", listOf(WaveOption("favorite", "Familiar"), WaveOption("default", "Mixed"), WaveOption("discover", "New"))),
             WaveGroup(
-                "moodEnergy", "Mood",
-                listOf(WaveOption("all", "Usual"), WaveOption("calm", "Calm"), WaveOption("fun", "Happy"), WaveOption("active", "Hype"), WaveOption("sad", "Sad")),
+                "genre", "Genres",
+                WaveGenres.map { (id, label) -> WaveOption(id, label) },
+                multi = true,
             ),
-            WaveGroup("language", "Language", listOf(WaveOption("any", "Any"), WaveOption("russian", "Russian"), WaveOption("not-russian", "Foreign"))),
+            WaveGroup(
+                "language", "Language",
+                listOf(WaveOption("any", "Any"), WaveOption("russian", "Russian"), WaveOption("not-russian", "Foreign"), WaveOption("without-words", "No words")),
+                none = "any",
+            ),
+            WaveGroup(
+                "moodEnergy", "Mood",
+                listOf(WaveOption("all", "Usual"), WaveOption("active", "Hype"), WaveOption("fun", "Happy"), WaveOption("calm", "Calm"), WaveOption("sad", "Sad")),
+                none = "all",
+            ),
         ),
-        defaults = mapOf("diversity" to "default", "moodEnergy" to "all", "language" to "any"),
+        defaults = mapOf("diversity" to "default", "genre" to "", "language" to "any", "moodEnergy" to "all"),
     )
 
+    // My Wave is a radio session on Yandex's side, the way its own apps play it: started with the chosen
+    // settings as seeds, then asked for each next batch with what already came, so it carries on instead of
+    // starting over. The session is remembered here; a new one starts on the first press or other settings.
+    @Volatile private var waveSession: String? = null
+    @Volatile private var waveSessionSeeds: List<String> = emptyList()
+
+    // the session and batch each wave song came in, so what happens to it is told to that session
+    private val waveOrigins = ConcurrentHashMap<String, Pair<String, String?>>()
+
+    private fun rememberOrigin(session: String?, batch: WaveBatch) {
+        val id = batch.sessionId ?: session ?: return
+        if (waveOrigins.size > 1000) waveOrigins.clear()
+        batch.hits.forEach { waveOrigins[it.id] = id to batch.batchId }
+    }
+
     override suspend fun waveTracks(settings: Map<String, String>, after: List<String>): List<SearchHit> {
-        // what was picked goes to the station first; a refusal here only leaves the wave on its old settings
-        val chosen = buildString {
-            append("{\"moodEnergy\":\"").append(settings["moodEnergy"] ?: "all")
-            append("\",\"diversity\":\"").append(settings["diversity"] ?: "default").append("\"")
-            settings["language"]?.takeIf { it != "any" }?.let { append(",\"language\":\"").append(it).append("\"") }
-            append("}")
+        val seeds = waveSeeds(settings)
+        val session = waveSession
+        if (session != null && after.isNotEmpty() && seeds == waveSessionSeeds) {
+            val next = runCatching {
+                parseWave(apiPost("the wave", "$Api/rotor/session/${enc(session)}/tracks", waveTracksBody(after)))
+            }.getOrNull()
+            if (next != null && !next.unknownSession && next.hits.isNotEmpty()) {
+                rememberOrigin(session, next)
+                return next.hits
+            }
+            // the session ran out or Yandex forgot it: a fresh one below, told what already played
         }
-        runCatching { apiPost("the wave's settings", "$Api/rotor/station/user:onyourwave/settings2", chosen) }
+        val started = try {
+            parseWave(apiPost("the wave", "$Api/rotor/session/new", waveSessionBody(seeds, after)))
+        } catch (e: ModuleUnavailable) {
+            // a refused token is said as it is; anything else tries the older station call before giving up
+            if (refusal != null) throw e
+            return runCatching { stationWave(after) }.getOrNull()?.takeIf { it.isNotEmpty() } ?: throw e
+        }
+        waveSession = started.sessionId
+        waveSessionSeeds = seeds
+        rememberOrigin(null, started)
+        // tell the session it started, as the apps do; a refusal here changes nothing about what plays
+        started.sessionId?.let { id ->
+            runCatching { apiPost("the wave's start", "$Api/rotor/session/${enc(id)}/feedback", waveFeedbackBody("radioStarted", started.batchId)) }
+        }
+        return started.hits
+    }
+
+    override suspend fun waveFeedback(event: WaveEvent, id: String, playedSeconds: Double?) {
+        // only songs that came in a session can be told about; one from the older station call has none
+        val (session, batch) = waveOrigins[id] ?: return
+        val body = when (event) {
+            WaveEvent.TrackStarted -> waveFeedbackBody("trackStarted", batch, trackId = id)
+            WaveEvent.TrackFinished -> waveFeedbackBody("trackFinished", batch, trackId = id, playedSeconds = playedSeconds ?: 0.0)
+            WaveEvent.Skip -> waveFeedbackBody("skip", batch, trackId = id, playedSeconds = playedSeconds ?: 0.0)
+        }
+        apiPost("the wave's feedback", "$Api/rotor/session/${enc(session)}/feedback", body)
+    }
+
+    /** the older per-station call, kept only as a fallback when the session one doesn't answer */
+    private fun stationWave(after: List<String>): List<SearchHit> {
         val queue = after.lastOrNull()?.let { "&queue=${enc(it)}" }.orEmpty()
         val body = apiGet("the wave") { "$Api/rotor/station/user:onyourwave/tracks?settings2=true$queue" }
-        val sequence = runCatching {
-            json.parseToJsonElement(body).jsonObject["result"]?.jsonObject?.get("sequence")?.jsonArray
-        }.getOrNull() ?: return emptyList()
-        return sequence.mapNotNull { ((it as? JsonObject)?.get("track") as? JsonObject)?.let(::hitOf) }
+        return parseWave(body).hits
+    }
+
+    /** one batch of the wave: the session it belongs to, the batch's id, its songs and whether Yandex knew the session */
+    internal class WaveBatch(val sessionId: String?, val batchId: String?, val hits: List<SearchHit>, val unknownSession: Boolean)
+
+    internal fun parseWave(body: String): WaveBatch {
+        val root = runCatching { json.parseToJsonElement(body).jsonObject }.getOrNull() ?: return WaveBatch(null, null, emptyList(), false)
+        val result = root["result"] as? JsonObject ?: root
+        val sequence = (result["sequence"] as? JsonArray).orEmpty()
+        val hits = sequence.mapNotNull { ((it as? JsonObject)?.get("track") as? JsonObject)?.let(::hitOf) }
+        return WaveBatch(
+            sessionId = result.str("radioSessionId"),
+            batchId = result.str("batchId"),
+            hits = hits,
+            unknownSession = result.bool("unknownSession") == true,
+        )
     }
 
     override val entryKinds = listOf(EntryKind.Artist, EntryKind.Album, EntryKind.Playlist)
@@ -467,6 +541,66 @@ class YandexMusicModule : BrowsableSourceModule, ModuleFields, com.mochyy.mochym
             return "https://$host/get-mp3/$sign/$ts$path"
         }
 
+        /** the seeds a wave session starts from: My Wave, then each chosen setting that isn't the plain one */
+        internal fun waveSeeds(settings: Map<String, String>): List<String> = buildList {
+            add("user:onyourwave")
+            settings["diversity"]?.takeIf { it.isNotBlank() && it != "default" }?.let { add("settingDiversity:$it") }
+            settings["moodEnergy"]?.takeIf { it.isNotBlank() && it != "all" }?.let { add("settingMoodEnergy:$it") }
+            settings["language"]?.takeIf { it.isNotBlank() && it != "any" }?.let { add("settingLanguage:$it") }
+            // every genre picked is a seed of its own, so the wave leans toward all of them at once
+            settings["genre"].orEmpty().split(',').map { it.trim() }
+                .filter { id -> WaveGenres.any { it.first == id } }
+                .distinct()
+                .forEach { add("genre:$it") }
+        }
+
+        /** the genres the wave can lean toward: Yandex's own station ids and their English names */
+        internal val WaveGenres = listOf(
+            "rap" to "Rap & hip-hop",
+            "rusrap" to "Russian rap",
+            "pop" to "Pop",
+            "ruspop" to "Russian pop",
+            "dance" to "Dance",
+            "electronics" to "Electronic",
+            "rock" to "Rock",
+            "indie" to "Indie",
+            "metal" to "Metal",
+            "jazz" to "Jazz",
+        )
+
+        private fun strings(values: List<String>) = JsonArray(values.map { JsonPrimitive(it) })
+
+        internal fun waveSessionBody(seeds: List<String>, queue: List<String>): String = JsonObject(
+            mapOf(
+                "seeds" to strings(seeds),
+                "queue" to strings(queue),
+                "includeTracksInResponse" to JsonPrimitive(true),
+                "includeWaveModel" to JsonPrimitive(true),
+                "interactive" to JsonPrimitive(true),
+            ),
+        ).toString()
+
+        internal fun waveTracksBody(queue: List<String>): String = JsonObject(mapOf("queue" to strings(queue))).toString()
+
+        internal fun waveFeedbackBody(
+            type: String,
+            batchId: String?,
+            trackId: String? = null,
+            playedSeconds: Double? = null,
+            now: java.util.Date = java.util.Date(),
+        ): String {
+            val stamp = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", java.util.Locale.US)
+                .apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }
+                .format(now)
+            val event = listOfNotNull(
+                "type" to JsonPrimitive(type),
+                "timestamp" to JsonPrimitive(stamp),
+                trackId?.let { "trackId" to JsonPrimitive(it) },
+                playedSeconds?.let { "totalPlayedSeconds" to JsonPrimitive(Math.round(it.coerceAtLeast(0.0) * 10) / 10.0) },
+            ).toMap()
+            return JsonObject(listOfNotNull("event" to JsonObject(event), batchId?.let { "batchId" to JsonPrimitive(it) }).toMap()).toString()
+        }
+
         private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
         private fun JsonObject.str(key: String): String? = (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
         private fun JsonObject.long(key: String): Long? = (this[key] as? JsonPrimitive)?.longOrNull
@@ -520,8 +654,23 @@ class YandexMusicModule : BrowsableSourceModule, ModuleFields, com.mochyy.mochym
         val response = try {
             host.http(HttpRequest(urlFor(), headers = headersFor(t, desktop)))
         } catch (e: Exception) {
-            throw ModuleUnavailable("Yandex didn't answer for $what")
+            throw ModuleUnavailable("Yandex didn't answer for $what (${e.javaClass.simpleName})")
         }
+        return answer(what, response)
+    }
+
+    private fun apiPost(what: String, url: String, jsonBody: String): String {
+        val t = token ?: throw ModuleUnavailable("Put your Yandex Music token in this module's settings")
+        val response = try {
+            host.http(HttpRequest(url, method = "POST", headers = headersFor(t, false), body = jsonBody.toByteArray(), contentType = "application/json"))
+        } catch (e: Exception) {
+            throw ModuleUnavailable("Yandex didn't answer for $what (${e.javaClass.simpleName})")
+        }
+        return answer(what, response)
+    }
+
+    /** the body of a good answer; a refusal or an error said the way the listener can act on it */
+    private fun answer(what: String, response: HttpResponse): String {
         return when {
             response.ok -> {
                 refusal = null
@@ -533,20 +682,9 @@ class YandexMusicModule : BrowsableSourceModule, ModuleFields, com.mochyy.mochym
                 throw ModuleUnavailable("Yandex turned down the token ($what, ${response.code}$why). It may be cut short, expired, or from another app; get a new one")
             }
             response.code == 404 -> throw ModuleUnavailable("Yandex has no $what (404)")
-            response.code == 451 -> throw ModuleUnavailable("Yandex refuses this connection's region (451). A VPN or proxy that exits outside Russia does that: turn it off for Mochy, or pick a Russian exit")
+            response.code == 451 -> throw ModuleUnavailable("Yandex refuses this connection's region (451). Your VPN exits outside Russia and doesn't let Mochy go around it: in the VPN app send yandex.ru and yandex.net direct (a routing rule), so YouTube and SoundCloud still go through the VPN")
             else -> throw ModuleUnavailable("Yandex answered ${response.code} for $what")
         }
-    }
-
-    private fun apiPost(what: String, url: String, jsonBody: String): String {
-        val t = token ?: throw ModuleUnavailable("Put your Yandex Music token in this module's settings")
-        val response = try {
-            host.http(HttpRequest(url, method = "POST", headers = headersFor(t, false), body = jsonBody.toByteArray(), contentType = "application/json"))
-        } catch (e: Exception) {
-            throw ModuleUnavailable("Yandex didn't answer for $what")
-        }
-        if (!response.ok) throw ModuleUnavailable("Yandex answered ${response.code} for $what")
-        return response.text
     }
 
     private fun headersFor(t: String, desktop: Boolean) = mapOf(

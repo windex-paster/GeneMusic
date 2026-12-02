@@ -92,4 +92,103 @@ class YandexMusicModuleTest {
         assertEquals("u/128", YandexMusicModule().pickFile(listing, saver = true)!!.infoUrl)
         assertEquals("u/320", YandexMusicModule().pickFile(listing)!!.infoUrl)
     }
+
+    @Test
+    fun wave_seeds_carry_only_the_settings_that_change_something() {
+        assertEquals(listOf("user:onyourwave"), YandexMusicModule.waveSeeds(mapOf("diversity" to "default", "moodEnergy" to "all", "language" to "any")))
+        assertEquals(listOf("user:onyourwave"), YandexMusicModule.waveSeeds(mapOf("genre" to "")))
+        assertEquals(
+            listOf("user:onyourwave", "settingMoodEnergy:fun", "genre:rock", "genre:rusrap"),
+            YandexMusicModule.waveSeeds(mapOf("moodEnergy" to "fun", "genre" to "rock, rusrap,unknown,rock")),
+        )
+        assertEquals(
+            listOf("user:onyourwave", "settingDiversity:discover", "settingMoodEnergy:calm", "settingLanguage:not-russian"),
+            YandexMusicModule.waveSeeds(mapOf("diversity" to "discover", "moodEnergy" to "calm", "language" to "not-russian")),
+        )
+    }
+
+    @Test
+    fun wave_requests_are_the_session_api_shapes() {
+        assertEquals(
+            """{"seeds":["user:onyourwave","settingMoodEnergy:fun"],"queue":["1:2"],"includeTracksInResponse":true,"includeWaveModel":true,"interactive":true}""",
+            YandexMusicModule.waveSessionBody(listOf("user:onyourwave", "settingMoodEnergy:fun"), listOf("1:2")),
+        )
+        assertEquals("""{"queue":["1:2","3:4"]}""", YandexMusicModule.waveTracksBody(listOf("1:2", "3:4")))
+        assertEquals(
+            """{"event":{"type":"radioStarted","timestamp":"1970-01-01T00:00:00.000Z"},"batchId":"b1"}""",
+            YandexMusicModule.waveFeedbackBody("radioStarted", "b1", now = java.util.Date(0)),
+        )
+        assertEquals(
+            """{"event":{"type":"radioStarted","timestamp":"1970-01-01T00:00:00.000Z"}}""",
+            YandexMusicModule.waveFeedbackBody("radioStarted", null, now = java.util.Date(0)),
+        )
+    }
+
+    @Test
+    fun wave_reads_the_session_its_batch_and_songs() {
+        val body = """{"invocationInfo":{},"result":{"radioSessionId":"s-1","batchId":"b-1","pumpkin":false,"sequence":[
+            {"type":"track","liked":false,"track":{"id":"10","title":"One","available":true,"artists":[{"name":"A"}],"albums":[{"id":20}]}},
+            {"type":"track","track":{"id":"11","title":"Gone","available":false}},
+            {"type":"track","track":{"id":12,"title":"Two","albums":[{"id":"21"}]}}]}}"""
+        val batch = YandexMusicModule().parseWave(body)
+        assertEquals("s-1", batch.sessionId)
+        assertEquals("b-1", batch.batchId)
+        assertEquals(listOf("10:20", "12:21"), batch.hits.map { it.id })
+        assertEquals(false, batch.unknownSession)
+        assertEquals(true, YandexMusicModule().parseWave("""{"result":{"unknownSession":true,"sequence":[]}}""").unknownSession)
+        assertEquals(0, YandexMusicModule().parseWave("not json").hits.size)
+    }
+
+    @Test
+    fun track_feedback_carries_the_track_and_how_long_it_played() {
+        assertEquals(
+            """{"event":{"type":"trackStarted","timestamp":"1970-01-01T00:00:00.000Z","trackId":"10:20"},"batchId":"b1"}""",
+            YandexMusicModule.waveFeedbackBody("trackStarted", "b1", trackId = "10:20", now = java.util.Date(0)),
+        )
+        assertEquals(
+            """{"event":{"type":"skip","timestamp":"1970-01-01T00:00:00.000Z","trackId":"10:20","totalPlayedSeconds":12.3},"batchId":"b1"}""",
+            YandexMusicModule.waveFeedbackBody("skip", "b1", trackId = "10:20", playedSeconds = 12.345, now = java.util.Date(0)),
+        )
+    }
+
+    @Test
+    fun the_wave_runs_in_one_session_and_tells_it_about_each_song() = kotlinx.coroutines.runBlocking {
+        val sent = mutableListOf<Pair<String, String>>()
+        val host = object : com.mochyy.mochymusic.module.ModuleHost {
+            override val storage = object : com.mochyy.mochymusic.module.ModuleStorage {
+                override fun get(key: String): String? = null
+                override fun set(key: String, value: String?) {}
+            }
+            override val folder = java.io.File(System.getProperty("java.io.tmpdir"))
+            override fun log(message: String) {}
+            override fun http(request: com.mochyy.mochymusic.module.HttpRequest): com.mochyy.mochymusic.module.HttpResponse {
+                sent += request.url to (request.body?.decodeToString() ?: "")
+                val answer = when {
+                    request.url.endsWith("/rotor/session/new") ->
+                        """{"result":{"radioSessionId":"s1","batchId":"b1","sequence":[{"track":{"id":"1","title":"One","albums":[{"id":9}]}}]}}"""
+                    request.url.endsWith("/rotor/session/s1/tracks") ->
+                        """{"result":{"batchId":"b2","sequence":[{"track":{"id":"2","title":"Two","albums":[{"id":9}]}}]}}"""
+                    else -> """{"result":"ok"}"""
+                }
+                return com.mochyy.mochymusic.module.HttpResponse(200, answer.toByteArray())
+            }
+        }
+        val module = YandexMusicModule()
+        module.attach(host)
+        module.onFields(mapOf("token" to "y0_abcdefghijklmnopqrstuvwxyz"))
+
+        val settings = mapOf("diversity" to "discover")
+        assertEquals(listOf("1:9"), module.waveTracks(settings).map { it.id })
+        assertEquals(listOf("2:9"), module.waveTracks(settings, listOf("1:9")).map { it.id })
+        module.waveFeedback(com.mochyy.mochymusic.module.WaveEvent.Skip, "2:9", 30.0)
+        module.waveFeedback(com.mochyy.mochymusic.module.WaveEvent.TrackStarted, "unknown:1")
+
+        val calls = sent.map { it.first.substringAfter("api.music.yandex.net") }
+        assertEquals(listOf("/rotor/session/new", "/rotor/session/s1/feedback", "/rotor/session/s1/tracks", "/rotor/session/s1/feedback"), calls)
+        assertEquals(true, sent[0].second.contains("\"settingDiversity:discover\""))
+        assertEquals(true, sent[1].second.contains("\"radioStarted\""))
+        assertEquals("""{"queue":["1:9"]}""", sent[2].second)
+        val skip = sent[3].second
+        assertEquals(true, skip.contains("\"type\":\"skip\"") && skip.contains("\"trackId\":\"2:9\"") && skip.contains("\"totalPlayedSeconds\":30.0") && skip.contains("\"batchId\":\"b2\""))
+    }
 }

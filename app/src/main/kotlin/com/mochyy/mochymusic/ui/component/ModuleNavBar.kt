@@ -146,7 +146,7 @@ internal fun ModuleNavBar(
                     if (bar.outline) drawChromeOutline(Offset.Zero, size, cornerRadius = bar.corner?.toPx()?.times(factor) ?: (size.height / 2f))
                 },
         ) {
-            if (bar.glass) FrostedChromeGlass(state = glassState, pureBlack = pureBlack, accentWash = accentWash, modifier = Modifier.fillMaxSize(), pill = glassPill, fallbackBlur = true)
+            if (bar.glass) FrostedChromeGlass(state = glassState, pureBlack = pureBlack, accentWash = accentWash, modifier = Modifier.fillMaxSize(), pill = glassPill, fallbackBlur = true, light = !com.mochyy.mochymusic.ui.theme.AppPalette.dark)
             if (bar.fill.isNotEmpty()) Box(Modifier.fillMaxSize().background(barBrush(bar, accent, active.values)))
             if (active.program != null) {
                 BarShader(active, pill, slots.size, accent, pureBlack, obscured)
@@ -197,8 +197,8 @@ private fun RowScope.BarTabView(
     val select = rememberOneShot(bar.select, trigger = lit.takeIf { it })
     val idle = rememberLoop(bar.idle, running = lit)
     val pose = remember { PoseSum() }
-    val unlit = bar.color?.onChrome(accent, active.values) ?: Color.White.copy(alpha = UnlitAlpha)
-    val shown = bar.active?.onChrome(accent, active.values) ?: Color.White
+    val unlit = bar.color?.onChrome(accent, active.values) ?: com.mochyy.mochymusic.ui.theme.AppPalette.ink.copy(alpha = UnlitAlpha)
+    val shown = bar.active?.onChrome(accent, active.values) ?: com.mochyy.mochymusic.ui.theme.AppPalette.ink
     val label = slot.tab.label ?: slot.screen?.let { stringResource(it.titleId) }
     val showLabel = label != null && (bar.labels == BarLabels.Always || (bar.labels == BarLabels.Selected && lit))
     Box(
@@ -295,7 +295,7 @@ private fun Modifier.barIndicator(bar: SkinBar, pill: NavPillState, tabCount: In
     val indicator = bar.indicator
     if (indicator.kind == IndicatorKind.None) return@drawBehind
     val rect = pill.rect(size, tabCount, this) ?: return@drawBehind
-    val color = indicator.color?.onChrome(accent, values) ?: if (indicator.kind == IndicatorKind.Pill) ChromeHighlightColor else Color.White
+    val color = indicator.color?.onChrome(accent, values) ?: if (indicator.kind == IndicatorKind.Pill) (if (com.mochyy.mochymusic.ui.theme.AppPalette.dark) ChromeHighlightColor else Color.Black.copy(alpha = 0.08f)) else com.mochyy.mochymusic.ui.theme.AppPalette.ink
     val shown = pill.shown.value
     val lift = pill.lift.value
     when (indicator.kind) {

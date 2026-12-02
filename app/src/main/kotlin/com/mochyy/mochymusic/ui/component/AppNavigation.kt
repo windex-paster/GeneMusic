@@ -280,9 +280,9 @@ fun AppNavigationBar(
 
 private val MinimalNavShape = RoundedCornerShape(24.dp)
 private val MinimalNavTileShape = RoundedCornerShape(17.dp)
-private val MinimalNavSurface = Color(0xFF161616)
-private val MinimalNavTileLit = Color(0xFF262626)
-private val MinimalNavAccent = Color(0xFFA8C7FA)
+private val MinimalNavSurface get() = com.mochyy.mochymusic.ui.theme.AppPalette.navSurface
+private val MinimalNavTileLit get() = com.mochyy.mochymusic.ui.theme.AppPalette.tile
+private val MinimalNavAccent get() = if (com.mochyy.mochymusic.ui.theme.AppPalette.dark) Color(0xFFA8C7FA) else Color(0xFF1A5FD0)
 private val MinimalNavIdle = Color(0xFF8E8E93)
 
 private fun minimalNavIcon(screen: Screens): Int = when (screen) {
@@ -420,7 +420,7 @@ private fun TabIcons(
         Icon(
             painter = unlitIcon,
             contentDescription = stringResource(screen.titleId),
-            tint = Color.White,
+            tint = com.mochyy.mochymusic.ui.theme.AppPalette.ink,
             modifier = Modifier
                 .size(iconSize)
                 .graphicsLayer {
@@ -431,7 +431,7 @@ private fun TabIcons(
         Icon(
             painter = litIcon,
             contentDescription = null,
-            tint = Color.White,
+            tint = com.mochyy.mochymusic.ui.theme.AppPalette.ink,
             modifier = Modifier
                 .size(iconSize)
                 .graphicsLayer {

@@ -413,6 +413,9 @@ interface BrowsableSourceModule : SourceModule {
     /** the next songs of that radio with the listener's [settings] (a group's key to an option's id); [after] are the ids played last, newest at the end */
     suspend fun waveTracks(settings: Map<String, String>, after: List<String> = emptyList()): List<SearchHit> = emptyList()
 
+    /** what happened to one of the wave's songs ([id] as [waveTracks] gave it), told back so the wave picks the next ones by it; [playedSeconds] for an end or a skip */
+    suspend fun waveFeedback(event: WaveEvent, id: String, playedSeconds: Double? = null) {}
+
     /** the kinds of things besides songs this service's search can find; empty when it only has songs */
     val entryKinds: List<EntryKind> get() = emptyList()
 
@@ -426,11 +429,24 @@ interface BrowsableSourceModule : SourceModule {
 /** one choice in a group of a wave's settings; [id] is what the service is told, [label] what it's called in English */
 data class WaveOption(val id: String, val label: String)
 
-/** a row of exclusive choices in a wave's settings ("Mood") */
-data class WaveGroup(val key: String, val label: String, val options: List<WaveOption>)
+/**
+ * a row of choices in a wave's settings ("Mood"). One option is picked at a time, unless [multi]: then any number
+ * can be, kept as their ids joined by commas and blank for none. [none] is the option meaning "nothing in
+ * particular": it isn't shown, and tapping the picked option again goes back to it
+ */
+data class WaveGroup @JvmOverloads constructor(
+    val key: String,
+    val label: String,
+    val options: List<WaveOption>,
+    val multi: Boolean = false,
+    val none: String? = null,
+)
 
 /** what a service's wave offers: its name, its groups of settings and the option each starts on */
 data class WaveSpec(val label: String, val groups: List<WaveGroup>, val defaults: Map<String, String>)
+
+/** a wave song started, played to its end, or was skipped */
+enum class WaveEvent { TrackStarted, TrackFinished, Skip }
 
 enum class EntryKind { Artist, Album, Playlist }
 

@@ -309,19 +309,22 @@ private fun <T> HomeTrackGrid(
 private fun HomeCompactTop(
     glowCoverUrls: List<String>,
     glowVisibility: () -> Float,
+    belowWave: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val topInset = WindowInsets.stableSystemBars.asPaddingValues().calculateTopPadding()
     Box {
-        // outside the launch rise, so the glow never slides down off the top edge while the intro plays
+        // outside the launch rise, so the glow never slides down off the top edge while the intro plays;
+        // under the wave it isn't at the top any more, so there's no glow
         HomeTopGlow(
-            coverUrls = glowCoverUrls,
+            coverUrls = if (belowWave) emptyList() else glowCoverUrls,
             depth = topInset + 150.dp,
             visibility = glowVisibility,
             modifier = Modifier.matchParentSize(),
         )
         Column(modifier = Modifier.launchRise(order = 1)) {
-            Spacer(Modifier.height(topInset + 78.dp))
+            // the wave above already keeps clear of the status bar and the header
+            Spacer(Modifier.height(if (belowWave) 8.dp else topInset + 78.dp))
             content()
             Spacer(Modifier.height(34.dp))
         }
@@ -708,6 +711,7 @@ fun HomeScreen(
     // before load() has flipped isLoading on
     // right after a launch Home shows its bones through the intro and reveals its content after
     val launchHold = rememberLaunchHold()
+    val waveViewModel: com.mochyy.mochymusic.ui.screens.wave.WaveViewModel = hiltViewModel()
     ReportLaunchHomeComposed()
     val isFirstLoad = isLoading || keepListening == null || launchHold
     val revealSeen = rememberRevealSeenState()
@@ -730,6 +734,8 @@ fun HomeScreen(
     val quickPicksLazyGridState = rememberTrackGridState()
     val forgottenFavoritesLazyGridState = rememberTrackGridState()
     val homeStyle by rememberEnumPreference(HomeStyleKey, defaultValue = HomeStyle.MOCHYY)
+    // the wave sits at the very top when a service has one and home is in a compact style
+    val waveOnTop = !launchHold && homeStyle != HomeStyle.MOCHYY && waveViewModel.module()?.waveSpec != null
 
     val startListeningSongs = remember(keepListening, recentHistorySongs, mostPlayedSongsForHome, forgottenFavorites) {
         buildList<Song> {
@@ -1338,7 +1344,7 @@ fun HomeScreen(
                 modifier = Modifier
                     .fillMaxSize()
             ) {
-                val backgroundColor = Color.Black
+                val backgroundColor = com.mochyy.mochymusic.ui.theme.AppPalette.page
                 CompositionLocalProvider(
                     com.mochyy.mochymusic.ui.component.LocalGridItemPadding provides 0.dp
                 ) {
@@ -1382,21 +1388,28 @@ fun HomeScreen(
                             val glowCoverUrls = remember(startListeningSongs, launchHold) {
                                 if (launchHold) emptyList() else startListeningSongs.mapNotNull { it.thumbnailUrl }.take(2)
                             }
-                            HomeCompactTop(glowCoverUrls, topGlowVisibility) {
-                                if (launchHold || (isFirstLoad && startListeningSongs.isEmpty())) {
-                                    BonesHost {
-                                        HomeCompactTopBones(isHopIn = false)
+                            // a service's own endless radio heads the page, in the same item so the list never
+                            // keeps its place below it when it shows up
+                            Column {
+                                if (waveOnTop) com.mochyy.mochymusic.ui.screens.wave.WaveCard(
+                                    topSpace = WindowInsets.stableSystemBars.asPaddingValues().calculateTopPadding() + 56.dp,
+                                )
+                                HomeCompactTop(glowCoverUrls, topGlowVisibility, belowWave = waveOnTop) {
+                                    if (launchHold || (isFirstLoad && startListeningSongs.isEmpty())) {
+                                        BonesHost {
+                                            HomeCompactTopBones(isHopIn = false)
+                                        }
+                                    } else if (startListeningSongs.isNotEmpty()) {
+                                        HomeSectionTitle(title = stringResource(R.string.home_start_listening))
+                                        HomeTrackGrid(
+                                            items = startListeningSongs,
+                                            state = startListeningGridState,
+                                            rowSpacing = 6.dp,
+                                            columnWidth = trackColumnWidth,
+                                            key = { _, song -> "listen_now_${song.id}" },
+                                            content = trackRow,
+                                        )
                                     }
-                                } else if (startListeningSongs.isNotEmpty()) {
-                                    HomeSectionTitle(title = stringResource(R.string.home_start_listening))
-                                    HomeTrackGrid(
-                                        items = startListeningSongs,
-                                        state = startListeningGridState,
-                                        rowSpacing = 6.dp,
-                                        columnWidth = trackColumnWidth,
-                                        key = { _, song -> "listen_now_${song.id}" },
-                                        content = trackRow,
-                                    )
                                 }
                             }
                         }
@@ -1408,36 +1421,43 @@ fun HomeScreen(
                                 if (launchHold) emptyList()
                                 else hopInLocalItems.mapNotNull { (it as? Playlist)?.thumbnails?.firstOrNull() ?: it.thumbnailUrl }.take(2)
                             }
-                            HomeCompactTop(glowCoverUrls, topGlowVisibility) {
-                                if (launchHold || (isFirstLoad && hopInLocalItems.isEmpty())) {
-                                    BonesHost {
-                                        HomeCompactTopBones(isHopIn = true)
-                                    }
-                                } else if (hopInLocalItems.isNotEmpty()) {
-                                    HomeSectionTitle(title = stringResource(R.string.home_hop_in))
-                                    val visibleItems = hopInLocalItems.take(hopInColumns * 2)
-                                    Column(
-                                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = HomeContentInset),
-                                    ) {
-                                        visibleItems.chunked(hopInColumns).forEach { rowItems ->
-                                            Row(
-                                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                                modifier = Modifier.fillMaxWidth(),
-                                            ) {
-                                                rowItems.forEach { item ->
-                                                    hopInCard(item, Modifier.weight(1f))
-                                                }
-                                                repeat(hopInColumns - rowItems.size) {
-                                                    Spacer(Modifier.weight(1f))
+                            // a service's own endless radio heads the page, in the same item so the list never
+                            // keeps its place below it when it shows up
+                            Column {
+                                if (waveOnTop) com.mochyy.mochymusic.ui.screens.wave.WaveCard(
+                                    topSpace = WindowInsets.stableSystemBars.asPaddingValues().calculateTopPadding() + 56.dp,
+                                )
+                                HomeCompactTop(glowCoverUrls, topGlowVisibility, belowWave = waveOnTop) {
+                                    if (launchHold || (isFirstLoad && hopInLocalItems.isEmpty())) {
+                                        BonesHost {
+                                            HomeCompactTopBones(isHopIn = true)
+                                        }
+                                    } else if (hopInLocalItems.isNotEmpty()) {
+                                        HomeSectionTitle(title = stringResource(R.string.home_hop_in))
+                                        val visibleItems = hopInLocalItems.take(hopInColumns * 2)
+                                        Column(
+                                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = HomeContentInset),
+                                        ) {
+                                            visibleItems.chunked(hopInColumns).forEach { rowItems ->
+                                                Row(
+                                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                ) {
+                                                    rowItems.forEach { item ->
+                                                        hopInCard(item, Modifier.weight(1f))
+                                                    }
+                                                    repeat(hopInColumns - rowItems.size) {
+                                                        Spacer(Modifier.weight(1f))
+                                                    }
                                                 }
                                             }
                                         }
                                     }
+                                    Spacer(Modifier.height(34.dp))
                                 }
-                                Spacer(Modifier.height(34.dp))
                             }
                         }
                     }
@@ -1445,7 +1465,7 @@ fun HomeScreen(
 
                 // nothing but bones while the launch intro plays; the rows reveal once it lands
                 // a service's own endless radio, when an installed one has it
-                if (!launchHold) item(key = "wave", contentType = "wave") {
+                if (!launchHold && homeStyle == HomeStyle.MOCHYY) item(key = "wave", contentType = "wave") {
                     com.mochyy.mochymusic.ui.screens.wave.WaveCard()
                 }
                 if (!launchHold) homeSections.forEach { section ->
@@ -1812,13 +1832,13 @@ fun HomeScreen(
                                 // every stop is black, so the fade is built once and only its alpha follows the scroll
                                 val fade = if (progressiveBar) {
                                     Brush.verticalGradient(
-                                        0f to Color.Black.copy(alpha = 0.9f),
-                                        0.3f to Color.Black.copy(alpha = 0.6f),
-                                        0.6f to Color.Black.copy(alpha = 0.3f),
+                                        0f to com.mochyy.mochymusic.ui.theme.AppPalette.page.copy(alpha = 0.9f),
+                                        0.3f to com.mochyy.mochymusic.ui.theme.AppPalette.page.copy(alpha = 0.6f),
+                                        0.6f to com.mochyy.mochymusic.ui.theme.AppPalette.page.copy(alpha = 0.3f),
                                         1f to Color.Transparent
                                     )
                                 } else {
-                                    androidx.compose.ui.graphics.SolidColor(Color.Black.copy(alpha = com.mochyy.mochymusic.ui.component.FlatBarScrimAlpha))
+                                    androidx.compose.ui.graphics.SolidColor(com.mochyy.mochymusic.ui.theme.AppPalette.page.copy(alpha = com.mochyy.mochymusic.ui.component.FlatBarScrimAlpha))
                                 }
                                 onDrawBehind {
                                     drawRect(brush = fade, alpha = heroScrollProgressProvider().coerceIn(0f, 1f))
@@ -1874,7 +1894,7 @@ fun HomeScreen(
                                 fontSize = 32.sp,
                                 letterSpacing = (-0.06).em,
                             ),
-                            color = Color.White,
+                            color = com.mochyy.mochymusic.ui.theme.AppPalette.ink,
                             maxLines = 1,
                             modifier = Modifier.graphicsLayer {
                                 alpha = topBarProgress

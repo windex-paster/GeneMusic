@@ -232,7 +232,16 @@ private object MochyGreeting {
 /** Where the header is in its pull-down / scratch / recap life. */
 private enum class HeaderStage { Collapsed, Pulling, Expanding, Expanded, Scanning, Invalid, Story }
 
-private val PageCard = Color(0xFF0F0F0F)
+// the header turns light with the app; pulled all the way open it still becomes the dark recap story
+private val PageHeader get() = if (com.mochyy.mochymusic.ui.theme.AppPalette.dark) HeaderGrey else Color(0xFFEDEDF1)
+private val PageHeaderDots get() = if (com.mochyy.mochymusic.ui.theme.AppPalette.dark) HeaderDots else Color(0xFFD2D2D8)
+private val PageHeaderText get() = if (com.mochyy.mochymusic.ui.theme.AppPalette.dark) HeaderText else Color(0xFFE1E1E6)
+
+// the ID card's outline, and on the light header a soft shadow under it, so the card stands off the page
+private val CardEdge get() = if (com.mochyy.mochymusic.ui.theme.AppPalette.dark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.12f)
+private val CardShape = RoundedCornerShape(22.dp)
+
+private val PageCard get() = if (com.mochyy.mochymusic.ui.theme.AppPalette.dark) Color(0xFF0F0F0F) else Color(0xFFF2F2F5)
 
 @Composable
 fun ProfileScreen(navController: NavController) {
@@ -312,7 +321,7 @@ fun ProfileScreen(navController: NavController) {
     val time = rememberRecapTime(running = !storyCovering, held = { profile.holdsPage || obscured.value })
     val measurer = rememberTextMeasurer()
     val giant = remember {
-        GiantTextState("MOCHY", filledRows = 0..0).apply { color = { lerp(HeaderText, StoryTextDark, expand) } }
+        GiantTextState("MOCHY", filledRows = 0..0).apply { color = { lerp(PageHeaderText, StoryTextDark, expand) } }
     }
 
     // whether there's a recap waiting, so the pull hint can say so now and then
@@ -450,11 +459,11 @@ fun ProfileScreen(navController: NavController) {
     val bottomBarInset = LocalPlayerAwareWindowInsets.current.asPaddingValues().calculateBottomPadding()
 
     // the Mochy page, and over it the profile page when the card has been tapped
-    Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
+    Box(modifier = Modifier.fillMaxSize().background(com.mochyy.mochymusic.ui.theme.AppPalette.page)) {
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black)
+                .background(com.mochyy.mochymusic.ui.theme.AppPalette.page)
                 .onGloballyPositioned { rootOnScreen = it.positionOnScreen() }
                 .pointerInput(Unit) {
                     // a new touch is "in the header" only if the header itself says so (it sees it next)
@@ -578,9 +587,9 @@ fun ProfileScreen(navController: NavController) {
                                 }
                             }
                             .then(if (landscape) Modifier.clipEndRounded(cornerPx) else Modifier.clipBottomRounded { cornerPx * (1f - expand) })
-                            .drawBehind { drawRect(lerp(HeaderGrey, StoryDark, expand)) }
+                            .drawBehind { drawRect(lerp(PageHeader, StoryDark, expand)) }
                             .giantText(giant, time, measurer, centerY = { windowHeight / 2f - rootOnScreen.y })
-                            .recapDots(color = { lerp(HeaderDots, StoryDots, expand) }),
+                            .recapDots(color = { lerp(PageHeaderDots, StoryDots, expand) }),
                     ) {
                         // greeting (in the header; its scrolled-away twin lives in the top bar); on its side it heads the cards at the right
                         if (!landscape) Text(
@@ -645,7 +654,14 @@ fun ProfileScreen(navController: NavController) {
                                     profile.cardTiltY = leanY
                                     cameraDistance = 14f * this.density
                                     alpha = if (cardHidden) 0f else 1f
+                                    // lifted off the light header; on the dark one a shadow wouldn't show
+                                    shadowElevation = if (com.mochyy.mochymusic.ui.theme.AppPalette.dark || cardHidden) 0f else 16.dp.toPx()
+                                    shape = CardShape
+                                    clip = false
+                                    ambientShadowColor = Color.Black
+                                    spotShadowColor = Color.Black
                                 }
+                                .border(1.dp, CardEdge, CardShape)
                                 .clickable(enabled = stage == HeaderStage.Collapsed, interactionSource = cardPress, indication = RemoteFocus) {
                                     if (expand > 0f) return@clickable
                                     haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
@@ -710,7 +726,7 @@ fun ProfileScreen(navController: NavController) {
                             Icon(
                                 painter = painterResource(R.drawable.expand_more),
                                 contentDescription = stringResource(R.string.profile_pull_down_cd),
-                                tint = Color.White.copy(alpha = 0.35f),
+                                tint = com.mochyy.mochymusic.ui.theme.AppPalette.ink.copy(alpha = 0.35f),
                                 modifier = Modifier
                                     .size(30.dp)
                                     .graphicsLayer {
@@ -724,7 +740,7 @@ fun ProfileScreen(navController: NavController) {
                             if (recapWaiting) {
                                 Text(
                                     text = if (landscape) stringResource(R.string.recap_tap_hint) else stringResource(R.string.profile_swipe_down_hint),
-                                    style = MonoSmall.copy(color = Color.White.copy(alpha = 0.6f)),
+                                    style = MonoSmall.copy(color = com.mochyy.mochymusic.ui.theme.AppPalette.ink.copy(alpha = 0.6f)),
                                     maxLines = 1,
                                     modifier = Modifier.graphicsLayer {
                                         val w = hintWords.value
@@ -760,12 +776,12 @@ fun ProfileScreen(navController: NavController) {
                             if (invalid) {
                                 Text(
                                     text = (recap as? RecapAvailability.NotYet)?.comeBackText?.invoke(context).orEmpty(),
-                                    style = PageTitle.copy(fontSize = 14.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, color = Color.White.copy(alpha = 0.6f)),
+                                    style = PageTitle.copy(fontSize = 14.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, color = com.mochyy.mochymusic.ui.theme.AppPalette.ink.copy(alpha = 0.6f)),
                                     modifier = Modifier.padding(top = 6.dp),
                                 )
                                 Text(
                                     text = stringResource(R.string.profile_swipe_up_to_close),
-                                    style = MonoSmall.copy(color = Color.White.copy(alpha = 0.35f)),
+                                    style = MonoSmall.copy(color = com.mochyy.mochymusic.ui.theme.AppPalette.ink.copy(alpha = 0.35f)),
                                     modifier = Modifier.padding(top = 26.dp),
                                 )
                             }
@@ -827,7 +843,7 @@ fun ProfileScreen(navController: NavController) {
                     ProgressiveGlassBackground(
                         state = glassState,
                         maxBlurRadius = { 55f * collapseProgress },
-                        foundationColor = Color.Black.copy(alpha = 0.55f),
+                        foundationColor = com.mochyy.mochymusic.ui.theme.AppPalette.page.copy(alpha = 0.55f),
                         direction = BlurDirection.BottomToTop,
                         steps = 3,
                         modifier = Modifier
@@ -841,10 +857,10 @@ fun ProfileScreen(navController: NavController) {
                             .drawWithCache {
                                 val fade = if (progressiveBar) {
                                     Brush.verticalGradient(
-                                        listOf(Color.Black, Color.Black.copy(alpha = 0.85f), Color.Transparent),
+                                        listOf(com.mochyy.mochymusic.ui.theme.AppPalette.page, com.mochyy.mochymusic.ui.theme.AppPalette.page.copy(alpha = 0.85f), Color.Transparent),
                                     )
                                 } else {
-                                    androidx.compose.ui.graphics.SolidColor(Color.Black.copy(alpha = com.mochyy.mochymusic.ui.component.FlatBarScrimAlpha))
+                                    androidx.compose.ui.graphics.SolidColor(com.mochyy.mochymusic.ui.theme.AppPalette.page.copy(alpha = com.mochyy.mochymusic.ui.component.FlatBarScrimAlpha))
                                 }
                                 onDrawBehind {
                                     drawRect(brush = fade, alpha = collapseProgress)
@@ -1008,7 +1024,8 @@ private fun Modifier.clipBottomRounded(radius: () -> Float): Modifier = drawWith
 private val PageTitleCache = com.mochyy.mochymusic.ui.theme.headingTextStyle(
     TextStyle(fontWeight = FontWeight.Bold, fontSize = 23.sp, letterSpacing = (-0.6).sp, color = Color.White),
 )
-private val PageTitle: TextStyle get() = PageTitleCache.current()
+// the ink is read each time, so the title turns over with the theme
+private val PageTitle: TextStyle get() = PageTitleCache.current().copy(color = com.mochyy.mochymusic.ui.theme.AppPalette.ink)
 
 private val MonoSmall = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 13.sp)
 
@@ -1042,7 +1059,7 @@ private fun ListeningTimeCard(totalMs: Long, onViewStats: () -> Unit) {
                         .padding(horizontal = (14 * k).dp)
                         .width(1.dp)
                         .height((34 * k).dp)
-                        .background(Color.White.copy(alpha = 0.4f)),
+                        .background(com.mochyy.mochymusic.ui.theme.AppPalette.ink.copy(alpha = 0.4f)),
                 )
                 TimeValue((totalMinutes % 60).toString(), stringResource(R.string.profile_unit_minute_short), k)
                 Spacer(Modifier.width(10.dp))
@@ -1054,7 +1071,7 @@ private fun ListeningTimeCard(totalMs: Long, onViewStats: () -> Unit) {
             }
         }
         Spacer(Modifier.height(14.dp))
-        Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFF474747)))
+        Box(Modifier.fillMaxWidth().height(1.dp).background(com.mochyy.mochymusic.ui.theme.AppPalette.ink.copy(alpha = 0.15f)))
         Spacer(Modifier.height(12.dp))
         Text(
             stringResource(R.string.profile_view_stats),
@@ -1071,12 +1088,12 @@ private fun TimeValue(value: String, unit: String, k: Float) {
             fontSize = figureSp(44f * k),
             fontWeight = FontWeight.Bold,
             fontFamily = InterFontFamily,
-            color = Color.White,
+            color = com.mochyy.mochymusic.ui.theme.AppPalette.ink,
             letterSpacing = (-2).sp,
         )
         Text(
             unit,
-            style = TextStyle(fontFamily = InterFontFamily, fontWeight = FontWeight.Bold, fontSize = figureSp(18f * k), color = Color.White),
+            style = TextStyle(fontFamily = InterFontFamily, fontWeight = FontWeight.Bold, fontSize = figureSp(18f * k), color = com.mochyy.mochymusic.ui.theme.AppPalette.ink),
             modifier = Modifier.padding(start = 1.dp, bottom = (6 * k).dp),
         )
     }
@@ -1104,7 +1121,7 @@ private fun VersionCard(
                 Text(
                     // "7.1.1 build#1093" -> "7.1.1"
                     BuildConfig.VERSION_NAME.substringBefore(' '),
-                    style = TextStyle(fontFamily = InterFontFamily, fontWeight = FontWeight.Bold, fontSize = figureSp(44f * k), letterSpacing = (-2).sp, color = Color.White),
+                    style = TextStyle(fontFamily = InterFontFamily, fontWeight = FontWeight.Bold, fontSize = figureSp(44f * k), letterSpacing = (-2).sp, color = com.mochyy.mochymusic.ui.theme.AppPalette.ink),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -1148,7 +1165,7 @@ private fun VersionCapsule(update: Boolean, onAbout: () -> Unit) {
                 scaleY = pop.value
             }
             .clip(CircleShape)
-            .background(Color(0xFF4D4D4D))
+            .background(if (com.mochyy.mochymusic.ui.theme.AppPalette.dark) Color(0xFF4D4D4D) else Color(0xFFDADADF))
             .clickable(onClick = onAbout)
             .padding(horizontal = 16.dp, vertical = 8.dp),
     ) {
@@ -1178,7 +1195,7 @@ private fun VersionCapsule(update: Boolean, onAbout: () -> Unit) {
         ) { label ->
             Text(
                 label,
-                style = TextStyle(fontFamily = InterFontFamily, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = Color.White),
+                style = TextStyle(fontFamily = InterFontFamily, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = com.mochyy.mochymusic.ui.theme.AppPalette.ink),
                 maxLines = 1,
                 softWrap = false,
             )
@@ -1252,7 +1269,7 @@ private fun DiscordCard(onClick: () -> Unit) {
         Spacer(Modifier.width(12.dp))
         Text(
             stringResource(R.string.profile_join_discord),
-            style = TextStyle(fontFamily = InterFontFamily, fontWeight = FontWeight.Bold, fontSize = 15.sp, letterSpacing = (-0.6).sp, color = Color.White),
+            style = TextStyle(fontFamily = InterFontFamily, fontWeight = FontWeight.Bold, fontSize = 15.sp, letterSpacing = (-0.6).sp, color = com.mochyy.mochymusic.ui.theme.AppPalette.ink),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),

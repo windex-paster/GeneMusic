@@ -71,13 +71,13 @@ import com.mochyy.mochymusic.ui.screens.search.searchTopBarHeight
 import com.mochyy.mochymusic.ui.theme.InterFontFamily
 import com.mochyy.mochymusic.utils.rememberPreference
 
-internal val BubbleColor = Color(0xFF1C1C1E)
-private val SelectedBubbleColor = Color(0xFF3A3A3E)
+internal val BubbleColor get() = com.mochyy.mochymusic.ui.theme.AppPalette.bubble
+private val SelectedBubbleColor get() = com.mochyy.mochymusic.ui.theme.AppPalette.bubbleLit
 
 // the header holds the mochy mark with the big "Settings" under it, taller than search's title-only header
 private val SettingsTitleBlockHeight = 88.dp
 private val SettingsMarkSize = 32.dp
-internal val IconBgColor = Color(0xFF333338)
+internal val IconBgColor get() = com.mochyy.mochymusic.ui.theme.AppPalette.iconBg
 
 @Composable
 fun MochySettingsScreen(navController: NavController, pane: SettingsPane? = null) {
@@ -134,7 +134,7 @@ fun MochySettingsScreen(navController: NavController, pane: SettingsPane? = null
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(if (customBg) Color.Transparent else Color.Black),
+            .background(if (customBg) Color.Transparent else com.mochyy.mochymusic.ui.theme.AppPalette.page),
     ) {
         Box(
             modifier = Modifier
@@ -166,7 +166,7 @@ fun MochySettingsScreen(navController: NavController, pane: SettingsPane? = null
                             text = stringResource(R.string.settings_nothing_matches, query.text),
                             fontFamily = InterFontFamily,
                             fontSize = 15.sp,
-                            color = Color.White.copy(alpha = 0.6f),
+                            color = com.mochyy.mochymusic.ui.theme.AppPalette.ink.copy(alpha = 0.6f),
                             modifier = Modifier.padding(horizontal = 4.dp, vertical = 12.dp)
                         )
                     } else {
@@ -193,7 +193,7 @@ fun MochySettingsScreen(navController: NavController, pane: SettingsPane? = null
                                         Icon(
                                             painter = painterResource(R.drawable.settings),
                                             contentDescription = null,
-                                            tint = Color.White,
+                                            tint = com.mochyy.mochymusic.ui.theme.AppPalette.ink,
                                             modifier = Modifier.size(18.dp)
                                         )
                                     }
@@ -204,13 +204,13 @@ fun MochySettingsScreen(navController: NavController, pane: SettingsPane? = null
                                             fontFamily = InterFontFamily,
                                             fontWeight = FontWeight.SemiBold,
                                             fontSize = 16.sp,
-                                            color = Color.White
+                                            color = com.mochyy.mochymusic.ui.theme.AppPalette.ink
                                         )
                                         Text(
                                             text = (entry.pageRes ?: LocalizedSettingsPages[entry.page])?.let { stringResource(it) } ?: entry.page,
                                             fontFamily = InterFontFamily,
                                             fontSize = 12.sp,
-                                            color = Color.White.copy(alpha = 0.55f)
+                                            color = com.mochyy.mochymusic.ui.theme.AppPalette.ink.copy(alpha = 0.55f)
                                         )
                                     }
                                 }
@@ -246,7 +246,7 @@ fun MochySettingsScreen(navController: NavController, pane: SettingsPane? = null
                             .fillMaxWidth()
                             .padding(horizontal = 20.dp)
                             .height(0.8.dp)
-                            .background(Color.White.copy(alpha = 0.1f))
+                            .background(com.mochyy.mochymusic.ui.theme.AppPalette.ink.copy(alpha = 0.1f))
                     )
 
                     Spacer(modifier = Modifier.height(18.dp))
@@ -287,7 +287,7 @@ fun MochySettingsScreen(navController: NavController, pane: SettingsPane? = null
                         fontWeight = FontWeight.Bold,
                         fontSize = 34.sp,
                         lineHeight = 40.sp,
-                        color = Color.White,
+                        color = com.mochyy.mochymusic.ui.theme.AppPalette.ink,
                         maxLines = 1,
                     )
                 }
@@ -319,7 +319,7 @@ fun MochySettingsScreen(navController: NavController, pane: SettingsPane? = null
                         Icon(
                             painter = painterResource(R.drawable.close),
                             contentDescription = stringResource(R.string.settings_clear_search),
-                            tint = Color.White.copy(alpha = 0.7f),
+                            tint = com.mochyy.mochymusic.ui.theme.AppPalette.ink.copy(alpha = 0.7f),
                             modifier = Modifier
                                 .size(20.dp)
                                 .clip(CircleShape)
@@ -366,7 +366,7 @@ internal fun CategoryBubble(
                 Icon(
                     painter = painterResource(iconRes),
                     contentDescription = null,
-                    tint = Color.White,
+                    tint = com.mochyy.mochymusic.ui.theme.AppPalette.ink,
                     modifier = Modifier.size(20.dp)
                 )
             }
@@ -376,7 +376,7 @@ internal fun CategoryBubble(
                 fontFamily = InterFontFamily,
                 fontWeight = FontWeight.SemiBold,
                 fontSize = 17.sp,
-                color = Color.White,
+                color = com.mochyy.mochymusic.ui.theme.AppPalette.ink,
             )
         }
     }
@@ -438,14 +438,14 @@ internal fun SettingsRow(
                 fontFamily = InterFontFamily,
                 fontWeight = FontWeight.Medium,
                 fontSize = 17.sp,
-                color = Color.White,
+                color = com.mochyy.mochymusic.ui.theme.AppPalette.ink,
                 modifier = Modifier.weight(1f),
                 maxLines = 1,
             )
             Icon(
                 painter = painterResource(R.drawable.chevron_right_px),
                 contentDescription = null,
-                tint = Color.White.copy(alpha = 0.4f),
+                tint = com.mochyy.mochymusic.ui.theme.AppPalette.ink.copy(alpha = 0.4f),
                 modifier = Modifier.size(20.dp)
             )
         }
@@ -455,7 +455,7 @@ internal fun SettingsRow(
                     .fillMaxWidth()
                     .padding(start = 64.dp)
                     .height(0.5.dp)
-                    .background(Color.White.copy(alpha = 0.1f))
+                    .background(com.mochyy.mochymusic.ui.theme.AppPalette.ink.copy(alpha = 0.1f))
             )
         }
     }
@@ -470,7 +470,7 @@ internal fun SettingsLabel(text: String) {
         fontFamily = InterFontFamily,
         fontWeight = FontWeight.Medium,
         fontSize = 13.sp,
-        color = Color(0xFF8E8E93),
+        color = com.mochyy.mochymusic.ui.theme.AppPalette.muted,
         modifier = Modifier.padding(start = 6.dp, top = 22.dp, bottom = 8.dp),
     )
 }
@@ -494,25 +494,25 @@ internal fun SettingsLinkRow(
                 .padding(horizontal = 16.dp, vertical = 12.dp),
         ) {
             Box(
-                modifier = Modifier.size(38.dp).clip(RoundedCornerShape(11.dp)).background(Color(0xFF2C2C2F)),
+                modifier = Modifier.size(38.dp).clip(RoundedCornerShape(11.dp)).background(com.mochyy.mochymusic.ui.theme.AppPalette.iconBg),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(painter = painterResource(iconRes), contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+                Icon(painter = painterResource(iconRes), contentDescription = null, tint = com.mochyy.mochymusic.ui.theme.AppPalette.ink, modifier = Modifier.size(20.dp))
             }
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
-                Text(title, fontFamily = InterFontFamily, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, color = Color.White, maxLines = 1)
-                Text(subtitle, fontFamily = InterFontFamily, fontSize = 13.sp, color = Color(0xFF8E8E93), maxLines = 2)
+                Text(title, fontFamily = InterFontFamily, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, color = com.mochyy.mochymusic.ui.theme.AppPalette.ink, maxLines = 1)
+                Text(subtitle, fontFamily = InterFontFamily, fontSize = 13.sp, color = com.mochyy.mochymusic.ui.theme.AppPalette.muted, maxLines = 2)
             }
             Icon(
                 painter = painterResource(R.drawable.chevron_right_px),
                 contentDescription = null,
-                tint = Color.White.copy(alpha = 0.4f),
+                tint = com.mochyy.mochymusic.ui.theme.AppPalette.ink.copy(alpha = 0.4f),
                 modifier = Modifier.size(20.dp),
             )
         }
         if (!last) {
-            Box(Modifier.fillMaxWidth().padding(start = 68.dp).height(0.5.dp).background(Color.White.copy(alpha = 0.1f)))
+            Box(Modifier.fillMaxWidth().padding(start = 68.dp).height(0.5.dp).background(com.mochyy.mochymusic.ui.theme.AppPalette.ink.copy(alpha = 0.1f)))
         }
     }
 }
@@ -525,10 +525,10 @@ internal fun SettingsValueRow(title: String, value: String, last: Boolean = fals
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 16.dp),
         ) {
-            Text(title, fontFamily = InterFontFamily, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, color = Color.White, modifier = Modifier.weight(1f))
-            Text(value, fontFamily = InterFontFamily, fontSize = 15.sp, color = Color(0xFF8E8E93), maxLines = 1)
+            Text(title, fontFamily = InterFontFamily, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, color = com.mochyy.mochymusic.ui.theme.AppPalette.ink, modifier = Modifier.weight(1f))
+            Text(value, fontFamily = InterFontFamily, fontSize = 15.sp, color = com.mochyy.mochymusic.ui.theme.AppPalette.muted, maxLines = 1)
         }
-        if (!last) Box(Modifier.fillMaxWidth().padding(start = 16.dp).height(0.5.dp).background(Color.White.copy(alpha = 0.1f)))
+        if (!last) Box(Modifier.fillMaxWidth().padding(start = 16.dp).height(0.5.dp).background(com.mochyy.mochymusic.ui.theme.AppPalette.ink.copy(alpha = 0.1f)))
     }
 }
 

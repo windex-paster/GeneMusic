@@ -90,6 +90,8 @@ fun FrostedChromeGlass(
     pill: ((Size) -> ChromePill?)? = null,
     // enables gpu fallback blur on android 10-11 for module bars while keeping default chrome zero-overhead
     fallbackBlur: Boolean = false,
+    // a light frost for the light theme's bottom bar; the player's chrome stays dark
+    light: Boolean = false,
 ) {
     val moduleGlass = rememberChromeModuleGlass()
     if (moduleGlass != null) {
@@ -120,7 +122,7 @@ fun FrostedChromeGlass(
             return
         }
     }
-    val color = if (pureBlack) Color.Black else GlassChromeColor
+    val color = if (light) Color(0xFFF4F4F6) else if (pureBlack) Color.Black else GlassChromeColor
     // the grain only matters on the finer, high quality glass
     val grain = LocalBlurQuality.current == com.mochyy.mochymusic.constants.BlurQuality.HIGH
     Box(
