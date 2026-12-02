@@ -64,10 +64,11 @@ class DeezerApi(
         }
     }
 
-    private var session: Session? = null
+    // a song and the test button (or two songs) can resolve at once: [login] and [reset] take turns
+    @Volatile private var session: Session? = null
 
     /** sid cookie: the CSRF token (checkForm) only works under the sid it was minted with */
-    private var sid: String? = null
+    @Volatile private var sid: String? = null
 
     val current: Session? get() = session
 
@@ -78,6 +79,7 @@ class DeezerApi(
      *
      * @throws DeezerAuthException when the ARL is blank, refused, or Deezer answers as a guest.
      */
+    @Synchronized
     fun login(): Session {
         session?.let { return it }
         if (arl.isBlank()) throw DeezerAuthException("No ARL set")
@@ -108,6 +110,7 @@ class DeezerApi(
     }
 
     /** forgets the session; the next call signs in again */
+    @Synchronized
     fun reset() {
         session = null
         sid = null
@@ -230,6 +233,15 @@ class DeezerApi(
      */
     fun downloadEncryptedStream(url: String, expectedSize: Long? = null): ByteArray {
         val out = java.io.ByteArrayOutputStream(expectedSize?.toInt()?.coerceAtLeast(0) ?: pieceBytes)
+        downloadEncryptedStream(url, expectedSize) { out.write(it) }
+        return out.toByteArray()
+    }
+
+    /**
+     * The same ranged download, each piece handed to [sink] as it arrives instead of kept, so a
+     * 40 MB FLAC is never held whole in memory. Returns how many bytes came.
+     */
+    fun downloadEncryptedStream(url: String, expectedSize: Long?, sink: (ByteArray) -> Unit): Long {
         var offset = 0L
         var total: Long? = expectedSize?.takeIf { it > 0 }
         while (total == null || offset < total) {
@@ -239,7 +251,7 @@ class DeezerApi(
             )
             when (response.code) {
                 206 -> {
-                    out.write(response.body)
+                    if (response.body.isNotEmpty()) sink(response.body)
                     offset += response.body.size
                     total = contentRangeTotal(response) ?: total
                     if (response.body.isEmpty()) break
@@ -249,14 +261,16 @@ class DeezerApi(
                 200 -> {
                     // the whole file in one answer (range ignored): only valid as the first piece
                     if (offset != 0L) throw DeezerStreamException("CDN ignored the range mid-file")
-                    return response.body
+                    if (response.body.isEmpty()) throw DeezerStreamException("CDN sent an empty file")
+                    sink(response.body)
+                    return response.body.size.toLong()
                 }
                 416 -> break // asked past the end: the expected size was a little high
                 else -> throw DeezerStreamException("CDN answered ${response.code}")
             }
         }
-        if (out.size() == 0) throw DeezerStreamException("CDN sent an empty file")
-        return out.toByteArray()
+        if (offset == 0L) throw DeezerStreamException("CDN sent an empty file")
+        return offset
     }
 
     // ── Public API ───────────────────────────────────────────────
@@ -302,8 +316,13 @@ class DeezerApi(
         private const val GW_URL = "https://www.deezer.com/ajax/gw-light.php"
         private const val MEDIA_URL = "https://media.deezer.com/v1/get_url"
 
-        /** 1600 × 6144 bytes ≈ 9.4 MB: under ModuleUrlGuard's 10 MB cap, and whole stripes */
-        const val PIECE_BYTES = 6144 * 1600
+        /**
+         * 256 × 6144 bytes = 1.5 MB: whole stripes, far under ModuleUrlGuard's 10 MB cap, and small
+         * enough to arrive within its 25 s call timeout on a slow connection (a 9.4 MB piece needed
+         * about 3 Mbit/s or the whole song failed). A 40 MB FLAC is about 27 requests, inside the
+         * guard's 60 requests per 10 s.
+         */
+        const val PIECE_BYTES = 6144 * 256
 
         private const val USER_AGENT = DeezerCatalog.USER_AGENT
 

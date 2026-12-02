@@ -449,7 +449,7 @@ class ModulesViewModel @Inject constructor(
             // decrypted nothing, so the test ends by really decoding the start of the song
             if (stream != null && licensed) {
                 report(DiagnosticStep("Play", null, "Decoding the start of the song, muted…"))
-                val outcome = runCatching { checkPlayback(stream) }
+                val outcome = runCatching { checkPlayback(stream, id) }
                 report(
                     outcome.fold(
                         onSuccess = { DiagnosticStep("Play", true, it) },
@@ -514,15 +514,22 @@ class ModulesViewModel @Inject constructor(
      * whole path playback takes (playlist, segments, DRM sessions, the decoder), nothing faked.
      */
     @androidx.annotation.OptIn(UnstableApi::class)
-    private suspend fun checkPlayback(stream: com.mochyy.mochymusic.module.SourceStream): String {
-        val safe = com.mochyy.mochymusic.modules.security.ModuleUrlGuard.sanitizeStream(stream)
+    private suspend fun checkPlayback(stream: com.mochyy.mochymusic.module.SourceStream, moduleId: String): String {
+        // with the module's id, like playback (SourceModules.walk): a file in its own folder passes, any other file:// doesn't
+        val safe = com.mochyy.mochymusic.modules.security.ModuleUrlGuard.sanitizeStream(stream, moduleId)
             ?: throw java.io.IOException("Blocked unsafe stream URL")
         val drm = safe.drm as? StreamDrm.Widevine
-        // http-only datasource so a module can't trick exoplayer into opening file:// or content://
-        val httpFactory = androidx.media3.datasource.DefaultHttpDataSource.Factory()
-            .setAllowCrossProtocolRedirects(false)
-            .setDefaultRequestProperties(safe.headers)
-        val factory = androidx.media3.exoplayer.source.DefaultMediaSourceFactory(httpFactory)
+        val ownFile = com.mochyy.mochymusic.modules.security.ModuleUrlGuard.ownModuleFile(safe.url, moduleId) != null
+        // http-only datasource so a module can't trick exoplayer into opening file:// or content://;
+        // only the module's own file (checked just above) is read from disk, as playback reads it
+        val sourceFactory: androidx.media3.datasource.DataSource.Factory = if (ownFile) {
+            androidx.media3.datasource.FileDataSource.Factory()
+        } else {
+            androidx.media3.datasource.DefaultHttpDataSource.Factory()
+                .setAllowCrossProtocolRedirects(false)
+                .setDefaultRequestProperties(safe.headers)
+        }
+        val factory = androidx.media3.exoplayer.source.DefaultMediaSourceFactory(sourceFactory)
         if (drm != null) factory.setDrmSessionManagerProvider { WidevineDrm.sessionManager(drm.license) }
         val player = androidx.media3.exoplayer.ExoPlayer.Builder(context).setMediaSourceFactory(factory).build()
         var error: androidx.media3.common.PlaybackException? = null

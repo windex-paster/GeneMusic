@@ -30,8 +30,11 @@ extensions.configure<ApplicationExtension> {
     ndkVersion = "27.0.12077973"
 
     defaultConfig {
-        // a new id since 9.0.0's new key, so it installs next to the old debug-key mochy and people can still back that one up
-        applicationId = "com.mochy.mochymusic"
+        // this fork keeps the id its 8.4.x builds were installed under (com.mochyy.mochymusic, .debug for the fork builds):
+        // upstream moved to com.mochy.mochymusic in "github transfer" because upstream changed its key, but this fork
+        // signs with the same key as before (ANDROID_KEYSTORE_BASE64), so the new id only made Android install 9.0.0 as a
+        // second app next to the old one instead of updating it, with none of its data
+        applicationId = "com.mochyy.mochymusic"
         minSdk = 24
         targetSdk = 37
         versionCode = 75
