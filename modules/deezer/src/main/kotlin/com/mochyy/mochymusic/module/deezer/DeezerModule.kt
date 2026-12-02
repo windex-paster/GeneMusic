@@ -72,7 +72,7 @@ class DeezerModule : BrowsableSourceModule, ModuleFields {
     override val fields = listOf(
         ModuleField(
             id = FieldArl,
-            label = "Deezer ARL",
+            label = "Deezer ARL cookie",
             kind = FieldKind.Text,
             hint = "The arl cookie of a signed-in deezer.com",
             description = "deezer.com in a desktop browser → developer tools → Application → Cookies → " +
