@@ -1,0 +1,24 @@
+{
+  "response": {
+    "count": 2,
+    "items": [
+      {
+        "id": 87654321,
+        "owner_id": -2000123456,
+        "title": "Группа крови",
+        "count": 11,
+        "year": 1988,
+        "access_key": "ab12cd34",
+        "main_artists": [{ "name": "Кино" }],
+        "photo": { "width": 600, "height": 600, "photo_300": "https://sun9-1.userapi.com/c300.jpg", "photo_600": "https://sun9-1.userapi.com/c600.jpg" }
+      },
+      {
+        "id": 5,
+        "owner_id": 777,
+        "title": "Русский рок",
+        "count": 120,
+        "thumbs": [{ "photo_300": "https://sun9-2.userapi.com/t300.jpg" }]
+      }
+    ]
+  }
+}
