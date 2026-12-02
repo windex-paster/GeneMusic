@@ -7,6 +7,8 @@ import com.mochyy.mochymusic.module.HttpResponse
 import com.mochyy.mochymusic.module.ModuleHost
 import com.mochyy.mochymusic.module.ModuleStorage
 import com.mochyy.mochymusic.module.ModuleUnavailable
+import com.mochyy.mochymusic.module.PasswordAttempt
+import com.mochyy.mochymusic.module.PasswordStep
 import com.mochyy.mochymusic.module.ResolveResult
 import com.mochyy.mochymusic.module.StreamFormat
 import com.mochyy.mochymusic.module.TrackQuery
@@ -28,11 +30,11 @@ class VkMusicModuleTest {
 
     private class FakeHost(val routes: (HttpRequest) -> HttpResponse) : ModuleHost {
         val requests = ArrayList<HttpRequest>()
+        val stored = HashMap<String, String>()
         override val storage = object : ModuleStorage {
-            val map = HashMap<String, String>()
-            override fun get(key: String) = map[key]
+            override fun get(key: String) = stored[key]
             override fun set(key: String, value: String?) {
-                if (value == null) map.remove(key) else map[key] = value
+                if (value == null) stored.remove(key) else stored[key] = value
             }
         }
         override fun http(request: HttpRequest): HttpResponse {
@@ -254,17 +256,83 @@ class VkMusicModuleTest {
         assertTrue(vk.signIn.sessionOrigins.contains("https://oauth.vk.ru"))
     }
 
+    private fun tokenRoute(answers: List<Pair<Int, String>>): (HttpRequest) -> HttpResponse {
+        var next = 0
+        return { request ->
+            when {
+                request.url == "https://oauth.vk.com/token" -> answers[minOf(next++, answers.lastIndex)].let { HttpResponse(it.first, it.second.toByteArray()) }
+                request.url.endsWith("auth.validatePhone") -> ok("""{"response":{"sid":"123","delay":60}}""")
+                request.url.endsWith("audio.search") -> ok(resource("search_kino.json"))
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+    }
+
+    private val tokenAnswer = 200 to """{"access_token":"vk1.a.fromLogin","expires_in":0,"user_id":1}"""
+
     @Test
-    fun `signing in as the VK app goes out and stays in the VK app's name`() = runBlocking {
-        val (vk, host) = module()
-        vk.paste("", VkMusicModule.AppVk)
-        assertTrue(vk.signIn.startUrl.contains("client_id=2274003"))
-        val page = "https://oauth.vk.ru/blank.html#access_token=vk1.a.vkApp&expires_in=0&user_id=1"
-        assertTrue(vk.onSignInHeader(VkMusicModule.SignInPageHeader, page, page))
-        vk.paste("", VkMusicModule.AppKate) // the setting changing later doesn't change what the token is
-        assertTrue(vk.signIn.startUrl.contains("client_id=2685278"))
+    fun `signing in with the VK login goes out as VK's own app and keeps only the token`() = runBlocking {
+        val (vk, host) = module(tokenRoute(listOf(tokenAnswer)))
+        vk.paste("", VkMusicModule.AppKate) // the pasted token's app doesn't change how the login goes in
+        assertEquals(PasswordStep.Done, vk.signInWithPassword(PasswordAttempt("+79990001122", "hunter2pass")))
+        val login = host.requests.single()
+        val form = login.form()
+        assertEquals("password", form["grant_type"])
+        assertEquals("2274003", form["client_id"])
+        assertEquals("+79990001122", form["username"])
+        assertEquals("1", form["2fa_supported"])
+        assertTrue(login.headers.getValue("User-Agent").startsWith("VKAndroidApp"))
+        assertEquals("vk1.a.fromLogin", host.storage.get("token"))
+        assertTrue(host.stored.values.none { "hunter2pass" in it })
         vk.search("кино", 5)
-        assertTrue(host.requests.single().headers.getValue("User-Agent").startsWith("VKAndroidApp"))
+        assertTrue(host.requests.last().headers.getValue("User-Agent").startsWith("VKAndroidApp"))
+    }
+
+    @Test
+    fun `a code VK asks for is sent for once and goes into the next try`() = runBlocking {
+        val need = 401 to """{"error":"need_validation","error_description":"sms sent","validation_type":"2fa_sms",
+            "validation_sid":"2fa_123","phone_mask":"+7 *** *** ** 22"}"""
+        val wrong = 401 to """{"error":"invalid_request","error_description":"wrong code","error_type":"wrong_otp"}"""
+        val (vk, host) = module(tokenRoute(listOf(need, wrong, tokenAnswer)))
+        val first = vk.signInWithPassword(PasswordAttempt("me@example.com", "pass12345"))
+        assertTrue(first is PasswordStep.NeedCode && "+7 *** *** ** 22" in first.message)
+        assertEquals("2fa_123", host.requests.single { it.url.endsWith("auth.validatePhone") }.form()["sid"])
+        assertTrue(vk.signInWithPassword(PasswordAttempt("me@example.com", "pass12345", code = "000000")) is PasswordStep.NeedCode)
+        assertEquals(PasswordStep.Done, vk.signInWithPassword(PasswordAttempt("me@example.com", "pass12345", code = "123456")))
+        assertEquals("123456", host.requests.last { it.url.endsWith("/token") }.form()["code"])
+        assertEquals(1, host.requests.count { it.url.endsWith("auth.validatePhone") })
+    }
+
+    @Test
+    fun `VK's robot check opens on VK's own page and its token goes into the next try`() = runBlocking {
+        val check = 401 to """{"error":"need_captcha","redirect_uri":"https://id.vk.ru/not_robot_captcha?domain=vk.com&session_token=x"}"""
+        val (vk, host) = module(tokenRoute(listOf(check, tokenAnswer)))
+        val step = vk.signInWithPassword(PasswordAttempt("me", "pass12345"))
+        assertEquals(PasswordStep.NeedCheckPage("https://id.vk.ru/not_robot_captcha?domain=vk.com&session_token=x", "success_token"), step)
+        assertEquals(PasswordStep.Done, vk.signInWithPassword(PasswordAttempt("me", "pass12345", checkToken = "solved")))
+        assertEquals("solved", host.requests.last().form()["success_token"])
+        // a check somewhere else than VK isn't opened
+        val elsewhere = vk.passwordStep("""{"error":"need_captcha","redirect_uri":"https://vk.ru.evil.example/captcha"}""", PasswordAttempt("me", "p"))
+        assertTrue(elsewhere is PasswordStep.Failed)
+        val picture = vk.passwordStep("""{"error":"need_captcha","captcha_sid":"77","captcha_img":"https://api.vk.com/captcha.php?sid=77"}""", PasswordAttempt("me", "p"))
+        assertEquals(PasswordStep.NeedCaptcha("https://api.vk.com/captcha.php?sid=77", "77"), picture)
+    }
+
+    @Test
+    fun `a wrong password and too many tries say so`() {
+        val (vk, host) = module()
+        val wrong = vk.passwordStep("""{"error":"invalid_client","error_description":"Username or password is incorrect"}""", PasswordAttempt("me", "p"))
+        assertTrue(wrong is PasswordStep.Failed && "login or password" in wrong.message)
+        val flood = vk.passwordStep("""{"error":"9;Flood control","error_type":"password_bruteforce_attempt"}""", PasswordAttempt("me", "p"))
+        assertTrue(flood is PasswordStep.Failed && "few hours" in flood.message)
+        assertNull(host.storage.get("token"))
+    }
+
+    @Test
+    fun `a refusal names VK's own error`() {
+        val (vk, _) = module()
+        val reason = vk.explain(VkMusicModule.Reply.Failed(15, "Access denied"))
+        assertTrue(reason, "VK error 15: Access denied" in reason)
     }
 
     @Test
