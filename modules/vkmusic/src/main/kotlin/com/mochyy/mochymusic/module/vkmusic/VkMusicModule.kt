@@ -8,6 +8,10 @@ import com.mochyy.mochymusic.module.EntryKind
 import com.mochyy.mochymusic.module.FieldKind
 import com.mochyy.mochymusic.module.HttpRequest
 import com.mochyy.mochymusic.module.MatchedTrack
+import com.mochyy.mochymusic.module.PasswordAttempt
+import com.mochyy.mochymusic.module.PasswordSignInModule
+import com.mochyy.mochymusic.module.PasswordSignInSpec
+import com.mochyy.mochymusic.module.PasswordStep
 import com.mochyy.mochymusic.module.ModuleField
 import com.mochyy.mochymusic.module.ModuleFields
 import com.mochyy.mochymusic.module.ModuleHost
@@ -39,20 +43,24 @@ import java.util.concurrent.ConcurrentHashMap
  * Yandex sources: its own search chip, songs, albums and playlists, "my music", a radio from a song,
  * and the songs Mochy plays from elsewhere found on VK as well.
  *
- * VK opens its music api only to its own apps and to Kate Mobile, so there are two ways in, both free:
- *  - sign in on VK's own page, as Kate Mobile or as the VK app (the "App" setting picks):
- *    Mochy keeps only the token VK hands back, never the password
- *  - paste an access token made for Kate Mobile or the VK app (vkhost.github.io makes one)
+ * VK opens its music api only to its own apps. Kate Mobile's tokens used to work too, until VK cut Kate
+ * off in September 2026 (monthly api limits, undocumented methods like audio.* closed to others).
+ * VK's own Android app can't sign in on VK's web page ("Unavailable for apps with direct auth"), only
+ * with a login and password, so there are two ways in, both free:
+ *  - sign in with the VK login and password in Mochy's own form, as VK's Android app, the way VK's apps
+ *    do: the password goes to oauth.vk.com once, Mochy keeps only the token VK hands back. SMS or app
+ *    codes and VK's robot check are answered on the way
+ *  - paste an access token made for the VK app (or an old Kate Mobile one, the "App" setting says which)
  * A pasted token is used over the signed-in account while it's there. Streams are VK's own MP3, or HLS
  * the player opens itself. Whatever the account can't play on VK it can't play here either.
  */
-class VkMusicModule : BrowsableSourceModule, ModuleFields {
+class VkMusicModule : BrowsableSourceModule, ModuleFields, PasswordSignInModule {
 
     override val info = ModuleInfo(
         id = Id,
         name = "VK Music",
         version = "1.0",
-        description = "Search and play VK Music with your own VK account: sign in on VK's page or paste an access token",
+        description = "Search and play VK Music with your own VK account: sign in with your VK login or paste an access token",
     )
 
     override val searchLabel = "VK Музыка"
@@ -67,7 +75,7 @@ class VkMusicModule : BrowsableSourceModule, ModuleFields {
     private val misses = ConcurrentHashMap<String, Long>()
 
     @Volatile private var pastedToken: String = ""
-    @Volatile private var pastedApp: String = AppKate
+    @Volatile private var pastedApp: String = AppVk
 
     override fun attach(host: ModuleHost) {
         this.host = host
@@ -75,17 +83,117 @@ class VkMusicModule : BrowsableSourceModule, ModuleFields {
 
     // ---- the two ways in ----------------------------------------------------------------------
 
-    // signs in as the app picked in the settings, read each time the sign-in opens
-    override val signIn: SignInSpec
-        get() = SignInSpec(
-            startUrl = authorizeUrl(pastedApp),
-            // VK is moving from vk.com to vk.ru, its sign-in passes through either
-            origins = VkHosts.flatMap { listOf("https://oauth.$it", "https://id.$it", "https://login.$it", "https://$it", "https://m.$it") },
-            sessionOrigins = VkHosts.map { "https://oauth.$it" }.toSet(),
-            desktopSite = false,
-            title = "Sign in to VK",
-            subtitle = "VK's own sign-in page. Mochy keeps only the access token VK gives back, never your password",
+    // the sign-in is Mochy's login form (below); VK's pages only open for a robot check or a confirmation it asks for
+    override val signIn = SignInSpec(
+        startUrl = "https://id.vk.com/",
+        // VK is moving from vk.com to vk.ru, its pages are on either
+        origins = VkHosts.flatMap { listOf("https://oauth.$it", "https://id.$it", "https://login.$it", "https://$it", "https://m.$it") },
+        sessionOrigins = VkHosts.map { "https://oauth.$it" }.toSet(),
+        desktopSite = false,
+        title = "Sign in to VK",
+        subtitle = "Your VK login, sent to VK as its own Android app. Mochy keeps only the access token VK gives back, never your password",
+    )
+
+    override val passwordSignIn = PasswordSignInSpec(
+        about = "Your VK login and password go to VK once, as VK's own Android app: VK only opens its music to its own apps. " +
+            "Mochy keeps just the access token VK hands back, never your password.",
+        loginHint = "Phone or email",
+    )
+
+    override suspend fun signInWithPassword(attempt: PasswordAttempt): PasswordStep {
+        val params = buildMap {
+            put("grant_type", "password")
+            put("client_id", VkClientId)
+            put("client_secret", VkClientSecret)
+            put("username", attempt.login.trim())
+            put("password", attempt.password)
+            put("scope", "audio,offline")
+            put("2fa_supported", "1")
+            put("force_sms", "1")
+            put("v", ApiVersion)
+            attempt.code?.trim()?.takeIf(String::isNotEmpty)?.let { put("code", it) }
+            attempt.checkToken?.takeIf(String::isNotEmpty)?.let { put("success_token", it) }
+            attempt.captchaSid?.let { sid -> put("captcha_sid", sid); put("captcha_key", attempt.captchaKey.orEmpty().trim()) }
+        }
+        // VK answers its errors here with 401 and a json body, so the body is read whatever the status
+        val response = runCatching { post(TokenUrl, params, VkUserAgent) }.getOrElse { return PasswordStep.Failed("Couldn't reach VK. Check the connection and try again") }
+        return passwordStep(response.text, attempt)
+    }
+
+    /** what VK's answer to a login try asks for next; a token is kept as the signed-in account */
+    internal fun passwordStep(text: String, attempt: PasswordAttempt): PasswordStep {
+        val root = runCatching { json.parseToJsonElement(text) as? JsonObject }.getOrNull()
+            ?: return PasswordStep.Failed("VK's answer couldn't be read, try again in a moment")
+        root.string("access_token")?.takeIf(String::isNotBlank)?.let { token ->
+            keepSignedIn(token)
+            return PasswordStep.Done
+        }
+        val error = root.string("error").orEmpty()
+        val type = root.string("error_type").orEmpty()
+        val description = root.string("error_description")?.takeIf(String::isNotBlank)
+        return when {
+            error == "need_captcha" -> {
+                val page = root.string("redirect_uri")?.takeIf(::isVkPage)
+                val image = root.string("captcha_img")?.takeIf(::isVkPage)
+                val sid = root.string("captcha_sid")
+                when {
+                    page != null -> PasswordStep.NeedCheckPage(page, tokenField = "success_token")
+                    image != null && sid != null -> PasswordStep.NeedCaptcha(image, sid)
+                    else -> PasswordStep.Failed("VK asked for a robot check Mochy can't show. Try again in a while")
+                }
+            }
+            error == "need_validation" -> {
+                val validation = root.string("validation_type")
+                val page = root.string("redirect_uri")?.takeIf(::isVkPage)
+                when {
+                    validation != null -> {
+                        // the first time round VK is asked to send the SMS; again only on a wrong code would send another
+                        if (attempt.code == null) root.string("validation_sid")?.let(::askForSms)
+                        PasswordStep.NeedCode(codeMessage(validation, root.string("phone_mask")))
+                    }
+                    page != null -> PasswordStep.NeedPage(page)
+                    else -> PasswordStep.Failed(description ?: "VK wants this sign-in confirmed. Try again in the VK app first")
+                }
+            }
+            // a code was sent and VK didn't take it
+            attempt.code != null && (error == "invalid_request" || type.contains("otp") || type.contains("code")) ->
+                PasswordStep.NeedCode("That code didn't work. Check it and try again")
+            error == "invalid_client" ->
+                PasswordStep.Failed("That login or password didn't work. Check them and try again")
+            error.startsWith("9;") || type == "password_bruteforce_attempt" ->
+                PasswordStep.Failed("VK paused password sign-ins for this account after too many tries. Try again in a few hours, or paste a token")
+            else -> PasswordStep.Failed("VK said: ${description ?: error.ifEmpty { "no" }}")
+        }
+    }
+
+    private fun codeMessage(validation: String, phone: String?): String = when (validation) {
+        "2fa_app" -> "Enter the code from your authenticator app, or the one VK sent you"
+        "2fa_callreset" -> "VK is calling you: enter the last 4 digits of the number that calls"
+        else -> "Enter the code VK sent by SMS" + (phone?.let { " to $it" } ?: "")
+    }
+
+    private fun askForSms(sid: String) {
+        runCatching { post("${Api}auth.validatePhone", mapOf("sid" to sid, "v" to ApiVersion), VkUserAgent) }
+    }
+
+    private fun keepSignedIn(token: String) {
+        host.storage.set(KeyToken, token)
+        // signed in as VK's own app: the token only works in its name
+        host.storage.set(KeyApp, AppVk)
+        host.storage.set(KeyLabel, null)
+        host.storage.set(KeyExpired, null)
+        forget()
+    }
+
+    private fun post(url: String, params: Map<String, String>, userAgent: String) = host.http(
+        HttpRequest(
+            url = url,
+            method = "POST",
+            headers = mapOf("User-Agent" to userAgent, "Accept" to "application/json"),
+            body = params.entries.joinToString("&") { "${enc(it.key)}=${enc(it.value)}" }.toByteArray(),
+            contentType = "application/x-www-form-urlencoded",
         )
+    )
 
     override val fields = listOf(
         ModuleField(
@@ -93,27 +201,27 @@ class VkMusicModule : BrowsableSourceModule, ModuleFields {
             label = "Access token",
             kind = FieldKind.Text,
             hint = "vk1.a.… or the whole blank.html#access_token=… link",
-            description = "Optional, instead of signing in: a VK token made for Kate Mobile or the VK app " +
-                "(vkhost.github.io makes one). While it's here it's used over the signed-in account. " +
+            description = "Optional, instead of signing in: a VK token made for the VK app. " +
+                "While it's here it's used over the signed-in account. " +
                 "Keep it private, it opens your VK account. To see your own music, search VK for \"my music\" (or \"моя музыка\").",
         ),
         ModuleField(
             id = FieldApp,
-            label = "App",
+            label = "Pasted token's app",
             kind = FieldKind.Select,
             options = listOf(
-                StreamOption(AppKate, "Kate Mobile", "Most tokens from token sites are Kate Mobile's"),
                 StreamOption(AppVk, "VK for Android", "VK's own app"),
+                StreamOption(AppKate, "Kate Mobile", "VK cut Kate Mobile off in September 2026, its tokens rarely play now"),
             ),
-            default = AppKate,
-            description = "The app Sign in signs in as, and the one a pasted token was made for: " +
-                "VK only answers a token in the name of its app. Sign in again after changing it",
+            default = AppVk,
+            description = "The app a pasted token was made for: VK only answers a token in the name of its app. " +
+                "Signing in always goes in as the VK app",
         ),
     )
 
     override fun onFields(values: Map<String, String>) {
         val token = tokenFrom(values[FieldToken].orEmpty()).orEmpty()
-        val app = values[FieldApp]?.takeIf { it == AppKate || it == AppVk } ?: AppKate
+        val app = values[FieldApp]?.takeIf { it == AppKate || it == AppVk } ?: AppVk
         pastedToken = token
         pastedApp = app
         // what was learnt about an older token (its name, that it stopped working) doesn't hold for a new one
@@ -154,19 +262,16 @@ class VkMusicModule : BrowsableSourceModule, ModuleFields {
     }
 
     /**
-     * VK hands the token back in the address of its blank page (#access_token=…), which no request
-     * carries, so Mochy's sign-in sheet passes this module every page address it opens under [SignInPageHeader]
+     * when VK wants a sign-in confirmed on its own page, it hands the token back in the address of its blank
+     * page (#access_token=…), which no request carries, so Mochy's sign-in sheet passes this module every
+     * page address it opens under [SignInPageHeader]
      */
     override fun onSignInHeader(name: String, value: String, url: String): Boolean {
         if (!name.equals(SignInPageHeader, ignoreCase = true)) return false
         if (!isBlankPage(value)) return false
         val token = tokenFrom(value) ?: return false
-        host.storage.set(KeyToken, token)
-        // the sign-in went out as the app picked in the settings, the token only works in its name
-        host.storage.set(KeyApp, pastedApp)
-        host.storage.set(KeyLabel, null)
-        host.storage.set(KeyExpired, null)
-        forget()
+        // those pages only open on the way through the login form, which goes in as VK's own app
+        keepSignedIn(token)
         return true
     }
 
@@ -498,12 +603,13 @@ class VkMusicModule : BrowsableSourceModule, ModuleFields {
 
     internal fun explain(failure: Reply.Failed): String = when (failure.code) {
         5, 1114, 1116, 1117 -> "VK signed this token out, sign in again"
-        25 -> "VK wants this token confirmed: sign in again, or use a token made for Kate Mobile"
-        3, 15, 201, 203 -> "VK won't open its music to this token. Use one made for Kate Mobile or the VK app"
-        6, 9 -> "VK is busy, try again in a moment"
+        25 -> "VK wants this token confirmed: sign in again"
+        3, 15, 201, 203 -> "VK won't open its music to this token. Sign in with your VK login, " +
+            "or paste a token made for the VK app (VK cut Kate Mobile off in September 2026)"
+        6, 9, 29 -> "VK is busy or limiting this app, try again later"
         14 -> "VK asked for a captcha, try again later"
-        else -> "VK answered: ${failure.message}"
-    }
+        else -> "VK answered"
+    } + if (failure.code != 0) " (VK error ${failure.code}: ${failure.message})" else " (${failure.message})"
 
     private fun JsonObject.string(name: String): String? = (this[name] as? JsonPrimitive)?.contentOrNull
 
@@ -526,15 +632,19 @@ class VkMusicModule : BrowsableSourceModule, ModuleFields {
         private const val ApiVersion = "5.131"
         private const val MaxCount = 200
 
-        // the public app ids of Kate Mobile and of VK's own app: VK's music api answers their tokens
-        private const val KateClientId = "2685278"
+        // the public app id of VK's own Android app: VK's music api answers its tokens
         private const val VkClientId = "2274003"
+        // VK's Android app's public secret, the one every library signing in as it sends (vkpymusic, vk-audio-token)
+        private const val VkClientSecret = "hHbZxrka2uZ6jB1inYsH"
+        private const val TokenUrl = "https://oauth.vk.com/token"
         private val VkHosts = listOf("vk.com", "vk.ru")
-        private const val RedirectUrl = "https://oauth.vk.com/blank.html"
 
-        internal fun authorizeUrl(app: String): String =
-            "https://oauth.vk.com/authorize?client_id=${if (app == AppVk) VkClientId else KateClientId}&display=mobile" +
-                "&redirect_uri=${URLEncoder.encode(RedirectUrl, "UTF-8")}&scope=audio,offline&response_type=token&revoke=1&v=$ApiVersion"
+        /** a page on VK's own sites, the only ones VK's answers may send the form to */
+        internal fun isVkPage(url: String): Boolean {
+            val uri = runCatching { java.net.URI(url) }.getOrNull() ?: return false
+            val host = uri.host?.lowercase()?.trimEnd('.') ?: return false
+            return uri.scheme.equals("https", ignoreCase = true) && VkHosts.any { host == it || host.endsWith(".$it") }
+        }
 
         /** VK's blank page the sign-in ends on, on vk.com or vk.ru: VK sends either back */
         internal fun isBlankPage(url: String): Boolean {
