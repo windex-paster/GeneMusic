@@ -19,6 +19,9 @@ import com.mochyy.mochymusic.module.MetadataModule
 import com.mochyy.mochymusic.module.ModuleFeature
 import com.mochyy.mochymusic.module.ModuleItem
 import com.mochyy.mochymusic.module.ModuleServer
+import com.mochyy.mochymusic.module.PasswordAttempt
+import com.mochyy.mochymusic.module.PasswordSignInModule
+import com.mochyy.mochymusic.module.PasswordStep
 import com.mochyy.mochymusic.module.ResolveResult
 import com.mochyy.mochymusic.module.ServerListModule
 import com.mochyy.mochymusic.module.ServerProblem
@@ -332,6 +335,32 @@ class ModulesViewModel @Inject constructor(
 
     fun resetSignIn() {
         signedIn = false
+    }
+
+    /**
+     * one try of a module's own login form; [onStep] hears what the service asks for next, and once it's in
+     * the account is checked like any sign-in and [onDone] hears how it went. The password goes no further than the module
+     */
+    fun passwordSignIn(id: String, attempt: PasswordAttempt, onStep: (PasswordStep) -> Unit, onDone: (AccountState) -> Unit) {
+        val module = registry.module(id) as? PasswordSignInModule ?: return
+        viewModelScope.launch {
+            val step = try {
+                withContext(Dispatchers.IO) { module.signInWithPassword(attempt) }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                PasswordStep.Failed(e.message ?: "Couldn't sign in, try again")
+            }
+            if (step !is PasswordStep.Done) {
+                onStep(step)
+                return@launch
+            }
+            if (signedIn) return@launch
+            signedIn = true
+            val state = withContext(Dispatchers.IO) { runCatching { module.verifyAccount() }.getOrNull() } ?: module.accountState()
+            if (state is AccountState.SignedIn) modules.setEnabled(id, true) else modules.refresh()
+            onDone(state)
+        }
     }
 
     /** what the import's musickit probe read off music.apple.com: the same two tokens the web player sends as headers */
