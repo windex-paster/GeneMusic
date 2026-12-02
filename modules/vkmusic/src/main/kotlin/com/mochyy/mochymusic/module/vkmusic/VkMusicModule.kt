@@ -40,7 +40,8 @@ import java.util.concurrent.ConcurrentHashMap
  * and the songs Mochy plays from elsewhere found on VK as well.
  *
  * VK opens its music api only to its own apps and to Kate Mobile, so there are two ways in, both free:
- *  - sign in on VK's own page (as Kate Mobile): Mochy keeps only the token VK hands back, never the password
+ *  - sign in on VK's own page, as Kate Mobile or as the VK app (the "App" setting picks):
+ *    Mochy keeps only the token VK hands back, never the password
  *  - paste an access token made for Kate Mobile or the VK app (vkhost.github.io makes one)
  * A pasted token is used over the signed-in account while it's there. Streams are VK's own MP3, or HLS
  * the player opens itself. Whatever the account can't play on VK it can't play here either.
@@ -74,14 +75,17 @@ class VkMusicModule : BrowsableSourceModule, ModuleFields {
 
     // ---- the two ways in ----------------------------------------------------------------------
 
-    override val signIn = SignInSpec(
-        startUrl = AuthorizeUrl,
-        origins = listOf("https://oauth.vk.com", "https://id.vk.com", "https://login.vk.com", "https://vk.com", "https://m.vk.com"),
-        sessionOrigins = setOf("https://oauth.vk.com"),
-        desktopSite = false,
-        title = "Sign in to VK",
-        subtitle = "VK's own sign-in page. Mochy keeps only the access token VK gives back, never your password",
-    )
+    // signs in as the app picked in the settings, read each time the sign-in opens
+    override val signIn: SignInSpec
+        get() = SignInSpec(
+            startUrl = authorizeUrl(pastedApp),
+            // VK is moving from vk.com to vk.ru, its sign-in passes through either
+            origins = VkHosts.flatMap { listOf("https://oauth.$it", "https://id.$it", "https://login.$it", "https://$it", "https://m.$it") },
+            sessionOrigins = VkHosts.map { "https://oauth.$it" }.toSet(),
+            desktopSite = false,
+            title = "Sign in to VK",
+            subtitle = "VK's own sign-in page. Mochy keeps only the access token VK gives back, never your password",
+        )
 
     override val fields = listOf(
         ModuleField(
@@ -95,14 +99,15 @@ class VkMusicModule : BrowsableSourceModule, ModuleFields {
         ),
         ModuleField(
             id = FieldApp,
-            label = "Token made for",
+            label = "App",
             kind = FieldKind.Select,
             options = listOf(
                 StreamOption(AppKate, "Kate Mobile", "Most tokens from token sites are Kate Mobile's"),
-                StreamOption(AppVk, "VK for Android", "A token taken from VK's own app"),
+                StreamOption(AppVk, "VK for Android", "VK's own app"),
             ),
             default = AppKate,
-            description = "VK only answers a token in the name of the app it was made for",
+            description = "The app Sign in signs in as, and the one a pasted token was made for: " +
+                "VK only answers a token in the name of its app. Sign in again after changing it",
         ),
     )
 
@@ -136,7 +141,7 @@ class VkMusicModule : BrowsableSourceModule, ModuleFields {
             return Session(pasted, pastedApp, pasted = true)
         }
         val token = host.storage.get(KeyToken) ?: return null
-        return Session(token, AppKate, pasted = false)
+        return Session(token, host.storage.get(KeyApp) ?: AppKate, pasted = false)
     }
 
     private fun sessionOrThrow(): Session =
@@ -154,9 +159,11 @@ class VkMusicModule : BrowsableSourceModule, ModuleFields {
      */
     override fun onSignInHeader(name: String, value: String, url: String): Boolean {
         if (!name.equals(SignInPageHeader, ignoreCase = true)) return false
-        if (!value.startsWith(RedirectUrl)) return false
+        if (!isBlankPage(value)) return false
         val token = tokenFrom(value) ?: return false
         host.storage.set(KeyToken, token)
+        // the sign-in went out as the app picked in the settings, the token only works in its name
+        host.storage.set(KeyApp, pastedApp)
         host.storage.set(KeyLabel, null)
         host.storage.set(KeyExpired, null)
         forget()
@@ -182,7 +189,7 @@ class VkMusicModule : BrowsableSourceModule, ModuleFields {
     }
 
     override fun signOut() {
-        listOf(KeyToken, KeyLabel, KeyExpired, KeyPastedLabel, KeyPastedExpired).forEach { host.storage.set(it, null) }
+        listOf(KeyToken, KeyApp, KeyLabel, KeyExpired, KeyPastedLabel, KeyPastedExpired).forEach { host.storage.set(it, null) }
         // a pasted token stays in its field, it's set aside until a different one is pasted
         host.storage.get(KeyPastedPrint)?.let { host.storage.set(KeyPastedIgnored, it) }
         forget()
@@ -519,11 +526,22 @@ class VkMusicModule : BrowsableSourceModule, ModuleFields {
         private const val ApiVersion = "5.131"
         private const val MaxCount = 200
 
-        // Kate Mobile's public app id: VK's music api answers its tokens
+        // the public app ids of Kate Mobile and of VK's own app: VK's music api answers their tokens
         private const val KateClientId = "2685278"
+        private const val VkClientId = "2274003"
+        private val VkHosts = listOf("vk.com", "vk.ru")
         private const val RedirectUrl = "https://oauth.vk.com/blank.html"
-        private val AuthorizeUrl = "https://oauth.vk.com/authorize?client_id=$KateClientId&display=mobile" +
-            "&redirect_uri=${URLEncoder.encode(RedirectUrl, "UTF-8")}&scope=audio,offline&response_type=token&revoke=1&v=$ApiVersion"
+
+        internal fun authorizeUrl(app: String): String =
+            "https://oauth.vk.com/authorize?client_id=${if (app == AppVk) VkClientId else KateClientId}&display=mobile" +
+                "&redirect_uri=${URLEncoder.encode(RedirectUrl, "UTF-8")}&scope=audio,offline&response_type=token&revoke=1&v=$ApiVersion"
+
+        /** VK's blank page the sign-in ends on, on vk.com or vk.ru: VK sends either back */
+        internal fun isBlankPage(url: String): Boolean {
+            val uri = runCatching { java.net.URI(url) }.getOrNull() ?: return false
+            val host = uri.host?.lowercase() ?: return false
+            return uri.scheme.equals("https", ignoreCase = true) && host in VkHosts.map { "oauth.$it" } && uri.path == "/blank.html"
+        }
 
         // VK checks a token is used by the app it was made for, by its name
         private const val KateUserAgent =
@@ -539,6 +557,7 @@ class VkMusicModule : BrowsableSourceModule, ModuleFields {
         private const val MissMemoryMs = 30L * 60 * 1000
 
         private const val KeyToken = "token"
+        private const val KeyApp = "signed_in_app"
         private const val KeyLabel = "account_label"
         private const val KeyExpired = "expired"
         private const val KeyPastedPrint = "pasted_print"
