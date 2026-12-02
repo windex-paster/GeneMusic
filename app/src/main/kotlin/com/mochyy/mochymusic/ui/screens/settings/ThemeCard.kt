@@ -41,8 +41,9 @@ private val CardColor = Color(0xFF1C1C1E)
 private val TileColor = Color(0xFF262626)
 private val IdleColor = Color(0xFF8E8E93)
 
+/** [inGroup]: drawn as the first part of the card its neighbours share, with no card of its own */
 @Composable
-internal fun ThemeCard() {
+internal fun ThemeCard(inGroup: Boolean = false) {
     val (mode, setMode) = rememberEnumPreference(DarkModeKey, defaultValue = DarkMode.AUTO)
     val dark = when (mode) {
         DarkMode.ON -> true
@@ -52,8 +53,7 @@ internal fun ThemeCard() {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
-            .background(CardColor)
+            .then(if (inGroup) Modifier else Modifier.clip(RoundedCornerShape(24.dp)).background(CardColor))
             .padding(16.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {

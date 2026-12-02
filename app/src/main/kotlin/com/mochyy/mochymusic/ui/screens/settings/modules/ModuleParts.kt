@@ -75,10 +75,10 @@ private fun logoFor(id: String): Int? = when (id) {
 internal fun artModel(art: String?): Any? {
     val raw = art?.trim()?.takeIf { it.isNotEmpty() } ?: return null
     if (raw.startsWith("/")) {
-        // only files inside module_files or module_data, never random app/device paths
+        // only files inside module_files, module_data or module_icons (the pictures the person picked), never random app/device paths
         val file = runCatching { File(raw).canonicalFile }.getOrNull() ?: return null
         val path = file.path
-        return if ("/module_files/" in path || "/module_data/" in path) file else null
+        return if ("/module_files/" in path || "/module_data/" in path || "/module_icons/" in path) file else null
     }
     return raw.takeIf(ModuleUrlGuard::isSafeRemoteUrl)
 }
