@@ -243,6 +243,31 @@ class VkMusicModuleTest {
     }
 
     @Test
+    fun `VK sends the sign-in back to vk ru too`() {
+        val (vk, host) = module()
+        vk.paste("")
+        val page = "https://oauth.vk.ru/blank.html#access_token=vk1.a.fromRu&expires_in=0&user_id=1"
+        assertTrue(vk.onSignInHeader(VkMusicModule.SignInPageHeader, page, page))
+        assertEquals("vk1.a.fromRu", host.storage.get("token"))
+        assertFalse(VkMusicModule.isBlankPage("https://oauth.vk.ru.evil.example/blank.html#access_token=x"))
+        assertFalse(VkMusicModule.isBlankPage("http://oauth.vk.ru/blank.html#access_token=x"))
+        assertTrue(vk.signIn.sessionOrigins.contains("https://oauth.vk.ru"))
+    }
+
+    @Test
+    fun `signing in as the VK app goes out and stays in the VK app's name`() = runBlocking {
+        val (vk, host) = module()
+        vk.paste("", VkMusicModule.AppVk)
+        assertTrue(vk.signIn.startUrl.contains("client_id=2274003"))
+        val page = "https://oauth.vk.ru/blank.html#access_token=vk1.a.vkApp&expires_in=0&user_id=1"
+        assertTrue(vk.onSignInHeader(VkMusicModule.SignInPageHeader, page, page))
+        vk.paste("", VkMusicModule.AppKate) // the setting changing later doesn't change what the token is
+        assertTrue(vk.signIn.startUrl.contains("client_id=2685278"))
+        vk.search("кино", 5)
+        assertTrue(host.requests.single().headers.getValue("User-Agent").startsWith("VKAndroidApp"))
+    }
+
+    @Test
     fun `signing out sets a pasted token aside until another is pasted`() {
         val (vk, _) = module()
         vk.paste("vk1.a.secret")
