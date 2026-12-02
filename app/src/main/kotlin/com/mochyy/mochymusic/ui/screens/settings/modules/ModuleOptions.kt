@@ -5,6 +5,9 @@ package com.mochyy.mochymusic.ui.screens.settings.modules
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -199,31 +202,53 @@ private fun TextField(field: ModuleField, saved: String, onSave: (String) -> Uni
     LaunchedEffect(field.id) {
         snapshotFlow { text }.drop(1).debounce(600).collect { if (it != current) save(it) }
     }
-    Box(
+    // a token, key, password or cookie is kept out of sight behind stars until the eye is pressed
+    val secret = remember(field.id) {
+        listOf(field.id, field.label).any { text -> listOf("token", "key", "secret", "password", "cookie").any { it in text.lowercase() } }
+    }
+    var shown by remember(field.id) { mutableStateOf(false) }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
             .clip(RowShape)
             .background(PageCardColor)
-            .padding(horizontal = 18.dp, vertical = 12.dp),
+            .padding(start = 18.dp, end = if (secret) 8.dp else 18.dp, top = 12.dp, bottom = 12.dp),
     ) {
-        if (text.isEmpty()) {
-            Text(
-                field.hint.ifBlank { stringResource(R.string.module_field_hint) },
-                fontFamily = InterFontFamily, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = Color.White.copy(alpha = 0.45f),
+        Box(Modifier.weight(1f)) {
+            if (text.isEmpty()) {
+                Text(
+                    field.hint.ifBlank { stringResource(R.string.module_field_hint) },
+                    fontFamily = InterFontFamily, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = Color.White.copy(alpha = 0.45f),
+                )
+            }
+            BasicTextField(
+                value = text,
+                onValueChange = { text = it },
+                singleLine = true,
+                textStyle = TextStyle(fontFamily = InterFontFamily, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = Color.White),
+                cursorBrush = SolidColor(Color.White),
+                visualTransformation = if (secret && !shown) PasswordVisualTransformation('*') else VisualTransformation.None,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = {
+                    save(text)
+                    focus.clearFocus()
+                }),
+                modifier = Modifier.fillMaxWidth().onFocusChanged { if (!it.isFocused && text != current) save(text) },
             )
         }
-        BasicTextField(
-            value = text,
-            onValueChange = { text = it },
-            singleLine = true,
-            textStyle = TextStyle(fontFamily = InterFontFamily, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = Color.White),
-            cursorBrush = SolidColor(Color.White),
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = {
-                save(text)
-                focus.clearFocus()
-            }),
-            modifier = Modifier.fillMaxWidth().onFocusChanged { if (!it.isFocused && text != current) save(text) },
-        )
+        if (secret) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier.size(40.dp).clip(CircleShape).clickable { shown = !shown },
+            ) {
+                Icon(
+                    painterResource(if (shown) R.drawable.visibility_off else R.drawable.visibility),
+                    contentDescription = stringResource(if (shown) R.string.module_field_hide else R.string.module_field_show),
+                    tint = Color.White.copy(alpha = 0.7f),
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
     }
 }
