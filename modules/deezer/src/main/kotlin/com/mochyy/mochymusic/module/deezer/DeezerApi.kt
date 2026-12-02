@@ -4,6 +4,7 @@ import com.mochyy.mochymusic.module.HttpRequest
 import com.mochyy.mochymusic.module.HttpResponse
 import com.mochyy.mochymusic.module.ModuleHost
 import com.mochyy.mochymusic.module.deezer.models.DeezerTrackData
+import com.mochyy.mochymusic.module.deezer.models.MediaError
 import com.mochyy.mochymusic.module.deezer.models.MediaFormat
 import com.mochyy.mochymusic.module.deezer.models.MediaRequest
 import com.mochyy.mochymusic.module.deezer.models.MediaRequestItem
@@ -187,7 +188,10 @@ class DeezerApi(
      * @return           (CDN URL, the format Deezer actually gave)
      * @throws DeezerStreamException with Deezer's reason when no format can be had.
      */
-    fun getStreamUrl(trackToken: String, formats: List<Quality>): Pair<String, Quality> {
+    fun getStreamUrl(trackToken: String, formats: List<Quality>): Pair<String, Quality> =
+        getStreamUrl(trackToken, formats, retried = false)
+
+    private fun getStreamUrl(trackToken: String, formats: List<Quality>, retried: Boolean): Pair<String, Quality> {
         val session = login()
         if (formats.isEmpty()) throw DeezerStreamException("This plan can't stream the requested quality")
         if (session.licenseToken.isBlank()) throw DeezerStreamException("Deezer gave no licence token for this account")
@@ -201,21 +205,37 @@ class DeezerApi(
                 url = MEDIA_URL,
                 method = "POST",
                 headers = webHeaders,
+                // [json] encodes defaults: "type":"FULL" and every "cipher" must be in the body, or get_url answers 422
                 body = json.encodeToString(MediaRequest.serializer(), request).toByteArray(),
                 contentType = "application/json",
             )
         )
-        if (!response.ok) throw DeezerStreamException("media api: HTTP ${response.code}")
-        val media = runCatching { json.decodeFromString(MediaResponse.serializer(), response.text) }.getOrElse {
-            throw DeezerStreamException("media api: unreadable answer")
+        val media = runCatching { json.decodeFromString(MediaResponse.serializer(), response.text) }.getOrNull()
+        if (!response.ok) {
+            val reason = media?.errors?.firstOrNull()?.describe()
+                ?: media?.data?.firstOrNull()?.errors?.firstOrNull()?.describe()
+                ?: plainReason(response.text)
+            if (!retried && (response.code == 401 || response.code == 403 || reason.isLicenceProblem())) {
+                reset()
+                return getStreamUrl(trackToken, formats, retried = true)
+            }
+            throw DeezerStreamException(
+                "media api: HTTP ${response.code}" + reason.takeIf { it.isNotBlank() }?.let { ": " + redact(it, session, trackToken) }.orEmpty()
+            )
         }
+        if (media == null) throw DeezerStreamException("media api: unreadable answer")
         val data = media.data.firstOrNull()
         val error = data?.errors?.firstOrNull() ?: media.errors.firstOrNull()
         val source = data?.media?.firstOrNull()
         val url = source?.sources?.firstOrNull { it.url.isNotBlank() }?.url
         if (source == null || url == null) {
+            // a session kept for hours holds a licence token Deezer has since expired: sign in again once
+            if (!retried && error != null && error.message.isLicenceProblem()) {
+                reset()
+                return getStreamUrl(trackToken, formats, retried = true)
+            }
             throw DeezerStreamException(
-                error?.let { "Deezer refused the file: ${it.message} (code ${it.code})" }
+                error?.let { "Deezer refused the file: ${redact(it.message, session, trackToken)} (code ${it.code})" }
                     ?: "Deezer gave no source for this track (check the plan or region)"
             )
         }
@@ -223,6 +243,22 @@ class DeezerApi(
             ?: throw DeezerStreamException("Deezer answered with an unknown format \"${source.format}\"")
         return url to actual
     }
+
+    private fun MediaError.describe(): String? =
+        message.takeIf { it.isNotBlank() }?.let { "$it (code $code)" }
+
+    private fun String.isLicenceProblem(): Boolean = contains("licen", ignoreCase = true)
+
+    /** an error page that isn't JSON: its text without tags, on one line, short */
+    private fun plainReason(text: String): String =
+        text.replace(TAG, " ").replace(SPACES, " ").trim().take(REASON_CHARS)
+
+    /** Deezer may echo what it was sent: the ARL and tokens never reach a toast or a log */
+    private fun redact(text: String, session: Session, trackToken: String): String =
+        listOf(arl, session.licenseToken, session.apiToken, trackToken, sid.orEmpty())
+            .filter { it.length >= 3 }
+            .fold(text) { acc, secret -> acc.replace(secret, "…") }
+            .take(REASON_CHARS)
 
     // ── Encrypted stream download ────────────────────────────────
 
@@ -333,9 +369,16 @@ class DeezerApi(
             "Referer" to "https://www.deezer.com/",
         )
 
+        private val TAG = Regex("<[^>]*>")
+        private val SPACES = Regex("\\s+")
+        private const val REASON_CHARS = 160
+
         private val SID_COOKIE = Regex("""(?:^|[;,\s])sid=([^;,\s]+)""")
 
         internal val json = Json {
+            // kotlinx leaves out a property equal to its default; get_url needs MediaRequestItem.type and
+            // MediaFormat.cipher in the body even though they are the defaults (without them: HTTP 422)
+            encodeDefaults = true
             ignoreUnknownKeys = true
             isLenient = true
             coerceInputValues = true

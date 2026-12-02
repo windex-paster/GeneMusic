@@ -4,6 +4,10 @@ import com.mochyy.mochymusic.module.HttpRequest
 import com.mochyy.mochymusic.module.HttpResponse
 import com.mochyy.mochymusic.module.ModuleHost
 import com.mochyy.mochymusic.module.ModuleStorage
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import java.io.File
 import javax.crypto.Cipher
 import javax.crypto.spec.IvParameterSpec
@@ -47,6 +51,8 @@ class FakeDeezer(
     var fallbackId: Long? = null,
     var honorRange: Boolean = true,
     var csrfOnce: Boolean = false,
+    /** media.deezer.com refuses the first licence token as expired (a session kept for hours) */
+    var licenseExpiredOnce: Boolean = false,
     var search: String = searchJson(3135556, "Harder, Better, Faster, Stronger", "Daft Punk", 224),
     var isrcAnswer: String = """{"error":{"type":"DataException","message":"no data","code":800}}""",
 ) {
@@ -99,6 +105,28 @@ class FakeDeezer(
     private fun media(request: HttpRequest): HttpResponse {
         val body = request.body!!.decodeToString()
         mediaBodies += body
+        // media.deezer.com validates the body's shape before anything else: a request without "type":"FULL"
+        // or without a cipher per format is refused whole with HTTP 422, not with a per-track error
+        val root = kotlinx.serialization.json.Json.parseToJsonElement(body).jsonObject
+        val items = root["media"]?.jsonArray.orEmpty().map { it.jsonObject }
+        val shapeOk = root["license_token"]?.jsonPrimitive?.contentOrNull?.isNotBlank() == true &&
+            items.isNotEmpty() && items.all { item ->
+                item["type"]?.jsonPrimitive?.contentOrNull == "FULL" &&
+                    item["formats"]?.jsonArray.orEmpty().let { f ->
+                        f.isNotEmpty() && f.all { it.jsonObject["cipher"]?.jsonPrimitive?.contentOrNull == "BF_CBC_STRIPE" }
+                    }
+            }
+        if (!shapeOk) {
+            return HttpResponse(
+                422,
+                """{"errors":[{"code":422,"message":"Unprocessable entity: media.type and formats.cipher are required"}]}""".toByteArray(),
+                mapOf("content-type" to "application/json"),
+            )
+        }
+        if (licenseExpiredOnce) {
+            licenseExpiredOnce = false
+            return ok("""{"data":[{"errors":[{"code":2001,"message":"License token has expired"}]}]}""")
+        }
         val token = Regex("\"track_tokens\":\\[\"([^\"]+)\"").find(body)!!.groupValues[1]
         val served = fallbackId ?: trackId
         if (token != "TT$served") return ok("""{"data":[{"errors":[{"code":2002,"message":"Invalid track token"}]}]}""")

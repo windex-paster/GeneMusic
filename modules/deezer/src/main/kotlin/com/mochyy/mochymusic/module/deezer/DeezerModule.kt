@@ -89,7 +89,7 @@ class DeezerModule : BrowsableSourceModule, ModuleFields {
         val typed = values[FieldArl]?.trim() ?: return
         if (typed == host.storage.get(KeyLastField)) return
         host.storage.set(KeyLastField, typed)
-        setArl(typed.ifEmpty { null })
+        setArl(cleanArl(typed).ifEmpty { null })
     }
 
     override val choices = listOf(
@@ -206,6 +206,13 @@ class DeezerModule : BrowsableSourceModule, ModuleFields {
     // ── Internals ────────────────────────────────────────────────
 
     private fun arl(): String? = host.storage.get(KeyArl)
+
+    /**
+     * The value as copied from the browser's cookie list or a Cookie header: `arl=…`, quoted, with a
+     * trailing `;`, becomes the bare cookie value, or Deezer reads it as a guest's.
+     */
+    internal fun cleanArl(typed: String): String =
+        typed.trim().removePrefix("arl=").trim().trim('"', '\'', ';').trim()
 
     private fun setArl(value: String?) {
         host.storage.set(KeyArl, value)

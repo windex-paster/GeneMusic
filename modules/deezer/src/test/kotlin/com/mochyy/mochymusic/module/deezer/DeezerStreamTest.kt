@@ -89,4 +89,17 @@ class DeezerStreamTest {
         assertEquals(1, deezer.cdnHits.size)
         assertTrue(cache.dir.list().orEmpty().isEmpty())
     }
+    @Test
+    fun `trimming never deletes another song's download still being written`() {
+        val cache = DeezerCache(kotlin.io.path.createTempDirectory("cache").toFile(), maxBytes = 10_000)
+        cache.dir.mkdirs()
+        val writing = File(cache.dir, "1_mp3_320.mp3.123.part").apply { writeBytes(ByteArray(8_000)) }
+        val stale = File(cache.dir, "2_mp3_320.mp3.456.part").apply {
+            writeBytes(ByteArray(8_000))
+            setLastModified(System.currentTimeMillis() - 2 * 60 * 60 * 1000)
+        }
+        cache.writeTrack(3, ByteArray(6_000), DeezerApi.Quality.MP3_320)
+        assertTrue(writing.exists())
+        assertTrue(!stale.exists())
+    }
 }

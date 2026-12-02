@@ -68,7 +68,12 @@ class DeezerCache(root: File, private val maxBytes: Long = DEFAULT_MAX_BYTES) {
 
     /** drops the oldest files (least recently written or used) until under [maxBytes] */
     private fun trimIfNeeded(keep: File) {
-        val files = dir.listFiles()?.filter { it.isFile && it != keep } ?: return
+        val now = System.currentTimeMillis()
+        // another song's download still being written (a .part of its own) isn't trimmed under it; one
+        // left by a killed app (older than an hour) is
+        val files = dir.listFiles()?.filter {
+            it.isFile && it != keep && !(it.name.endsWith(".part") && now - it.lastModified() < STALE_PART_MS)
+        } ?: return
         var total = files.sumOf { it.length() } + keep.length()
         if (total <= maxBytes) return
         for (file in files.sortedBy { it.lastModified() }) {
@@ -81,5 +86,6 @@ class DeezerCache(root: File, private val maxBytes: Long = DEFAULT_MAX_BYTES) {
     companion object {
         const val DIR_NAME = "deezer_audio"
         const val DEFAULT_MAX_BYTES = 500L * 1024 * 1024
+        private const val STALE_PART_MS = 60L * 60 * 1000
     }
 }

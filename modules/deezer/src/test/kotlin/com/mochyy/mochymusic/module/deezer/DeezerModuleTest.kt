@@ -199,4 +199,10 @@ class DeezerModuleTest {
         module.onFields(mapOf(DeezerModule.FieldArl to "NEWARL"))
         assertEquals("NEWARL", host.map["arl"])
     }
+    @Test
+    fun `an arl pasted as a cookie line is used bare`() = runBlocking {
+        val (module, host) = module(FakeDeezer(FakeDeezer.fakeMp3(100)), arl = " arl=\"ARL123\"; ")
+        module.verifyAccount()
+        assertEquals("arl=ARL123", host.requests.first().headers["Cookie"])
+    }
 }
