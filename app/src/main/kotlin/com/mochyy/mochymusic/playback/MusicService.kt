@@ -5753,7 +5753,14 @@ class MusicService :
         val module = sourceModules.browsable(moduleId)
             ?: throw com.mochyy.mochymusic.playback.custom.NoProviderException("$moduleId isn't installed")
         return when (val result = withContext(Dispatchers.IO) { module.streamFor(sourceId, sourceModules.picks(moduleId)) }) {
-            is com.mochyy.mochymusic.module.ResolveResult.Found -> moduleStream(mediaId, module, result.stream)
+            // checked like the provider order's streams (SourceModules.walk): a file:// only from the module's own folder,
+            // which is how Deezer's decrypted songs come; before, a search-page song skipped the check
+            is com.mochyy.mochymusic.module.ResolveResult.Found -> moduleStream(
+                mediaId,
+                module,
+                com.mochyy.mochymusic.modules.security.ModuleUrlGuard.sanitizeStream(result.stream, module.info.id)
+                    ?: throw com.mochyy.mochymusic.playback.custom.NoProviderException("${module.info.name} gave a stream address that isn't allowed"),
+            )
             is com.mochyy.mochymusic.module.ResolveResult.NotFound ->
                 throw com.mochyy.mochymusic.playback.custom.NoProviderException(result.reason)
             is com.mochyy.mochymusic.module.ResolveResult.Unavailable ->

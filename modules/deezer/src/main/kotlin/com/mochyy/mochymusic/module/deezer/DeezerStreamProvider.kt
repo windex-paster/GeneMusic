@@ -18,7 +18,7 @@ import com.mochyy.mochymusic.module.deezer.models.SearchTrack
  *   1. Account  – the ARL session ([DeezerApi.login])
  *   2. Find     – ISRC lookup when Mochy knows the ISRC, else search + [TrackMatcher]
  *   3. Stream   – song.getData → media.deezer.com/v1/get_url → ranged download →
- *                 [DeezerDecryptor.decryptStream] → [DeezerCache] → `file://` URI
+ *                 [DeezerDecryptor.Stream], piece by piece → [DeezerCache] → `file://` URI
  *
  * Nothing here throws: every failure is a [ResolveResult.NotFound] (Deezer doesn't have it) or
  * [ResolveResult.Unavailable] (signed out, refused, offline) with a sentence saying which call refused.
@@ -165,36 +165,60 @@ class DeezerStreamProvider(
     class Opened(val file: java.io.File, val quality: DeezerApi.Quality, val sampleRateHz: Int?, val fromCache: Boolean)
 
     /**
-     * Gets one track's file: from the cache when an acceptable format is there, else from the
-     * licence (download + decrypt + save).
+     * Gets one track's file: from the cache when the asked-for format is there (or the lower one
+     * Deezer gives for it, or any lower one when Deezer can't be reached), else from the licence
+     * (download + decrypt + save).
      */
     fun open(api: DeezerApi, session: DeezerApi.Session, trackId: Long, requested: DeezerApi.Quality): Opened {
         val ladder = api.ladder(requested, session)
         if (ladder.isEmpty()) throw DeezerStreamException("The ${session.plan} plan can't stream ${requested.label}")
         val store = cache()
-        for (quality in ladder) {
-            store.getCached(trackId, quality.extension)?.takeIf { cachedFormatMatches(it, quality) }?.let {
-                return Opened(it, quality, sampleRateOf(head(it, 32), quality), fromCache = true)
+        fun cached(quality: DeezerApi.Quality): Opened? =
+            store.getCached(trackId, quality)?.takeIf { cachedFormatMatches(it, quality) }?.let {
+                Opened(it, quality, sampleRateOf(head(it, HEAD_BYTES), quality), fromCache = true)
             }
-        }
+        // the asked-for format kept on disk: no call at all
+        cached(ladder.first())?.let { return it }
 
-        val info = api.getTrackInfo(trackId).playable
-        if (info.trackToken.isBlank()) throw DeezerStreamException("Deezer has no file for this track (region or rights)")
-        val (url, actual) = api.getStreamUrl(info.trackToken, ladder)
+        // a lower format kept on disk is only played when Deezer itself gives no better one (or can't be reached):
+        // the 320 chip must not quietly play last week's 128
+        val (info, url, actual) = try {
+            val info = api.getTrackInfo(trackId).playable
+            if (info.trackToken.isBlank()) throw DeezerStreamException("Deezer has no file for this track (region or rights)")
+            val (url, actual) = api.getStreamUrl(info.trackToken, ladder)
+            Triple(info, url, actual)
+        } catch (e: DeezerAuthException) {
+            throw e
+        } catch (e: Exception) {
+            ladder.drop(1).firstNotNullOfOrNull { cached(it) }?.let { return it }
+            throw e
+        }
+        cached(actual)?.let { return it }
         val expected = when (actual) {
             DeezerApi.Quality.FLAC -> info.filesizeFlac
             DeezerApi.Quality.MP3_320 -> info.filesizeMp3320
             DeezerApi.Quality.MP3_128 -> info.filesizeMp3128
         }.toLongOrNull()?.takeIf { it > 0 }
-        val encrypted = api.downloadEncryptedStream(url, expected)
         // the file belongs to the copy whose token fetched it (the FALLBACK when there was one), so its id is the key
-        val decrypted = DeezerDecryptor.decryptStream(encrypted, info.trackId)
-        if (!looksLike(decrypted, actual)) {
-            throw DeezerStreamException("The decrypted file isn't ${actual.codec} (wrong key or a damaged download)")
+        val decryptor = DeezerDecryptor.Stream(info.trackId)
+        // the first plain bytes, kept to check the format and read the sample rate before the file counts
+        val head = java.io.ByteArrayOutputStream(HEAD_BYTES)
+        // stored under the id Mochy matched, so the next lookup for the same song finds it; decrypted
+        // piece by piece on the way in, so a 40 MB FLAC isn't held in memory three times over
+        val file = store.writeTrack(trackId, actual) { out ->
+            fun keep(plain: ByteArray) {
+                if (head.size() < HEAD_BYTES) head.write(plain, 0, minOf(plain.size, HEAD_BYTES - head.size()))
+                out.write(plain)
+            }
+            api.downloadEncryptedStream(url, expected) { piece ->
+                keep(decryptor.update(piece))
+                // a wrong key shows in the first chunks: no use downloading the rest of the song
+                if (head.size() >= 4 && !looksLike(head.toByteArray(), actual)) throw notTheFormat(actual)
+            }
+            keep(decryptor.finish())
+            if (!looksLike(head.toByteArray(), actual)) throw notTheFormat(actual)
         }
-        // stored under the id Mochy matched, so the next lookup for the same song finds it
-        val file = store.writeTrack(trackId, decrypted, actual.extension)
-        return Opened(file, actual, sampleRateOf(decrypted, actual), fromCache = false)
+        return Opened(file, actual, sampleRateOf(head.toByteArray(), actual), fromCache = false)
     }
 
     // ── Matching ─────────────────────────────────────────────────
@@ -213,6 +237,11 @@ class DeezerStreamProvider(
         const val STEP_STREAM = "Stream"
         private const val MAX_TRIES = 3
         private const val SEARCH_LIMIT = 15
+        /** enough of the file's start for [looksLike] and [sampleRateOf] */
+        private const val HEAD_BYTES = 32
+
+        private fun notTheFormat(quality: DeezerApi.Quality) =
+            DeezerStreamException("The decrypted file isn't ${quality.codec} (wrong key or a damaged download)")
 
         /** `file:///data/...`: three slashes, the form Android players read as a plain path */
         internal fun fileUri(file: java.io.File): String = "file://" + file.absolutePath

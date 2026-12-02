@@ -41,8 +41,9 @@ private val CardColor get() = com.mochyy.mochymusic.ui.theme.AppPalette.bubble
 private val TileColor get() = com.mochyy.mochymusic.ui.theme.AppPalette.tile
 private val IdleColor get() = com.mochyy.mochymusic.ui.theme.AppPalette.muted
 
+/** [inGroup]: drawn as the first part of the card its neighbours share, with no card of its own */
 @Composable
-internal fun ThemeCard() {
+internal fun ThemeCard(inGroup: Boolean = false) {
     val (mode, setMode) = rememberEnumPreference(DarkModeKey, defaultValue = DarkMode.AUTO)
     val dark = when (mode) {
         DarkMode.ON -> true
@@ -52,8 +53,7 @@ internal fun ThemeCard() {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
-            .background(CardColor)
+            .then(if (inGroup) Modifier else Modifier.clip(RoundedCornerShape(24.dp)).background(CardColor))
             .padding(16.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {

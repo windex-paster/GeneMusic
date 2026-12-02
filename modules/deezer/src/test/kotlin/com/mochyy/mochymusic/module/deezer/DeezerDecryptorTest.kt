@@ -36,4 +36,23 @@ class DeezerDecryptorTest {
         assertArrayEquals(plain, DeezerDecryptor.decryptStream(plain, 1))
         assertEquals(0, DeezerDecryptor.decryptStream(ByteArray(0), 1).size)
     }
+
+    @Test
+    fun `the piece by piece decryptor gives the same file whatever the piece sizes`() {
+        val plain = FakeDeezer.fakeMp3(2048 * 11 + 1234)
+        val encrypted = FakeDeezer.stripeEncrypt(plain, DeezerDecryptor.deriveKey(77))
+        for (pieces in listOf(listOf(encrypted.size), listOf(1, 2047, 2048, 5000), listOf(6144, 6144, 6144), listOf(333, 4097, 10))) {
+            val stream = DeezerDecryptor.Stream(77)
+            val out = java.io.ByteArrayOutputStream()
+            var pos = 0
+            var turn = 0
+            while (pos < encrypted.size) {
+                val n = minOf(pieces[turn++ % pieces.size], encrypted.size - pos)
+                out.write(stream.update(encrypted.copyOfRange(pos, pos + n)))
+                pos += n
+            }
+            out.write(stream.finish())
+            assertArrayEquals("pieces $pieces", plain, out.toByteArray())
+        }
+    }
 }

@@ -4,6 +4,7 @@ import com.mochyy.mochymusic.module.HttpRequest
 import com.mochyy.mochymusic.module.HttpResponse
 import com.mochyy.mochymusic.module.ModuleHost
 import com.mochyy.mochymusic.module.deezer.models.DeezerTrackData
+import com.mochyy.mochymusic.module.deezer.models.MediaError
 import com.mochyy.mochymusic.module.deezer.models.MediaFormat
 import com.mochyy.mochymusic.module.deezer.models.MediaRequest
 import com.mochyy.mochymusic.module.deezer.models.MediaRequestItem
@@ -64,10 +65,11 @@ class DeezerApi(
         }
     }
 
-    private var session: Session? = null
+    // a song and the test button (or two songs) can resolve at once: [login] and [reset] take turns
+    @Volatile private var session: Session? = null
 
     /** sid cookie: the CSRF token (checkForm) only works under the sid it was minted with */
-    private var sid: String? = null
+    @Volatile private var sid: String? = null
 
     val current: Session? get() = session
 
@@ -78,6 +80,7 @@ class DeezerApi(
      *
      * @throws DeezerAuthException when the ARL is blank, refused, or Deezer answers as a guest.
      */
+    @Synchronized
     fun login(): Session {
         session?.let { return it }
         if (arl.isBlank()) throw DeezerAuthException("No ARL set")
@@ -108,6 +111,7 @@ class DeezerApi(
     }
 
     /** forgets the session; the next call signs in again */
+    @Synchronized
     fun reset() {
         session = null
         sid = null
@@ -184,7 +188,10 @@ class DeezerApi(
      * @return           (CDN URL, the format Deezer actually gave)
      * @throws DeezerStreamException with Deezer's reason when no format can be had.
      */
-    fun getStreamUrl(trackToken: String, formats: List<Quality>): Pair<String, Quality> {
+    fun getStreamUrl(trackToken: String, formats: List<Quality>): Pair<String, Quality> =
+        getStreamUrl(trackToken, formats, retried = false)
+
+    private fun getStreamUrl(trackToken: String, formats: List<Quality>, retried: Boolean): Pair<String, Quality> {
         val session = login()
         if (formats.isEmpty()) throw DeezerStreamException("This plan can't stream the requested quality")
         if (session.licenseToken.isBlank()) throw DeezerStreamException("Deezer gave no licence token for this account")
@@ -198,21 +205,37 @@ class DeezerApi(
                 url = MEDIA_URL,
                 method = "POST",
                 headers = webHeaders,
+                // [json] encodes defaults: "type":"FULL" and every "cipher" must be in the body, or get_url answers 422
                 body = json.encodeToString(MediaRequest.serializer(), request).toByteArray(),
                 contentType = "application/json",
             )
         )
-        if (!response.ok) throw DeezerStreamException("media api: HTTP ${response.code}")
-        val media = runCatching { json.decodeFromString(MediaResponse.serializer(), response.text) }.getOrElse {
-            throw DeezerStreamException("media api: unreadable answer")
+        val media = runCatching { json.decodeFromString(MediaResponse.serializer(), response.text) }.getOrNull()
+        if (!response.ok) {
+            val reason = media?.errors?.firstOrNull()?.describe()
+                ?: media?.data?.firstOrNull()?.errors?.firstOrNull()?.describe()
+                ?: plainReason(response.text)
+            if (!retried && (response.code == 401 || response.code == 403 || reason.isLicenceProblem())) {
+                reset()
+                return getStreamUrl(trackToken, formats, retried = true)
+            }
+            throw DeezerStreamException(
+                "media api: HTTP ${response.code}" + reason.takeIf { it.isNotBlank() }?.let { ": " + redact(it, session, trackToken) }.orEmpty()
+            )
         }
+        if (media == null) throw DeezerStreamException("media api: unreadable answer")
         val data = media.data.firstOrNull()
         val error = data?.errors?.firstOrNull() ?: media.errors.firstOrNull()
         val source = data?.media?.firstOrNull()
         val url = source?.sources?.firstOrNull { it.url.isNotBlank() }?.url
         if (source == null || url == null) {
+            // a session kept for hours holds a licence token Deezer has since expired: sign in again once
+            if (!retried && error != null && error.message.isLicenceProblem()) {
+                reset()
+                return getStreamUrl(trackToken, formats, retried = true)
+            }
             throw DeezerStreamException(
-                error?.let { "Deezer refused the file: ${it.message} (code ${it.code})" }
+                error?.let { "Deezer refused the file: ${redact(it.message, session, trackToken)} (code ${it.code})" }
                     ?: "Deezer gave no source for this track (check the plan or region)"
             )
         }
@@ -220,6 +243,22 @@ class DeezerApi(
             ?: throw DeezerStreamException("Deezer answered with an unknown format \"${source.format}\"")
         return url to actual
     }
+
+    private fun MediaError.describe(): String? =
+        message.takeIf { it.isNotBlank() }?.let { "$it (code $code)" }
+
+    private fun String.isLicenceProblem(): Boolean = contains("licen", ignoreCase = true)
+
+    /** an error page that isn't JSON: its text without tags, on one line, short */
+    private fun plainReason(text: String): String =
+        text.replace(TAG, " ").replace(SPACES, " ").trim().take(REASON_CHARS)
+
+    /** Deezer may echo what it was sent: the ARL and tokens never reach a toast or a log */
+    private fun redact(text: String, session: Session, trackToken: String): String =
+        listOf(arl, session.licenseToken, session.apiToken, trackToken, sid.orEmpty())
+            .filter { it.length >= 3 }
+            .fold(text) { acc, secret -> acc.replace(secret, "…") }
+            .take(REASON_CHARS)
 
     // ── Encrypted stream download ────────────────────────────────
 
@@ -230,6 +269,15 @@ class DeezerApi(
      */
     fun downloadEncryptedStream(url: String, expectedSize: Long? = null): ByteArray {
         val out = java.io.ByteArrayOutputStream(expectedSize?.toInt()?.coerceAtLeast(0) ?: pieceBytes)
+        downloadEncryptedStream(url, expectedSize) { out.write(it) }
+        return out.toByteArray()
+    }
+
+    /**
+     * The same ranged download, each piece handed to [sink] as it arrives instead of kept, so a
+     * 40 MB FLAC is never held whole in memory. Returns how many bytes came.
+     */
+    fun downloadEncryptedStream(url: String, expectedSize: Long?, sink: (ByteArray) -> Unit): Long {
         var offset = 0L
         var total: Long? = expectedSize?.takeIf { it > 0 }
         while (total == null || offset < total) {
@@ -239,7 +287,7 @@ class DeezerApi(
             )
             when (response.code) {
                 206 -> {
-                    out.write(response.body)
+                    if (response.body.isNotEmpty()) sink(response.body)
                     offset += response.body.size
                     total = contentRangeTotal(response) ?: total
                     if (response.body.isEmpty()) break
@@ -249,14 +297,16 @@ class DeezerApi(
                 200 -> {
                     // the whole file in one answer (range ignored): only valid as the first piece
                     if (offset != 0L) throw DeezerStreamException("CDN ignored the range mid-file")
-                    return response.body
+                    if (response.body.isEmpty()) throw DeezerStreamException("CDN sent an empty file")
+                    sink(response.body)
+                    return response.body.size.toLong()
                 }
                 416 -> break // asked past the end: the expected size was a little high
                 else -> throw DeezerStreamException("CDN answered ${response.code}")
             }
         }
-        if (out.size() == 0) throw DeezerStreamException("CDN sent an empty file")
-        return out.toByteArray()
+        if (offset == 0L) throw DeezerStreamException("CDN sent an empty file")
+        return offset
     }
 
     // ── Public API ───────────────────────────────────────────────
@@ -302,8 +352,13 @@ class DeezerApi(
         private const val GW_URL = "https://www.deezer.com/ajax/gw-light.php"
         private const val MEDIA_URL = "https://media.deezer.com/v1/get_url"
 
-        /** 1600 × 6144 bytes ≈ 9.4 MB: under ModuleUrlGuard's 10 MB cap, and whole stripes */
-        const val PIECE_BYTES = 6144 * 1600
+        /**
+         * 256 × 6144 bytes = 1.5 MB: whole stripes, far under ModuleUrlGuard's 10 MB cap, and small
+         * enough to arrive within its 25 s call timeout on a slow connection (a 9.4 MB piece needed
+         * about 3 Mbit/s or the whole song failed). A 40 MB FLAC is about 27 requests, inside the
+         * guard's 60 requests per 10 s.
+         */
+        const val PIECE_BYTES = 6144 * 256
 
         private const val USER_AGENT = DeezerCatalog.USER_AGENT
 
@@ -314,9 +369,16 @@ class DeezerApi(
             "Referer" to "https://www.deezer.com/",
         )
 
+        private val TAG = Regex("<[^>]*>")
+        private val SPACES = Regex("\\s+")
+        private const val REASON_CHARS = 160
+
         private val SID_COOKIE = Regex("""(?:^|[;,\s])sid=([^;,\s]+)""")
 
         internal val json = Json {
+            // kotlinx leaves out a property equal to its default; get_url needs MediaRequestItem.type and
+            // MediaFormat.cipher in the body even though they are the defaults (without them: HTTP 422)
+            encodeDefaults = true
             ignoreUnknownKeys = true
             isLenient = true
             coerceInputValues = true

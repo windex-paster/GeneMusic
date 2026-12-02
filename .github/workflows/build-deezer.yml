@@ -36,18 +36,28 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      - name: Generate debug.keystore
+      # the same key as build.yml and release.yml, so this APK installs over the last build instead of failing as
+      # "app not installed" (a new throwaway key every run gave every APK a different signature)
+      - name: Prepare the signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
         run: |
           mkdir -p ~/.android
-          keytool -genkey -v \
-            -keystore ~/.android/debug.keystore \
-            -storepass android \
-            -alias androiddebugkey \
-            -keypass android \
-            -keyalg RSA \
-            -keysize 2048 \
-            -validity 10000 \
-            -dname "CN=Android Debug,O=Android,C=US"
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > ~/.android/debug.keystore
+            echo "Using the key from the secret"
+          else
+            keytool -genkey -v \
+              -keystore ~/.android/debug.keystore \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+            echo "::warning::No ANDROID_KEYSTORE_BASE64 secret, so this build has a throwaway key and won't install over an older one"
+          fi
 
       - name: Source module tests (Deezer, SoundCloud, Yandex Music, VK Music)
         run: |
@@ -71,10 +81,15 @@ jobs:
           APK=$(ls app/build/outputs/apk/arm64Foss/debug/*.apk | head -n 1)
           unzip -p "$APK" 'classes*.dex' | grep -a -c 'com/mochyy/mochymusic/module/deezer/DeezerModule' \
             || { echo "::error::DeezerModule is not in the APK"; exit 1; }
+          # what decides whether it installs over the old one: the same package, a versionCode not lower, the same certificate
+          AAPT2=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | tail -n 1)
+          APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | tail -n 1)
           {
             echo "### arm64 FOSS debug APK"
             echo '```'
             sha256sum "$APK"
+            "$AAPT2" dump badging "$APK" | head -n 1
+            "$APKSIGNER" verify --print-certs "$APK" | grep -E 'DN:|SHA-256'
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 

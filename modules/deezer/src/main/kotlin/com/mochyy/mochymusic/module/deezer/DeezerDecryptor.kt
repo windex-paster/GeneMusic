@@ -80,6 +80,50 @@ object DeezerDecryptor {
         return output
     }
 
+    /**
+     * The same striped decryption as [decryptStream], fed piece by piece as the download comes in,
+     * so a whole FLAC never sits in memory twice. Pieces may be any length: a chunk cut between two
+     * pieces is held back until it is whole, and the stripe count runs across pieces.
+     */
+    class Stream(trackId: Long) {
+        private val key = SecretKeySpec(deriveKey(trackId), "Blowfish")
+        // one cipher for the whole file: every chunk starts over from the same iv, so init again per chunk
+        private val cipher = Cipher.getInstance("Blowfish/CBC/NoPadding")
+        private val pending = ByteArray(CHUNK_SIZE)
+        private var pendingLength = 0
+        private var chunkIndex = 0L
+
+        /** the plain bytes of every whole chunk so far; the cut-off end waits for the next piece or [finish] */
+        fun update(piece: ByteArray, offset: Int = 0, length: Int = piece.size - offset): ByteArray {
+            val out = java.io.ByteArrayOutputStream(pendingLength + length)
+            var pos = offset
+            val end = offset + length
+            while (pos < end) {
+                val take = minOf(CHUNK_SIZE - pendingLength, end - pos)
+                System.arraycopy(piece, pos, pending, pendingLength, take)
+                pendingLength += take
+                pos += take
+                if (pendingLength == CHUNK_SIZE) {
+                    out.write(chunk(full = true))
+                    pendingLength = 0
+                }
+            }
+            return out.toByteArray()
+        }
+
+        /** the last, shorter chunk: always plain, as in [decryptStream] */
+        fun finish(): ByteArray = chunk(full = false).also { pendingLength = 0 }
+
+        private fun chunk(full: Boolean): ByteArray {
+            val bytes = pending.copyOf(pendingLength)
+            val encrypted = full && chunkIndex % 3 == 0L
+            chunkIndex++
+            if (!encrypted) return bytes
+            cipher.init(Cipher.DECRYPT_MODE, key, BF_IV)
+            return cipher.doFinal(bytes)
+        }
+    }
+
     private fun String.md5Hex(): String {
         val digest = MessageDigest.getInstance("MD5")
         val bytes = digest.digest(this.toByteArray(Charsets.US_ASCII))
