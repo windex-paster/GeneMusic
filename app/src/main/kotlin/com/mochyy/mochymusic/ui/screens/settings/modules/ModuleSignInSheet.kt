@@ -23,6 +23,7 @@ import com.mochyy.mochymusic.module.AccountState
 import com.mochyy.mochymusic.module.MochyModule
 import com.mochyy.mochymusic.module.SignInSpec
 import com.mochyy.mochymusic.module.applemusic.AppleMusicModule
+import com.mochyy.mochymusic.module.vkmusic.VkMusicModule
 import com.mochyy.mochymusic.modules.security.ModuleUrlGuard
 import com.mochyy.mochymusic.ui.component.PopupSheetHandle
 import com.mochyy.mochymusic.ui.component.PopupSheetState
@@ -116,7 +117,16 @@ private fun ModuleSignInContent(
                 )
             },
             onExit = onClose,
-            onUrlChange = { url = it },
+            onUrlChange = { changed ->
+                // VK hands its token back in the page address (#access_token=…), which no request carries:
+                // the VK module reads it from there, and the bar never shows it
+                if (id == VkMusicModule.Id) {
+                    viewModel.onSignInHeader(id, VkMusicModule.SignInPageHeader, changed, changed, onDone)
+                    url = changed.substringBefore('#')
+                } else {
+                    url = changed
+                }
+            },
             modifier = Modifier.fillMaxWidth().height(pageHeight),
         )
     }
