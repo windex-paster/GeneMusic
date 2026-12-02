@@ -1,0 +1,110 @@
+name: Deezer source - tests & arm64 debug APK
+
+# Builds the vk-music line with the built-in Deezer source: the source modules' own tests, then an arm64 FOSS
+# debug APK as an artifact. The repo's other workflows (build.yml, build_pr.yml, release.yml) are left as they were.
+on:
+  workflow_dispatch:
+  push:
+    branches: [ 'vk-music', 'feat/deezer-source' ]
+    paths-ignore:
+      - 'README.md'
+      - 'fastlane/**'
+      - 'assets/**'
+      - '.github/**/*.md'
+  pull_request:
+    branches: [ 'vk-music' ]
+
+jobs:
+  deezer:
+    name: Source module tests + arm64 FOSS debug APK
+    runs-on: ubuntu-latest
+    if: github.actor != 'dependabot[bot]'
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v5
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+
+      - name: Set Up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-disabled: true
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+
+      # the same key as build.yml and release.yml, so this APK installs over the last build instead of failing as
+      # "app not installed" (a new throwaway key every run gave every APK a different signature)
+      - name: Prepare the signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          mkdir -p ~/.android
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > ~/.android/debug.keystore
+            echo "Using the key from the secret"
+          else
+            keytool -genkey -v \
+              -keystore ~/.android/debug.keystore \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+            echo "::warning::No ANDROID_KEYSTORE_BASE64 secret, so this build has a throwaway key and won't install over an older one"
+          fi
+
+      - name: Source module tests (Deezer, SoundCloud, Yandex Music, VK Music)
+        run: |
+          ./gradlew :modules:deezer:test :modules:soundcloud:test :modules:yandex:test :modules:vkmusic:test \
+            --no-configuration-cache --console=plain --warning-mode summary
+
+      - name: Build arm64 FOSS debug APK
+        env:
+          LASTFM_API_KEY: ${{ secrets.LASTFM_API_KEY }}
+          LASTFM_SECRET: ${{ secrets.LASTFM_SECRET }}
+          LIBREFM_API_KEY: ${{ secrets.LIBREFM_API_KEY }}
+          LIBREFM_SECRET: ${{ secrets.LIBREFM_SECRET }}
+          DISCORD_CLIENT_ID: ${{ secrets.DISCORD_CLIENT_ID }}
+          DROPBOX_APP_KEY: ${{ secrets.DROPBOX_APP_KEY }}
+          ONEDRIVE_CLIENT_ID: ${{ secrets.ONEDRIVE_CLIENT_ID }}
+        run: |
+          ./gradlew :app:assembleArm64FossDebug --no-configuration-cache --console=plain --warning-mode summary
+
+      - name: Check the APK carries the Deezer module
+        run: |
+          APK=$(ls app/build/outputs/apk/arm64Foss/debug/*.apk | head -n 1)
+          unzip -p "$APK" 'classes*.dex' | grep -a -c 'com/mochyy/mochymusic/module/deezer/DeezerModule' \
+            || { echo "::error::DeezerModule is not in the APK"; exit 1; }
+          # what decides whether it installs over the old one: the same package, a versionCode not lower, the same certificate
+          AAPT2=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | tail -n 1)
+          APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | tail -n 1)
+          {
+            echo "### arm64 FOSS debug APK"
+            echo '```'
+            sha256sum "$APK"
+            "$AAPT2" dump badging "$APK" | head -n 1
+            "$APKSIGNER" verify --print-certs "$APK" | grep -E 'DN:|SHA-256'
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: source-module-test-reports
+          path: modules/*/build/reports/tests/test/
+          retention-days: 7
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: genemusic-arm64-foss-debug
+          path: app/build/outputs/apk/arm64Foss/debug/*.apk
+          # a debug apk is only for trying the build, after a week it's just eating actions storage
+          retention-days: 7

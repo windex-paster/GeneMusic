@@ -123,22 +123,27 @@ constructor(
     // played, which is often another format than the download asks for (a lower quality, another
     // client's stream). A download that took the cached start from there and the rest from its own
     // stream was two files glued together: the song played for a few seconds, then went silent.
+    // a module's own file (Deezer's decrypted song in its folder) is read from disk: OkHttp can't open file://,
+    // so downloading one failed every time. Only files ModuleUrlGuard.ownModuleFile let through get here (moduleDownload)
     private val dataSourceFactory =
         ResolvingDataSource.Factory(
-            com.mochyy.mochymusic.link.LanHttpDataSource.Factory(
-                OkHttpDataSource.Factory(
-                    com.mochyy.mochymusic.utils.AppProxy.sharedClient.newBuilder()
-                        .dns(object : Dns {
-                            override fun lookup(hostname: String): List<InetAddress> {
-                                val addresses = Dns.SYSTEM.lookup(hostname)
-                                return when (this@DownloadUtil.ipVersion) {
-                                    IpVersion.IPV4 -> addresses.filter { it is Inet4Address }.ifEmpty { addresses }
-                                    IpVersion.IPV6 -> addresses.filter { it is Inet6Address }.ifEmpty { addresses }
-                                    IpVersion.AUTO -> addresses
+            com.mochyy.mochymusic.playback.LocalBypassDataSource.Factory(
+                androidx.media3.datasource.FileDataSource.Factory(),
+                com.mochyy.mochymusic.link.LanHttpDataSource.Factory(
+                    OkHttpDataSource.Factory(
+                        com.mochyy.mochymusic.utils.AppProxy.sharedClient.newBuilder()
+                            .dns(object : Dns {
+                                override fun lookup(hostname: String): List<InetAddress> {
+                                    val addresses = Dns.SYSTEM.lookup(hostname)
+                                    return when (this@DownloadUtil.ipVersion) {
+                                        IpVersion.IPV4 -> addresses.filter { it is Inet4Address }.ifEmpty { addresses }
+                                        IpVersion.IPV6 -> addresses.filter { it is Inet6Address }.ifEmpty { addresses }
+                                        IpVersion.AUTO -> addresses
+                                    }
                                 }
-                            }
-                        })
-                        .build(),
+                            })
+                            .build(),
+                    ),
                 ),
             ),
         ) { dataSpec ->
@@ -364,7 +369,10 @@ constructor(
             val found = runBlocking(Dispatchers.IO) { source.streamFor(browsed.second, sourceModules.picks(browsed.first)) }
             val file = (found as? com.mochyy.mochymusic.module.ResolveResult.Found)?.stream
                 ?: throw java.io.IOException("${source.info.name} has no file to download for this song")
-            source to file
+            // the same check the provider order's streams get (SourceModules.walk): a file only from the module's own folder
+            val safe = com.mochyy.mochymusic.modules.security.ModuleUrlGuard.sanitizeStream(file, source.info.id)
+                ?: throw java.io.IOException("${source.info.name} gave a stream address that isn't allowed")
+            source to safe
         } else {
             val known = song ?: return null
             val track = TrackQuery(

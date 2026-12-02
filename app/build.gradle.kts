@@ -547,6 +547,8 @@ dependencies {
     implementation(project(":modules:jiosaavn"))
     implementation(project(":modules:soundcloud"))
     implementation(project(":modules:yandex"))
+    implementation(project(":modules:vkmusic"))
+    implementation(project(":modules:deezer"))
     implementation(project(":modules:bridge"))
 
 

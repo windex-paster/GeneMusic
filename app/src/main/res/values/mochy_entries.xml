@@ -15,6 +15,8 @@
     <string name="search_src_youtube_desc">Rare tracks and live recordings</string>
     <string name="search_src_soundcloud_desc">Remixes and independents</string>
     <string name="search_src_yandex_desc">The main catalog</string>
+    <string name="search_src_vk_desc">Russian music and rare uploads</string>
+    <string name="search_src_deezer_desc">FLAC and MP3 320 with your account</string>
     <string name="modules_trust_any_title">Trust any module (at your own risk)</string>
     <string name="modules_trust_any_desc">Skips the signature check, so modules signed with any key can run code inside the app. Turn on only for modules you trust. Applies after restarting the app.</string>
     <string name="proxy_local_vpn">Use my VPN app\'s proxy</string>

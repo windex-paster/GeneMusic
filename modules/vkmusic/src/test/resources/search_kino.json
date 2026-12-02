@@ -1,0 +1,47 @@
+{
+  "response": {
+    "count": 4,
+    "items": [
+      {
+        "artist": "Кино",
+        "id": 456239017,
+        "owner_id": -2001064727,
+        "title": "Группа крови",
+        "duration": 284,
+        "access_key": "a1b2c3",
+        "url": "https://cs1-50v4.vkuseraudio.net/s/v1/ac/AbCdEf/index.m3u8?siren=1",
+        "is_licensed": true,
+        "main_artists": [{ "name": "Кино", "domain": "kino", "id": "1" }],
+        "album": { "id": 1, "title": "Группа крови", "owner_id": -2000, "access_key": "x", "thumb": { "photo_300": "https://sun9-1.userapi.com/album300.jpg", "photo_600": "https://sun9-1.userapi.com/album600.jpg" } }
+      },
+      {
+        "artist": "Кино",
+        "id": 456239018,
+        "owner_id": -2001064727,
+        "title": "Группа крови",
+        "subtitle": "Remix",
+        "duration": 301,
+        "url": "https://cs1-50v4.vkuseraudio.net/s/v1/acmp3/QwErTy.mp3?siren=1",
+        "main_artists": [{ "name": "Кино" }],
+        "featured_artists": [{ "name": "DJ Someone" }]
+      },
+      {
+        "artist": "Кино",
+        "id": 456239019,
+        "owner_id": -2001064727,
+        "title": "Группа крови",
+        "duration": 284,
+        "url": "",
+        "content_restricted": 1
+      },
+      {
+        "artist": "Кино",
+        "id": 456239020,
+        "owner_id": 123,
+        "title": "Группа крови",
+        "duration": 284,
+        "url": "https://vk.com/mp3/audio_api_unavailable.mp3"
+      }
+    ]
+  }
+}

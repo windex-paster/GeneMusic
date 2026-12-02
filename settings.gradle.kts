@@ -43,6 +43,8 @@ include(":modules:monochrome")
 include(":modules:jiosaavn")
 include(":modules:soundcloud")
 include(":modules:yandex")
+include(":modules:vkmusic")
+include(":modules:deezer")
 
 
 // local newpipe extractor

@@ -12,6 +12,7 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import timber.log.Timber
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.io.IOException
 import java.net.Inet4Address
 import java.net.Inet6Address
@@ -248,8 +249,32 @@ internal object ModuleUrlGuard {
         return null
     }
 
+    /** files/module_data, set by ModuleRegistry; a module's own folder is <root>/<safe id> (ModuleRegistry.folderFor) */
+    @Volatile
+    var moduleDataRoot: File? = null
+
+    /**
+     * A `file://` stream is let through only when it is a file inside the folder Mochy gave that same
+     * module (a module that decrypts or remuxes and saves the result, like Deezer's striped files).
+     * Anything else on the phone (other modules' folders, Mochy's own files, content://) stays blocked.
+     */
+    fun ownModuleFile(url: String, moduleId: String?): File? {
+        if (moduleId == null || !url.startsWith("file:///")) return null
+        val root = moduleDataRoot ?: return null
+        val segment = ModuleSanitizer.safeSegment(moduleId)
+        val folder = ModuleSanitizer.safeChild(root, segment) ?: return null
+        val file = runCatching { File(URI(url)).canonicalFile }.getOrNull() ?: return null
+        val base = runCatching { folder.canonicalFile }.getOrNull() ?: return null
+        if (!file.path.startsWith(base.path + File.separator) || !file.isFile) return null
+        return file
+    }
+
     // strips shady stream urls/headers before exoplayer or downloads ever touch them
-    fun sanitizeStream(stream: SourceStream): SourceStream? {
+    fun sanitizeStream(stream: SourceStream, moduleId: String? = null): SourceStream? {
+        if (ownModuleFile(stream.url, moduleId) != null) {
+            // a local file: no request goes out, so no headers and no DRM ride along
+            return stream.copy(headers = emptyMap(), drm = null)
+        }
         if (!isSafeRemoteUrl(stream.url)) {
             Timber.tag(Tag).w("rejected unsafe stream url from %s", stream.sourceLabel)
             return null

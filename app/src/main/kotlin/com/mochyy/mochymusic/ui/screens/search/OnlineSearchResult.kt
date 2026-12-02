@@ -265,6 +265,8 @@ fun OnlineSearchResult(
     val ytDesc = stringResource(R.string.search_src_youtube_desc)
     val scDesc = stringResource(R.string.search_src_soundcloud_desc)
     val yaDesc = stringResource(R.string.search_src_yandex_desc)
+    val vkDesc = stringResource(R.string.search_src_vk_desc)
+    val dzDesc = stringResource(R.string.search_src_deezer_desc)
     val sourceChoices = listOf(SearchSourceChoice("YouTube Music", ytDesc, R.drawable.source_logo_ytmusic, round = true)) +
         viewModel.sources.map { module ->
             SearchSourceChoice(
@@ -272,6 +274,8 @@ fun OnlineSearchResult(
                 description = when (module.info.id) {
                     "soundcloud" -> scDesc
                     "yandex" -> yaDesc
+                    "vkmusic" -> vkDesc
+                    "deezer" -> dzDesc
                     else -> module.info.description.take(40)
                 },
                 icon = when (module.info.id) {

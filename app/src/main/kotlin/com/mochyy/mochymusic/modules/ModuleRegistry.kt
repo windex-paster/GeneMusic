@@ -30,9 +30,11 @@ import com.mochyy.mochymusic.module.ModuleHost
 import com.mochyy.mochymusic.module.ModuleStorage
 import com.mochyy.mochymusic.module.applemusic.AppleMusicModule
 import com.mochyy.mochymusic.module.bridge.BridgedModule
+import com.mochyy.mochymusic.module.deezer.DeezerModule
 import com.mochyy.mochymusic.module.jiosaavn.JioSaavnModule
 import com.mochyy.mochymusic.module.monochrome.MonochromeModule
 import com.mochyy.mochymusic.module.soundcloud.SoundCloudModule
+import com.mochyy.mochymusic.module.vkmusic.VkMusicModule
 import com.mochyy.mochymusic.module.yandex.YandexMusicModule
 import com.mochyy.mochymusic.modules.code.CodeModules
 import com.mochyy.mochymusic.modules.code.CodeSkinModule
@@ -657,7 +659,9 @@ class ModuleRegistry @Inject constructor(
     // ---- loading --------------------------------------------------------------------------------
 
     private fun load(): List<Pair<MochyModule, ModuleOrigin>> {
-        val builtIn = listOf<MochyModule>(AppleMusicModule(), MonochromeModule(), JioSaavnModule(), SoundCloudModule(), YandexMusicModule()).map { it to ModuleOrigin.BuiltIn }
+        // where folderFor() puts each module's folder: a module may hand back a file it saved there as its stream (Deezer's decrypted songs)
+        ModuleUrlGuard.moduleDataRoot = File(context.filesDir, "module_data")
+        val builtIn = listOf<MochyModule>(AppleMusicModule(), MonochromeModule(), JioSaavnModule(), SoundCloudModule(), YandexMusicModule(), VkMusicModule(), DeezerModule()).map { it to ModuleOrigin.BuiltIn }
         val apps = discover()
         val savedCode = savedCodeModules()
         CodeModules.tidy(context, savedCode.map { it.optString("folder") }.toSet())
@@ -789,7 +793,8 @@ class ModuleRegistry @Inject constructor(
     }
 
     companion object {
-        private val BuiltInIds = setOf(AppleMusicModule.Id, MonochromeModule.Id, JioSaavnModule.Id)
+        // VK Music and Deezer keep their sign-in token (Deezer's ARL) in the module's storage, sealed like mochy's own secrets
+        private val BuiltInIds = setOf(AppleMusicModule.Id, MonochromeModule.Id, JioSaavnModule.Id, VkMusicModule.Id, DeezerModule.Id)
         private const val Tag = "ModuleRegistry"
         private const val WebModulesKey = "web_modules"
         private const val LocalModulesKey = "local_modules"

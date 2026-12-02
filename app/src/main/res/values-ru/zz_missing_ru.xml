@@ -680,4 +680,10 @@
     <string name="local_import_pick_folder_hint">Для такого количества песен добавьте папку. Android сохраняет доступ только примерно к 500 отдельным файлам, потом самые старые перестают играть.</string>
     <string name="module_apple_limits">Недоступно: lossless, Dolby Atmos и пространственный микс Apple (Apple кодирует их только для своей защиты FairPlay) и загрузки (веб-плееры не получают офлайн-лицензий).</string>
     <string name="quality_provider_footnote">Нажмите YouTube Music, чтобы включить или выключить его, или модуль, чтобы открыть его страницу. Перетаскивайте ручку, чтобы изменить порядок: каждая песня играет из первого включённого источника, где она есть. Выключенные модули здесь не показаны.</string>
+    <string name="module_password_login">Логин</string>
+    <string name="module_password_code">Код</string>
+    <string name="module_password_code_hint">Код, который прислал VK</string>
+    <string name="module_password_captcha">Символы с картинки</string>
+    <string name="module_password_check">%1$s хочет убедиться, что вы не робот. Пройдите проверку ниже, и вход продолжится сам.</string>
+    <string name="module_password_continue">Продолжить</string>
 </resources>
