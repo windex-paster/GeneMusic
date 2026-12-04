@@ -65,9 +65,12 @@ internal val StatusTrouble = Color(0xFFFFB340)
 private fun logoFor(id: String): Int? = when (id) {
     AppleMusicModule.Id -> R.drawable.provider_apple_music
     MonochromeModule.Id -> R.drawable.provider_monochrome
-    // plain pictures of our own (a cloud, a note), not the services' logos
+    // the pictures every service's module starts with
     "soundcloud" -> R.drawable.module_soundcloud
     "yandex" -> R.drawable.module_yandex
+    "deezer" -> R.drawable.module_deezer
+    "vkmusic" -> R.drawable.module_vkmusic
+    "jiosaavn" -> R.drawable.module_jiosaavn
     else -> null
 }
 
@@ -90,16 +93,19 @@ internal fun storeArtModel(art: String?): Any? = art?.trim()?.takeIf(ModuleFeed:
 @Composable
 internal fun ModuleLogo(id: String, name: String, size: Int = 46, art: String? = null, corner: Float = 0.26f, fromStore: Boolean = false) {
     val logo = logoFor(id)
+    // a picture the person picked is theirs and wins; otherwise the module starts with the built-in one, whatever its zip brought
+    val picked = art != null && "/module_icons/" in art
+    val shown = if (!picked && logo != null) null else art
     Box(
         modifier = Modifier
             .size(size.dp)
             .clip(RoundedCornerShape((size * corner).dp))
-            .background(if (logo != null || art != null) LabColors.Row else LabColors.node(id.hashCode())),
+            .background(if (logo != null || shown != null) LabColors.Row else LabColors.node(id.hashCode())),
         contentAlignment = Alignment.Center,
     ) {
         when {
-            art != null -> SubcomposeAsyncImage(
-                model = if (fromStore) storeArtModel(art) else artModel(art),
+            shown != null -> SubcomposeAsyncImage(
+                model = if (fromStore) storeArtModel(shown) else artModel(shown),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.size(size.dp),

@@ -73,7 +73,10 @@ object Shazam {
             expectSuccess = false
 
             engine {
-                requestTimeout = 30000
+                requestTimeout = 20000
+                endpoint {
+                    connectTimeout = 10000
+                }
             }
         }
     }
@@ -121,25 +124,27 @@ object Shazam {
     private suspend fun enqueueRequest(
         signature: String,
         sampleDurationMs: Long
-    ): Result<RecognitionResult> = requestMutex.withLock {
-        if (requestQueue.size >= MAX_QUEUE_SIZE) {
-            return Result.failure(Exception("Request queue is full. Please wait."))
+    ): Result<RecognitionResult> {
+        val request = requestMutex.withLock {
+            if (requestQueue.size >= MAX_QUEUE_SIZE) {
+                return Result.failure(Exception("Request queue is full. Please wait."))
+            }
+
+            val pending = PendingRequest(
+                id = nextRequestId++,
+                signature = signature,
+                sampleDurationMs = sampleDurationMs
+            )
+            requestQueue.offer(pending)
+
+            if (!isProcessingQueue) {
+                isProcessingQueue = true
+                processQueue()
+            }
+            pending
         }
 
-        val requestId = nextRequestId++
-        val request = PendingRequest(
-            id = requestId,
-            signature = signature,
-            sampleDurationMs = sampleDurationMs
-        )
-
-        requestQueue.offer(request)
-
-        if (!isProcessingQueue) {
-            isProcessingQueue = true
-            processQueue()
-        }
-
+        // waited for outside the lock, so one slow answer never holds up the next try
         return request.awaitResult()
     }
 
@@ -215,30 +220,30 @@ object Shazam {
         val uuid2 = UUID.randomUUID().toString()
 
         val request = ShazamRequestJson(
-            geolocation = ShazamRequestJson.Geolocation(
-                altitude = Random.nextDouble() * 400 + 100,
-                latitude = Random.nextDouble() * 180 - 90,
-                longitude = Random.nextDouble() * 360 - 180
-            ),
             signature = ShazamRequestJson.Signature(
                 samplems = sampleDurationMs,
-                timestamp = timestamp,
                 uri = signature
             ),
             timestamp = timestamp,
             timezone = timezones.random()
         )
 
-        val response = client.post("https://amp.shazam.com/discovery/v5/en/US/android/-/tag/$uuid1/$uuid2") {
+        // the address, its query and the headers are the ones the maintained reference client (shazamio) sends today
+        val response = client.post("https://amp.shazam.com/discovery/v5/en/US/iphone/-/tag/$uuid1/$uuid2") {
             parameter("sync", "true")
             parameter("webv3", "true")
             parameter("sampling", "true")
             parameter("connected", "")
             parameter("shazamapiversion", "v3")
             parameter("sharehub", "true")
+            parameter("hubv5minorversion", "v5.1")
+            parameter("hidelb", "true")
             parameter("video", "v3")
+            header("X-Shazam-Platform", "IPHONE")
+            header("X-Shazam-AppVersion", "14.1.0")
+            header("Accept", "*/*")
+            header("Accept-Language", "en")
             header("User-Agent", userAgents.random())
-            header("Content-Language", "en_US")
             contentType(ContentType.Application.Json)
             setBody(request)
         }
@@ -367,14 +372,20 @@ object Shazam {
         val sampleDurationMs: Long
     ) {
         private val mutex = Mutex()
+        @Volatile
         private var result: Result<RecognitionResult>? = null
+
+        @Volatile
         private var isCompleted = false
 
         suspend fun awaitResult(): Result<RecognitionResult> {
-            while (!isCompleted) {
-                delay(50)
+            // a service that never answers ends as an error rather than as a wait with no end
+            kotlinx.coroutines.withTimeoutOrNull(45_000L) {
+                while (!isCompleted) {
+                    delay(50)
+                }
             }
-            return result ?: Result.failure(Exception("Result not received"))
+            return result ?: Result.failure(Exception("Shazam didn't answer"))
         }
 
         fun completeWith(result: Result<RecognitionResult>) {

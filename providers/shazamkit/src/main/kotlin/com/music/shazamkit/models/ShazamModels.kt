@@ -5,8 +5,11 @@ import kotlinx.serialization.Serializable
 
 @Serializable
 data class ShazamRequestJson(
+    // sent empty: a made-up place only gives the service something to disagree with
     @SerialName("geolocation")
-    val geolocation: Geolocation,
+    val geolocation: Map<String, Double> = emptyMap(),
+    @SerialName("context")
+    val context: Map<String, String> = emptyMap(),
     @SerialName("signature")
     val signature: Signature,
     @SerialName("timestamp")
@@ -15,21 +18,9 @@ data class ShazamRequestJson(
     val timezone: String
 ) {
     @Serializable
-    data class Geolocation(
-        @SerialName("altitude")
-        val altitude: Double,
-        @SerialName("latitude")
-        val latitude: Double,
-        @SerialName("longitude")
-        val longitude: Double
-    )
-
-    @Serializable
     data class Signature(
         @SerialName("samplems")
         val samplems: Long,
-        @SerialName("timestamp")
-        val timestamp: Long,
         @SerialName("uri")
         val uri: String
     )
