@@ -74,9 +74,6 @@ object Shazam {
 
             engine {
                 requestTimeout = 20000
-                endpoint {
-                    connectTimeout = 10000
-                }
             }
         }
     }
