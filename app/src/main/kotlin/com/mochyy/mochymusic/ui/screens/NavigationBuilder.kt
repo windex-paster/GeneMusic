@@ -78,7 +78,6 @@ import androidx.navigation.navArgument
 import com.mochyy.mochymusic.R
 import com.mochyy.mochymusic.LocalDatabase
 import com.mochyy.mochymusic.constants.DarkModeKey
-import com.mochyy.mochymusic.ui.theme.ForceDarkTheme
 import com.mochyy.mochymusic.constants.PlaylistSortType
 import com.mochyy.mochymusic.constants.PureBlackKey
 import com.mochyy.mochymusic.db.entities.ArtistEntity
@@ -277,7 +276,7 @@ fun NavGraphBuilder.navigationBuilder(
 
     coverSourceComposable(Screens.Search.route) {
         val pureBlackEnabled by rememberPreference(PureBlackKey, defaultValue = false)
-        val useDarkTheme = ForceDarkTheme
+        val useDarkTheme = com.mochyy.mochymusic.ui.theme.LocalDarkTheme.current
         val pureBlack = remember(pureBlackEnabled, useDarkTheme) {
             pureBlackEnabled && useDarkTheme
         }
@@ -294,7 +293,7 @@ fun NavGraphBuilder.navigationBuilder(
         popEnterTransition = { libraryReturnFrom(initialState.destination.route) },
     ) {
         val pureBlackEnabled by rememberPreference(PureBlackKey, defaultValue = false)
-        val useDarkTheme = ForceDarkTheme
+        val useDarkTheme = com.mochyy.mochymusic.ui.theme.LocalDarkTheme.current
         CompositionLocalProvider(LocalNavAnimatedContentScope provides this) {
             com.mochyy.mochymusic.ui.screens.library.LibraryHomeScreen(
                 navController = navController,
@@ -880,7 +879,7 @@ fun NavGraphBuilder.navigationBuilder(
         ),
     ) {
         val pureBlackEnabled by rememberPreference(PureBlackKey, defaultValue = false)
-        val useDarkTheme = ForceDarkTheme
+        val useDarkTheme = com.mochyy.mochymusic.ui.theme.LocalDarkTheme.current
         GenreScreen(
             navController = navController,
             pureBlack = remember(pureBlackEnabled, useDarkTheme) {

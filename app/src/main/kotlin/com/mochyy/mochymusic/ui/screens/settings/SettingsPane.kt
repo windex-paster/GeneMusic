@@ -107,7 +107,7 @@ fun SettingsListPane(navController: NavController, selectedRoute: String?, modif
                 .align(Alignment.CenterEnd)
                 .width(0.8.dp)
                 .fillMaxHeight()
-                .background(Color.White.copy(alpha = 0.1f)),
+                .background(com.mochyy.mochymusic.ui.theme.AppPalette.ink.copy(alpha = 0.1f)),
         )
     }
 }
@@ -118,7 +118,7 @@ fun SettingsPanePlaceholder() {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black),
+            .background(com.mochyy.mochymusic.ui.theme.AppPalette.page),
         contentAlignment = Alignment.Center,
     ) {
         Column(
@@ -137,7 +137,7 @@ fun SettingsPanePlaceholder() {
                 fontFamily = InterFontFamily,
                 fontWeight = FontWeight.Medium,
                 fontSize = 15.sp,
-                color = Color.White.copy(alpha = 0.5f),
+                color = com.mochyy.mochymusic.ui.theme.AppPalette.ink.copy(alpha = 0.5f),
                 textAlign = TextAlign.Center,
             )
         }

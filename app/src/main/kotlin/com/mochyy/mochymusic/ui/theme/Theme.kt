@@ -27,17 +27,30 @@ import com.materialkolor.score.Score
 val DefaultThemeColor = Color(0xFF8E8E8E)
 
 /**
- * mochy renders dark-only.
+ * Whether the app is dark, as the theme card in settings has it: light, dark, or the phone's own.
  *
- * The light palette was never finished - large parts of the UI hardcode white text and dark
- * glass - so on a light-mode phone the app looked broken rather than light. Pinned here as one
- * switch instead of being decided independently at every call site.
+ * Only the main screens (home, the bottom bar, settings, the library and the wave) were made to read well on light;
+ * the player is always dark, wrapped in its own dark [MochyTheme].
  */
-const val ForceDarkTheme = true
+@Composable
+fun rememberUseDarkTheme(): Boolean {
+    val (mode) = com.mochyy.mochymusic.utils.rememberEnumPreference(
+        com.mochyy.mochymusic.constants.DarkModeKey,
+        defaultValue = com.mochyy.mochymusic.ui.screens.DarkMode.AUTO,
+    )
+    return when (mode) {
+        com.mochyy.mochymusic.ui.screens.DarkMode.ON -> true
+        com.mochyy.mochymusic.ui.screens.DarkMode.OFF -> false
+        com.mochyy.mochymusic.ui.screens.DarkMode.AUTO -> isSystemInDarkTheme()
+    }
+}
+
+/** whether the theme around is the dark one; true outside any [MochyTheme] */
+val LocalDarkTheme = androidx.compose.runtime.staticCompositionLocalOf { true }
 
 @Composable
 fun MochyTheme(
-    darkTheme: Boolean = ForceDarkTheme,
+    darkTheme: Boolean = true,
     pureBlack: Boolean = false,
     content: @Composable () -> Unit,
 ) {
@@ -106,10 +119,12 @@ fun MochyTheme(
         colorScheme = colorScheme,
         typography = typography,
     ) {
-        ProvideTextStyle(
-            value = typography.bodyLarge,
-            content = content
-        )
+        androidx.compose.runtime.CompositionLocalProvider(LocalDarkTheme provides darkTheme) {
+            ProvideTextStyle(
+                value = typography.bodyLarge,
+                content = content
+            )
+        }
     }
 }
 
