@@ -45,6 +45,7 @@ include(":modules:soundcloud")
 include(":modules:yandex")
 include(":modules:vkmusic")
 include(":modules:deezer")
+include(":modules:genius")
 
 
 // local newpipe extractor

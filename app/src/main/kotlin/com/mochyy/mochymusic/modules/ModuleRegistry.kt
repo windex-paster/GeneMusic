@@ -33,6 +33,7 @@ import com.mochyy.mochymusic.module.bridge.BridgedModule
 import com.mochyy.mochymusic.module.deezer.DeezerModule
 import com.mochyy.mochymusic.module.jiosaavn.JioSaavnModule
 import com.mochyy.mochymusic.module.monochrome.MonochromeModule
+import com.mochyy.mochymusic.module.genius.GeniusModule
 import com.mochyy.mochymusic.module.soundcloud.SoundCloudModule
 import com.mochyy.mochymusic.module.vkmusic.VkMusicModule
 import com.mochyy.mochymusic.module.yandex.YandexMusicModule
@@ -661,7 +662,7 @@ class ModuleRegistry @Inject constructor(
     private fun load(): List<Pair<MochyModule, ModuleOrigin>> {
         // where folderFor() puts each module's folder: a module may hand back a file it saved there as its stream (Deezer's decrypted songs)
         ModuleUrlGuard.moduleDataRoot = File(context.filesDir, "module_data")
-        val builtIn = listOf<MochyModule>(AppleMusicModule(), MonochromeModule(), JioSaavnModule(), SoundCloudModule(), YandexMusicModule(), VkMusicModule(), DeezerModule()).map { it to ModuleOrigin.BuiltIn }
+        val builtIn = listOf<MochyModule>(AppleMusicModule(), MonochromeModule(), JioSaavnModule(), SoundCloudModule(), YandexMusicModule(), VkMusicModule(), DeezerModule(), GeniusModule()).map { it to ModuleOrigin.BuiltIn }
         val apps = discover()
         val savedCode = savedCodeModules()
         CodeModules.tidy(context, savedCode.map { it.optString("folder") }.toSet())

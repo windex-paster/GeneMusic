@@ -379,7 +379,7 @@ object LookSetting {
 }
 
 /** one song of a service's own search, as the search page lists it; [id] is the service's, handed back to [BrowsableSourceModule.streamFor] */
-data class SearchHit(
+data class SearchHit @JvmOverloads constructor(
     val id: String,
     val title: String,
     val artist: String,
@@ -388,6 +388,8 @@ data class SearchHit(
     val artworkUrl: String? = null,
     /** the song's page on the service, for sharing */
     val pageUrl: String? = null,
+    /** a service with no audio of its own names the YouTube video its song plays from; mochy plays that video as it would any YouTube song */
+    val youtubeId: String? = null,
 )
 
 /**

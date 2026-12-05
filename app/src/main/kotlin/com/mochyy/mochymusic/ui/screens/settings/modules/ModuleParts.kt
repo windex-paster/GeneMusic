@@ -71,6 +71,7 @@ private fun logoFor(id: String): Int? = when (id) {
     "deezer" -> R.drawable.module_deezer
     "vkmusic" -> R.drawable.module_vkmusic
     "jiosaavn" -> R.drawable.module_jiosaavn
+    "genius" -> R.drawable.module_genius
     else -> null
 }
 

@@ -20,7 +20,8 @@ object BrowsedIds {
     }
 
     fun metadataOf(moduleId: String, hit: SearchHit) = MediaMetadata(
-        id = mediaId(moduleId, hit.id),
+        // a song that plays from a YouTube video is that video to the player, with everything that comes with a YouTube song
+        id = hit.youtubeId ?: mediaId(moduleId, hit.id),
         title = hit.title,
         artists = listOf(MediaMetadata.Artist(id = null, name = hit.artist.ifBlank { "Unknown artist" })),
         duration = ((hit.durationMs ?: 0L) / 1000L).toInt().takeIf { it > 0 } ?: -1,
