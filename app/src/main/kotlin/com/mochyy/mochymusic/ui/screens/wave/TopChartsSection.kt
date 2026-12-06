@@ -179,9 +179,10 @@ fun TopChartsSection(
                                 if (isPlayingThis) {
                                     playerConnection.player.togglePlayPause()
                                 } else {
+                                    val queueTitle = if (tabs.size > 1) "$chartsTitle · ${activeTab.label}" else chartsTitle
                                     playerConnection.playQueue(
                                         ListQueue(
-                                            title = "$chartsTitle · ${activeTab.label}",
+                                            title = queueTitle,
                                             items = tabState.hits.map { BrowsedIds.metadataOf(module.info.id, it).toMediaItem() },
                                             startIndex = index,
                                         ),

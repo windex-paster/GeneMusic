@@ -49,7 +49,7 @@ class WaveViewModel @Inject constructor(
 
         _chartStates.update { it + (key to ChartTabState(loading = true, hits = existing?.hits.orEmpty())) }
         viewModelScope.launch(Dispatchers.IO) {
-            val result = runCatching { module.chartTracks(chartId, limit = 30) }
+            val result = runCatching { module.chartTracks(chartId, limit = 40) }
             _chartStates.update { map ->
                 val next = result.fold(
                     onSuccess = { hits -> ChartTabState(loading = false, hits = hits, error = null) },

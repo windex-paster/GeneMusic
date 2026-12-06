@@ -1420,48 +1420,11 @@ fun HomeScreen(
                     }
                     HomeStyle.HOP_IN -> {
                         item(key = "hero_hop_in", contentType = "hero_compact") {
-                            // a library playlist's own thumbnailUrl is always null; its covers live in thumbnails
-                            val glowCoverUrls = remember(hopInLocalItems, launchHold) {
-                                if (launchHold) emptyList()
-                                else hopInLocalItems.mapNotNull { (it as? Playlist)?.thumbnails?.firstOrNull() ?: it.thumbnailUrl }.take(2)
-                            }
-                            // a service's own endless radio heads the page, in the same item so the list never
-                            // keeps its place below it when it shows up
-                            Column {
-                                if (waveOnTop) com.mochyy.mochymusic.ui.screens.wave.WaveCard(
-                                    topSpace = WindowInsets.stableSystemBars.asPaddingValues().calculateTopPadding() + 56.dp,
-                                )
-                                HomeCompactTop(glowCoverUrls, topGlowVisibility, belowWave = waveOnTop) {
-                                    if (launchHold || (isFirstLoad && hopInLocalItems.isEmpty())) {
-                                        BonesHost {
-                                            HomeCompactTopBones(isHopIn = true)
-                                        }
-                                    } else if (hopInLocalItems.isNotEmpty()) {
-                                        HomeSectionTitle(title = stringResource(R.string.home_hop_in))
-                                        val visibleItems = hopInLocalItems.take(hopInColumns * 2)
-                                        Column(
-                                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(horizontal = HomeContentInset),
-                                        ) {
-                                            visibleItems.chunked(hopInColumns).forEach { rowItems ->
-                                                Row(
-                                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                                    modifier = Modifier.fillMaxWidth(),
-                                                ) {
-                                                    rowItems.forEach { item ->
-                                                        hopInCard(item, Modifier.weight(1f))
-                                                    }
-                                                    repeat(hopInColumns - rowItems.size) {
-                                                        Spacer(Modifier.weight(1f))
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                    Spacer(Modifier.height(34.dp))
-                                }
+                            val topSpace = WindowInsets.stableSystemBars.asPaddingValues().calculateTopPadding() + 56.dp
+                            if (waveOnTop) {
+                                com.mochyy.mochymusic.ui.screens.wave.WaveCard(topSpace = topSpace)
+                            } else {
+                                Spacer(Modifier.height(topSpace + 16.dp))
                             }
                         }
                     }

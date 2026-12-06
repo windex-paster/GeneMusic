@@ -262,12 +262,50 @@ class YandexMusicModule : BrowsableSourceModule, ModuleFields, com.mochyy.mochym
     // ---- charts -------------------------------------------------------------------------------
 
     override val chartTabs = listOf(
-        WaveOption("russia", "Россия"),
-        WaveOption("world", "Мир"),
+        WaveOption("all", "All"),
     )
 
     override suspend fun chartTracks(chartId: String, limit: Int): List<SearchHit> {
-        val option = chartId.trim().lowercase().ifEmpty { "russia" }
+        val option = chartId.trim().lowercase().ifEmpty { "all" }
+        if (option != "all") {
+            return fetchSingleChart(option, limit)
+        }
+        var firstError: ModuleUnavailable? = null
+        val russia = try {
+            fetchSingleChart("russia", limit)
+        } catch (e: ModuleUnavailable) {
+            if (refusal != null || e.message?.contains("(451)") == true) throw e
+            firstError = e
+            emptyList()
+        }
+        val world = try {
+            fetchSingleChart("world", limit)
+        } catch (e: ModuleUnavailable) {
+            if (refusal != null || e.message?.contains("(451)") == true) throw e
+            if (firstError == null) firstError = e
+            emptyList()
+        }
+        if (russia.isEmpty() && world.isEmpty()) {
+            if (firstError != null) throw firstError
+            return emptyList()
+        }
+        val seen = HashSet<String>()
+        val merged = ArrayList<SearchHit>(limit)
+        val maxSize = maxOf(russia.size, world.size)
+        for (i in 0 until maxSize) {
+            russia.getOrNull(i)?.let { hit ->
+                if (seen.add(hit.id.substringBefore(':'))) merged.add(hit)
+            }
+            if (merged.size >= limit) break
+            world.getOrNull(i)?.let { hit ->
+                if (seen.add(hit.id.substringBefore(':'))) merged.add(hit)
+            }
+            if (merged.size >= limit) break
+        }
+        return merged.take(limit)
+    }
+
+    private fun fetchSingleChart(option: String, limit: Int): List<SearchHit> {
         val candidates = if (option == "russia") {
             listOf(
                 "$Api/landing3/chart/russia",

@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -178,28 +177,28 @@ internal fun WaveSheet(
             modifier = Modifier
                 .navigationBarsPadding()
                 .verticalScroll(rememberScrollState())
-                .padding(vertical = 8.dp),
+                .padding(top = 2.dp, bottom = 10.dp),
         ) {
-            spec.groups.forEach { group ->
+            spec.groups.forEachIndexed { index, group ->
                 val value = settings[group.key]
                 val on = picked(group, value)
                 val tap = { id: String -> onChange(group.key, tapped(group, value, id)) }
                 val shown = group.options.filter { it.id != group.none }
                 Text(
                     groupTitle(group),
-                    fontSize = 22.sp,
+                    fontSize = 15.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = colors.title,
-                    modifier = Modifier.padding(horizontal = 20.dp),
+                    modifier = Modifier.padding(horizontal = 16.dp),
                 )
-                Spacer(Modifier.height(14.dp))
+                Spacer(Modifier.height(8.dp))
                 when (group.key) {
                     "genre" -> GenreRows(group, shown, on, colors, tap)
                     "language" -> PillRow(shown, on, colors, tap) { option -> languageMark(option.id) to optionLabel(group, option) }
                     "moodEnergy" -> MoodRow(group, shown, on, colors, tap)
                     else -> PillRow(shown, on, colors, tap) { option -> null to optionLabel(group, option) }
                 }
-                Spacer(Modifier.height(26.dp))
+                if (index < spec.groups.lastIndex) Spacer(Modifier.height(16.dp))
             }
         }
     }
@@ -212,7 +211,7 @@ private fun Pill(
     on: Boolean,
     colors: SheetColors,
     onClick: () -> Unit,
-    height: Dp = 76.dp,
+    height: Dp = 44.dp,
     mark: (@Composable () -> Unit)? = null,
 ) {
     val background by animateColorAsState(if (on) colors.pillOn else colors.pill, label = "pill")
@@ -222,17 +221,17 @@ private fun Pill(
             .height(height)
             .clip(RoundedCornerShape(height / 2.6f))
             .background(background)
-            .border(2.dp, if (on) colors.ink else Color.Transparent, RoundedCornerShape(height / 2.6f))
+            .border(1.5.dp, if (on) colors.ink else Color.Transparent, RoundedCornerShape(height / 2.6f))
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = RemoteFocus, onClick = onClick)
-            .padding(start = if (mark != null) 10.dp else 22.dp, end = 22.dp),
+            .padding(start = if (mark != null) 7.dp else 15.dp, end = 15.dp),
     ) {
         if (mark != null) {
             mark()
-            Spacer(Modifier.width(14.dp))
+            Spacer(Modifier.width(9.dp))
         }
         Text(
             label,
-            fontSize = 19.sp,
+            fontSize = 14.sp,
             fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
             color = colors.ink,
             maxLines = 1,
@@ -250,10 +249,10 @@ private fun PillRow(
     content: @Composable (WaveOption) -> Pair<(@Composable () -> Unit)?, String>,
 ) {
     Row(
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier
             .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp),
+            .padding(horizontal = 16.dp),
     ) {
         options.forEach { option ->
             val (mark, label) = content(option)
@@ -267,20 +266,20 @@ private fun PillRow(
 private fun GenreRows(group: WaveGroup, options: List<WaveOption>, on: Set<String>, colors: SheetColors, tap: (String) -> Unit) {
     val rows = listOf(options.filterIndexed { i, _ -> i % 2 == 0 }, options.filterIndexed { i, _ -> i % 2 == 1 })
     Column(
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier
             .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp),
+            .padding(horizontal = 16.dp),
     ) {
         rows.forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 row.forEach { option ->
                     Pill(
                         optionLabel(group, option),
                         option.id in on,
                         colors,
                         { tap(option.id) },
-                        height = 84.dp,
+                        height = 48.dp,
                         mark = { GenreTile(option.id) },
                     )
                 }
@@ -295,8 +294,8 @@ private fun GenreTile(id: String) {
     val (deep, light) = genreColors(id)
     Canvas(
         Modifier
-            .size(62.dp)
-            .clip(RoundedCornerShape(18.dp))
+            .size(34.dp)
+            .clip(RoundedCornerShape(10.dp))
             .background(Brush.linearGradient(listOf(light.copy(alpha = 0.85f), deep, deep))),
     ) {
         val step = size.width / 9f
@@ -324,15 +323,15 @@ private val BritishMark: @Composable () -> Unit = { BritishFlag() }
 private val NoWordsMark: @Composable () -> Unit = {
     Box(
         contentAlignment = Alignment.Center,
-        modifier = Modifier.size(56.dp).clip(CircleShape).background(Color(0xFF6C6C70)),
+        modifier = Modifier.size(30.dp).clip(CircleShape).background(Color(0xFF6C6C70)),
     ) {
-        Icon(painterResource(R.drawable.music_note), null, tint = Color.White, modifier = Modifier.size(28.dp))
+        Icon(painterResource(R.drawable.music_note), null, tint = Color.White, modifier = Modifier.size(16.dp))
     }
 }
 
 @Composable
 private fun RussianFlag() {
-    Canvas(Modifier.size(56.dp).clip(CircleShape)) {
+    Canvas(Modifier.size(30.dp).clip(CircleShape)) {
         val third = size.height / 3f
         drawRect(Color.White, size = size.copy(height = third))
         drawRect(Color(0xFF0039A6), topLeft = Offset(0f, third), size = size.copy(height = third))
@@ -342,7 +341,7 @@ private fun RussianFlag() {
 
 @Composable
 private fun BritishFlag() {
-    Canvas(Modifier.size(56.dp).clip(CircleShape)) {
+    Canvas(Modifier.size(30.dp).clip(CircleShape)) {
         val w = size.width
         val h = size.height
         drawRect(Color(0xFF012169))
@@ -369,7 +368,7 @@ private fun MoodRow(group: WaveGroup, options: List<WaveOption>, on: Set<String>
         label = "moodTime",
     )
     Row(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
     ) {
         options.forEachIndexed { index, option ->
@@ -381,16 +380,15 @@ private fun MoodRow(group: WaveGroup, options: List<WaveOption>, on: Set<String>
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier
                     .weight(1f)
-                    .clip(RoundedCornerShape(20.dp))
+                    .clip(RoundedCornerShape(14.dp))
                     .clickable(interactionSource = remember { MutableInteractionSource() }, indication = RemoteFocus) { tap(option.id) }
-                    .padding(vertical = 8.dp),
+                    .padding(vertical = 4.dp),
             ) {
                 val (middle, edge) = moodColors(option.id)
                 Canvas(
                     Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(1f)
-                        .padding(4.dp)
+                        .size(54.dp)
+                        .padding(2.dp)
                         .scale(scale),
                 ) {
                     val cells = 9
@@ -413,10 +411,10 @@ private fun MoodRow(group: WaveGroup, options: List<WaveOption>, on: Set<String>
                         )
                     }
                 }
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(5.dp))
                 Text(
                     optionLabel(group, option),
-                    fontSize = 15.sp,
+                    fontSize = 13.sp,
                     fontWeight = if (picked) FontWeight.SemiBold else FontWeight.Normal,
                     color = colors.ink.copy(alpha = if (dim) 0.45f else 0.9f),
                     textAlign = TextAlign.Center,
