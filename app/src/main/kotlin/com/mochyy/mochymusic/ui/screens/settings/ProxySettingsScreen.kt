@@ -69,6 +69,7 @@ import com.mochyy.mochymusic.ui.component.SettingsItem
 import com.mochyy.mochymusic.ui.component.SubSettingsScaffold
 import com.mochyy.mochymusic.ui.component.TextFieldDialog
 import com.mochyy.mochymusic.utils.AppProxy
+import com.mochyy.mochymusic.utils.GeneTunnelProxy
 import com.mochyy.mochymusic.utils.ProxyConfig
 import com.mochyy.mochymusic.utils.ProxyRefusedException
 import com.mochyy.mochymusic.utils.rememberPreference
@@ -94,7 +95,7 @@ private sealed interface ProxyCheck {
 // settings > app behaviour > proxy: youtube through another server, for blocked networks and countries youtube music skips
 @Composable
 fun ProxySettingsScreen(navController: NavController) {
-    var enabled by rememberPreference(ProxyEnabledKey, defaultValue = false)
+    var enabled by rememberPreference(ProxyEnabledKey, defaultValue = GeneTunnelProxy.isConfigured)
     var address by rememberPreference(ProxyUrlKey, defaultValue = "")
     var typeName by rememberPreference(ProxyTypeKey, defaultValue = Proxy.Type.HTTP.name)
     var username by rememberPreference(ProxyUsernameKey, defaultValue = "")
@@ -104,6 +105,7 @@ fun ProxySettingsScreen(navController: NavController) {
     val type = typeName.toEnum(defaultValue = Proxy.Type.HTTP)
     val config = remember(type, address, username, password, everything) {
         AppProxy.parseAddress(address)?.let { ProxyConfig(type, it, username, password, everything) }
+            ?: AppProxy.builtInTunnelConfig(everything)
     }
     var dialog by remember { mutableStateOf<ProxyDialog?>(null) }
     var check by remember { mutableStateOf<ProxyCheck>(ProxyCheck.Idle) }
@@ -198,7 +200,11 @@ fun ProxySettingsScreen(navController: NavController) {
                 ),
                 SettingsItem(
                     title = { Text(stringResource(R.string.proxy_address)) },
-                    descriptionText = config?.let { AppProxy.addressLabel(it.address) } ?: stringResource(R.string.proxy_address_not_set),
+                    descriptionText = when {
+                        config?.useBuiltInTunnel == true -> "GeneTunnel (built-in)"
+                        config != null -> AppProxy.addressLabel(config.address)
+                        else -> stringResource(R.string.proxy_address_not_set)
+                    },
                     icon = painterResource(R.drawable.link),
                     iconShape = CircleShape,
                     onClick = { dialog = ProxyDialog.Address },
@@ -324,7 +330,7 @@ fun ProxySettingsScreen(navController: NavController) {
 
     when (dialog) {
         ProxyDialog.Address -> AddressDialog(
-            current = config?.let { AppProxy.addressLabel(it.address) }.orEmpty(),
+            current = config?.takeUnless { it.useBuiltInTunnel }?.let { AppProxy.addressLabel(it.address) }.orEmpty(),
             onDone = { text ->
                 address = AppProxy.parseAddress(text)?.let(AppProxy::addressLabel).orEmpty()
                 // a pasted link names its own type
@@ -332,7 +338,7 @@ fun ProxySettingsScreen(navController: NavController) {
                     text.trim().startsWith("socks", ignoreCase = true) -> typeName = Proxy.Type.SOCKS.name
                     text.trim().startsWith("http", ignoreCase = true) -> typeName = Proxy.Type.HTTP.name
                 }
-                if (address.isEmpty()) enabled = false
+                if (address.isEmpty() && !GeneTunnelProxy.isConfigured) enabled = false
             },
             onDismiss = { dialog = null },
         )

@@ -37,6 +37,7 @@ data class ProxyConfig(
     val password: String,
     // false keeps it to youtube, true sends the whole app through it
     val everything: Boolean = true,
+    val useBuiltInTunnel: Boolean = false,
 ) {
     val hasLogin: Boolean get() = username.isNotEmpty() || password.isNotEmpty()
 }
@@ -86,9 +87,17 @@ object AppProxy {
         val host = uri?.host ?: return null
         // the TV, the car and other phones sit on the home network, never behind the proxy
         if (isLocalHost(host)) return listOf(Proxy.NO_PROXY)
+        // never route the tunnel's own upstream host back into itself
+        if (config.useBuiltInTunnel && GeneTunnelProxy.isTunnelHost(host)) return listOf(Proxy.NO_PROXY)
         // yandex answers 451 to an address outside its countries, so a proxy abroad would shut it out
         if (isYandexHost(host)) return listOf(Proxy.NO_PROXY)
-        return listOf(Proxy(config.type, config.address))
+        val proxy = if (config.useBuiltInTunnel) {
+            val addr = GeneTunnelProxy.currentAddress() ?: GeneTunnelProxy.ensureStarted() ?: return null
+            Proxy(Proxy.Type.HTTP, addr)
+        } else {
+            Proxy(config.type, config.address)
+        }
+        return listOf(proxy)
     }
 
     // with no proxy of ours the phone's own proxy setting still counts, as it did before
@@ -124,28 +133,57 @@ object AppProxy {
             privateIpv4.containsMatchIn(h)
     }
 
-    /** what the settings say, with or without the switch on, null while the address isn't host:port */
-    fun configFrom(settings: Preferences, requireEnabled: Boolean = true): ProxyConfig? {
-        if (requireEnabled && settings[ProxyEnabledKey] != true) return null
-        val address = parseAddress(settings[ProxyUrlKey].orEmpty()) ?: return null
+    /** built-in encrypted tunnel config when configured at build time */
+    fun builtInTunnelConfig(everything: Boolean = true): ProxyConfig? {
+        if (!GeneTunnelProxy.isConfigured) return null
         return ProxyConfig(
-            type = settings[ProxyTypeKey].toEnum(defaultValue = Proxy.Type.HTTP),
-            address = address,
-            username = settings[ProxyUsernameKey].orEmpty(),
-            password = settings[ProxyPasswordKey].orEmpty(),
-            everything = settings[ProxyAllKey] ?: true,
+            type = Proxy.Type.HTTP,
+            address = InetSocketAddress.createUnresolved("127.0.0.1", 0),
+            username = "",
+            password = "",
+            everything = everything,
+            useBuiltInTunnel = true,
         )
+    }
+
+    /** what the settings say, with or without the switch on, falling back to the built-in tunnel when configured */
+    fun configFrom(settings: Preferences, requireEnabled: Boolean = true): ProxyConfig? {
+        val everything = settings[ProxyAllKey] ?: true
+        val customAddress = parseAddress(settings[ProxyUrlKey].orEmpty())
+        if (customAddress != null) {
+            if (requireEnabled && settings[ProxyEnabledKey] != true) return null
+            return ProxyConfig(
+                type = settings[ProxyTypeKey].toEnum(defaultValue = Proxy.Type.HTTP),
+                address = customAddress,
+                username = settings[ProxyUsernameKey].orEmpty(),
+                password = settings[ProxyPasswordKey].orEmpty(),
+                everything = everything,
+            )
+        }
+        if (GeneTunnelProxy.isConfigured) {
+            if (requireEnabled && settings[ProxyEnabledKey] == false) return null
+            return builtInTunnelConfig(everything)
+        }
+        return null
     }
 
     /** sends youtube through config, or straight out when it's null, false when nothing changed */
     fun apply(config: ProxyConfig?): Boolean {
         installed
         if (config == current) return false
-        YouTube.proxyAuth = config?.takeIf { it.type == Proxy.Type.HTTP && it.hasLogin }
-            ?.let { Credentials.basic(it.username, it.password) }
-        useSocksLogin(config)
+        val effectiveProxy = if (config?.useBuiltInTunnel == true) {
+            YouTube.proxyAuth = null
+            useSocksLogin(null)
+            GeneTunnelProxy.ensureStarted()?.let { Proxy(Proxy.Type.HTTP, it) }
+        } else {
+            GeneTunnelProxy.stop()
+            YouTube.proxyAuth = config?.takeIf { it.type == Proxy.Type.HTTP && it.hasLogin }
+                ?.let { Credentials.basic(it.username, it.password) }
+            useSocksLogin(config)
+            config?.let { Proxy(it.type, it.address) }
+        }
         // after the login: the youtube client rebuilds itself here and takes the login with it
-        YouTube.proxy = config?.let { Proxy(it.type, it.address) }
+        YouTube.proxy = effectiveProxy
         current = config
         connectionPool.evictAll()
         return true
@@ -172,18 +210,26 @@ object AppProxy {
     /** asks youtube for an empty page through config, how many ms it took or why it failed */
     suspend fun check(config: ProxyConfig): Result<Long> = withContext(Dispatchers.IO) {
         runCatching {
-            useSocksLogin(config)
+            val targetProxy = if (config.useBuiltInTunnel) {
+                val localAddr = GeneTunnelProxy.ensureStarted()
+                    ?: throw IOException("Built-in tunnel unavailable")
+                useSocksLogin(null)
+                Proxy(Proxy.Type.HTTP, localAddr)
+            } else {
+                useSocksLogin(config)
+                Proxy(config.type, config.address)
+            }
             val client = sharedClient.newBuilder()
-                .proxy(Proxy(config.type, config.address))
+                .proxy(targetProxy)
                 .proxyAuthenticator { _, response ->
-                    if (config.type != Proxy.Type.HTTP || !config.hasLogin || response.request.header(ProxyAuthHeader) != null) {
+                    if (config.useBuiltInTunnel || config.type != Proxy.Type.HTTP || !config.hasLogin || response.request.header(ProxyAuthHeader) != null) {
                         null
                     } else {
                         response.request.newBuilder().header(ProxyAuthHeader, Credentials.basic(config.username, config.password)).build()
                     }
                 }
-                .connectTimeout(10, TimeUnit.SECONDS)
-                .readTimeout(10, TimeUnit.SECONDS)
+                .connectTimeout(15, TimeUnit.SECONDS)
+                .readTimeout(15, TimeUnit.SECONDS)
                 .build()
             val started = System.nanoTime()
             client.newCall(Request.Builder().url("https://www.youtube.com/generate_204").build()).execute().use { response ->
@@ -206,18 +252,29 @@ object AppProxy {
 
     /** asks each service in [sites] through the proxy at once, so it shows which ones get through and which don't */
     suspend fun checkSites(config: ProxyConfig): List<SiteCheck> = withContext(Dispatchers.IO) {
-        useSocksLogin(config)
+        val targetProxy = if (config.useBuiltInTunnel) {
+            val localAddr = GeneTunnelProxy.ensureStarted()
+            useSocksLogin(null)
+            localAddr?.let { Proxy(Proxy.Type.HTTP, it) }
+        } else {
+            useSocksLogin(config)
+            Proxy(config.type, config.address)
+        }
+        if (targetProxy == null) {
+            return@withContext sites.map { (name, _) -> SiteCheck(name, null, null, "tunnel unavailable") } +
+                SiteCheck("YouTube Music search", null, null, "tunnel unavailable")
+        }
         val client = OkHttpClient.Builder()
-            .proxy(Proxy(config.type, config.address))
+            .proxy(targetProxy)
             .proxyAuthenticator { _, response ->
-                if (config.type != Proxy.Type.HTTP || !config.hasLogin || response.request.header(ProxyAuthHeader) != null) {
+                if (config.useBuiltInTunnel || config.type != Proxy.Type.HTTP || !config.hasLogin || response.request.header(ProxyAuthHeader) != null) {
                     null
                 } else {
                     response.request.newBuilder().header(ProxyAuthHeader, Credentials.basic(config.username, config.password)).build()
                 }
             }
-            .connectTimeout(10, TimeUnit.SECONDS)
-            .readTimeout(10, TimeUnit.SECONDS)
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(15, TimeUnit.SECONDS)
             .build()
         // the real thing last: an actual YouTube Music search through the same path the app uses,
         // since a bare page can load while a search (a POST with a body) hangs

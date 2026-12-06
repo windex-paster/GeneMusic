@@ -55,6 +55,7 @@ import com.mochyy.mochymusic.ui.component.SubSettingsScaffold
 import com.mochyy.mochymusic.ui.component.SubSettingsSearchBar
 import com.mochyy.mochymusic.ui.player.LarpLevel
 import com.mochyy.mochymusic.utils.AppProxy
+import com.mochyy.mochymusic.utils.GeneTunnelProxy
 import com.mochyy.mochymusic.utils.rememberEnumPreference
 import com.mochyy.mochymusic.utils.rememberPreference
 import kotlinx.coroutines.CancellationException
@@ -188,7 +189,7 @@ private fun networkItems(navController: NavController): List<SettingsItem> {
     val (offlineMode, onOfflineModeChange) = rememberPreference(OfflineModeKey, defaultValue = false)
     val (dataSaver, onDataSaverChange) = rememberPreference(DataSaverKey, defaultValue = false)
     val (dataSaverMobileOnly, onDataSaverMobileOnlyChange) = rememberPreference(DataSaverMobileOnlyKey, defaultValue = true)
-    val (proxyOn) = rememberPreference(ProxyEnabledKey, defaultValue = false)
+    val (proxyOn) = rememberPreference(ProxyEnabledKey, defaultValue = GeneTunnelProxy.isConfigured)
     val (proxyAddress) = rememberPreference(ProxyUrlKey, defaultValue = "")
     return listOf(
         switchItem(
@@ -221,10 +222,10 @@ private fun networkItems(navController: NavController): List<SettingsItem> {
         linkItem(
             key = "Proxy",
             title = stringResource(R.string.proxy),
-            description = if (proxyOn && AppProxy.parseAddress(proxyAddress) != null) {
-                stringResource(R.string.proxy_status_on, proxyAddress)
-            } else {
-                stringResource(R.string.proxy_status_off)
+            description = when {
+                proxyOn && AppProxy.parseAddress(proxyAddress) != null -> stringResource(R.string.proxy_status_on, proxyAddress)
+                proxyOn && GeneTunnelProxy.isConfigured -> stringResource(R.string.proxy_status_on, "GeneTunnel")
+                else -> stringResource(R.string.proxy_status_off)
             },
             icon = painterResource(R.drawable.wifi_proxy),
             onClick = { navController.navigate(ProxySettingsRoute) },
