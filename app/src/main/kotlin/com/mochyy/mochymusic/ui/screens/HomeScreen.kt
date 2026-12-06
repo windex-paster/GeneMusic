@@ -735,8 +735,12 @@ fun HomeScreen(
     val forgottenFavoritesLazyGridState = rememberTrackGridState()
     val homeStyle by rememberEnumPreference(HomeStyleKey, defaultValue = HomeStyle.MOCHYY)
     val waveEntries by waveViewModel.entries.collectAsState()
-    // the wave sits at the very top when a service has one and home is in a compact style
-    val waveOnTop = !launchHold && homeStyle != HomeStyle.MOCHYY && waveViewModel.module()?.waveSpec != null
+    // the wave sits at the very top only when an enabled service has one and home is in a compact style
+    val showWave = remember(launchHold, waveEntries) {
+        if (launchHold) false
+        else waveViewModel.module()?.let { it.waveSpec != null && waveViewModel.isOn(it) } == true
+    }
+    val waveOnTop = showWave && homeStyle != HomeStyle.MOCHYY
     val showTopCharts = remember(launchHold, waveEntries) {
         if (launchHold) false
         else waveViewModel.chartModule()?.let { waveViewModel.isOn(it) } == true
@@ -1432,7 +1436,7 @@ fun HomeScreen(
 
                 // nothing but bones while the launch intro plays; the rows reveal once it lands
                 // a service's own endless radio, when an installed one has it
-                if (!launchHold && homeStyle == HomeStyle.MOCHYY) item(key = "wave", contentType = "wave") {
+                if (showWave && homeStyle == HomeStyle.MOCHYY) item(key = "wave", contentType = "wave") {
                     com.mochyy.mochymusic.ui.screens.wave.WaveCard()
                 }
                 if (showTopCharts) item(key = "top_charts", contentType = "top_charts") {

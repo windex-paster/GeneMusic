@@ -9,15 +9,16 @@
 package com.mochyy.mochymusic.ui.component
 
 import android.content.Context
+import android.graphics.BitmapFactory
 import android.graphics.RadialGradient
 import android.graphics.Shader
 import android.util.LruCache
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.Icon
+import androidx.compose.foundation.Image
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -25,14 +26,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
-import androidx.compose.ui.graphics.nativeCanvas
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.core.graphics.ColorUtils
@@ -51,7 +45,7 @@ import kotlin.math.abs
 
 object LikedCoverColors {
     /** before anything is liked, or a cover can't be read: the cover from the design */
-    val Default = listOf(Color(0xFF6E3F73), Color(0xFF9B6A80), Color(0xFF8C3B3E), Color(0xFF6B7438))
+    val Default = listOf(Color(0xFF0A1A4F), Color(0xFF0E2B7A), Color(0xFF050B24), Color(0xFF1447B8))
 
     private val cache = LruCache<String, Int>(64)
 
@@ -126,18 +120,9 @@ object LikedCoverColors {
     }
 }
 
-/** the colours of the four songs liked last; each cover is read once and remembered */
+/** theme palette matching the custom Liked cover artwork */
 @Composable
-fun rememberLikedCoverColors(): List<Color> {
-    val database = LocalDatabase.current
-    val context = LocalContext.current
-    val urls by remember(database) { database.likedCovers() }.collectAsState(initial = null)
-    var colors by remember { mutableStateOf(LikedCoverColors.last) }
-    LaunchedEffect(urls) {
-        urls?.let { colors = LikedCoverColors.of(context, it) }
-    }
-    return colors
-}
+fun rememberLikedCoverColors(): List<Color> = LikedCoverColors.Default
 
 // where each colour sits: just inside its corner, so the four run into each other
 private val Anchors = listOf(Offset(0.1f, 0.08f), Offset(0.94f, 0.14f), Offset(0.06f, 0.9f), Offset(0.92f, 0.94f))
@@ -152,30 +137,12 @@ fun LikedCover(
     heartSize: Float = 0.4f,
     heartAlignment: Alignment = Alignment.Center,
 ) {
-    val colors = rememberLikedCoverColors()
-    val c0 by animateColorAsState(colors[0], tween(600), label = "likedCover0")
-    val c1 by animateColorAsState(colors[1], tween(600), label = "likedCover1")
-    val c2 by animateColorAsState(colors[2], tween(600), label = "likedCover2")
-    val c3 by animateColorAsState(colors[3], tween(600), label = "likedCover3")
-
-    Box(
-        contentAlignment = heartAlignment,
-        modifier = modifier.drawWithCache {
-            val paints = LikedCoverPaints(listOf(c0, c1, c2, c3), size.width, size.height)
-            onDrawBehind {
-                drawIntoCanvas { canvas -> paints.draw(canvas.nativeCanvas, size.width, size.height) }
-            }
-        },
-    ) {
-        Icon(
-            painter = painterResource(R.drawable.favorite_border),
-            contentDescription = null,
-            tint = Color.White,
-            modifier = Modifier
-                .fillMaxWidth(heartSize)
-                .aspectRatio(1f),
-        )
-    }
+    Image(
+        painter = painterResource(R.drawable.liked_cover_art),
+        contentDescription = null,
+        contentScale = ContentScale.Crop,
+        modifier = modifier,
+    )
 }
 
 // the cover's gradients for one size and set of colours, so the live cover and its saved picture are drawn the same
@@ -227,35 +194,29 @@ private class LikedCoverPaints(corners: List<Color>, width: Float, height: Float
 object LikedCoverImage {
     private const val Folder = "liked_cover"
     private const val Size = 512
-    private const val HeartShare = 0.4f
 
-    // the picture for the songs liked last, drawn once per set of colours and reused; null if it couldn't be written
     suspend fun url(context: Context, likedCovers: List<String>): String? {
-        val colors = LikedCoverColors.of(context, likedCovers)
-        val key = colors.joinToString("-") { Integer.toHexString(it.toArgb()) }
         return withContext(Dispatchers.IO) {
             val folder = java.io.File(context.filesDir, Folder).apply { mkdirs() }
-            val file = java.io.File(folder, "liked.$key.webp")
+            val file = java.io.File(folder, "liked.custom_v1.webp")
             if (!file.exists()) {
-                val written = runCatching { write(context, colors, file) }.isSuccess
+                val written = runCatching { write(context, file) }.isSuccess
                 if (!written) return@withContext null
-                // the colours moved on, so the older pictures are no use
                 folder.listFiles()?.forEach { if (it != file) it.delete() }
             }
             android.net.Uri.fromFile(file).toString()
         }
     }
 
-    private fun write(context: Context, colors: List<Color>, file: java.io.File) {
-        val bitmap = android.graphics.Bitmap.createBitmap(Size, Size, android.graphics.Bitmap.Config.ARGB_8888)
-        val canvas = android.graphics.Canvas(bitmap)
-        LikedCoverPaints(colors, Size.toFloat(), Size.toFloat()).draw(canvas, Size.toFloat(), Size.toFloat())
-        androidx.core.content.ContextCompat.getDrawable(context, R.drawable.favorite_border)?.mutate()?.let { heart ->
-            val side = (Size * HeartShare).toInt()
-            val start = (Size - side) / 2
-            heart.setBounds(start, start, start + side, start + side)
-            heart.setTint(android.graphics.Color.WHITE)
-            heart.draw(canvas)
+    private fun write(context: Context, file: java.io.File) {
+        val raw = BitmapFactory.decodeResource(context.resources, R.drawable.liked_cover_art)
+            ?: error("couldn't decode liked_cover_art")
+        val bitmap = if (raw.width == Size && raw.height == Size) {
+            raw
+        } else {
+            android.graphics.Bitmap.createScaledBitmap(raw, Size, Size, true).also {
+                if (it != raw) raw.recycle()
+            }
         }
         @Suppress("DEPRECATION")
         val format = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {

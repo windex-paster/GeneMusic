@@ -79,9 +79,10 @@ fun WaveCard(topSpace: Dp = 0.dp, viewModel: WaveViewModel = hiltViewModel()) {
     val module = viewModel.module() ?: return
     val spec = module.waveSpec ?: return
     val playerConnection = LocalPlayerConnection.current ?: return
-    // play and the wave's settings only while the service itself is switched on in the modules
+    // hide the wave completely when the service itself is switched off in the modules
     val entries by viewModel.entries.collectAsState()
     val on = remember(entries, module) { viewModel.isOn(module) }
+    if (!on) return
     val scope = rememberCoroutineScope()
     var saved by rememberPreference(SettingsKey, defaultValue = "")
     val settings = spec.defaults + decodeWave(saved)

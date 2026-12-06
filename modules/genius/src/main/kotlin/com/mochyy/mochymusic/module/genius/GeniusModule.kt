@@ -64,15 +64,35 @@ class GeniusModule : BrowsableSourceModule {
     override suspend fun search(query: String, limit: Int): List<SearchHit> {
         val text = query.trim()
         if (text.isEmpty()) return emptyList()
-        val found = get("$Api/search/multi?per_page=${limit.coerceIn(5, 20)}&q=${enc(text)}")
-        return playable(songResults(found)).take(limit)
+        val perPage = limit.coerceIn(1, 20)
+        // /api/search/multi caps per_page at 5 (higher values return HTTP 422) and returns both song and lyric matches
+        val multi = get("$Api/search/multi?per_page=5&q=${enc(text)}")
+        val seen = LinkedHashSet<String>()
+        val combined = ArrayList<JsonObject>()
+        fun addSongs(list: List<JsonObject>) {
+            for (song in list) {
+                val id = song.id() ?: continue
+                if (song.artistName().startsWith("Genius ")) continue
+                if (seen.add(id)) combined.add(song)
+            }
+        }
+        addSongs(songResults(multi))
+        if (combined.size < minOf(limit, MaxLookups)) {
+            runCatching { get("$Api/search/song?per_page=$perPage&q=${enc(text)}") }
+                .getOrNull()?.let { addSongs(results(it, "song")) }
+        }
+        if (combined.size < minOf(limit, MaxLookups)) {
+            runCatching { get("$Api/search/lyric?per_page=$perPage&q=${enc(text)}") }
+                .getOrNull()?.let { addSongs(results(it, "lyric")) }
+        }
+        return playable(combined).take(limit)
     }
 
     override suspend fun searchEntries(query: String, kind: EntryKind, limit: Int): List<SourceEntry> {
         if (kind != EntryKind.Artist) return emptyList()
         val text = query.trim()
         if (text.isEmpty()) return emptyList()
-        val found = get("$Api/search/multi?per_page=${limit.coerceIn(5, 20)}&q=${enc(text)}")
+        val found = get("$Api/search/artist?per_page=${limit.coerceIn(1, 20)}&q=${enc(text)}")
         return results(found, "artist").mapNotNull { artist ->
             val id = artist.id() ?: return@mapNotNull null
             val name = artist.string("name") ?: return@mapNotNull null
@@ -108,9 +128,19 @@ class GeniusModule : BrowsableSourceModule {
 
     // ---- reading the answers ------------------------------------------------------------------
 
-    /** the song results of a multi search; Genius files translations under artists called "Genius English Translations" and the like, which aren't the songs */
-    private fun songResults(found: JsonObject): List<JsonObject> =
-        results(found, "song").filter { !it.artistName().startsWith("Genius ") }
+    /** song results from a multi search: top song hits, direct song matches, and lyric matches */
+    private fun songResults(found: JsonObject): List<JsonObject> {
+        val sections = ((found["response"] as? JsonObject)?.get("sections") as? JsonArray).orEmpty()
+            .mapNotNull { it as? JsonObject }
+        val topHits = sections
+            .filter { it.string("type") == "top_hit" }
+            .flatMap { (it["hits"] as? JsonArray).orEmpty() }
+            .mapNotNull { it as? JsonObject }
+            .filter { it.string("index") == "song" || it.string("type") == "song" }
+            .mapNotNull { it["result"] as? JsonObject }
+        return (topHits + results(found, "song") + results(found, "lyric"))
+            .filter { !it.artistName().startsWith("Genius ") }
+    }
 
     private fun results(found: JsonObject, type: String): List<JsonObject> =
         ((found["response"] as? JsonObject)?.get("sections") as? JsonArray).orEmpty()
