@@ -562,9 +562,10 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        val appearance = com.mochyy.mochymusic.ui.appearance.rememberSavedAppearance()
+        val savedAppearance = com.mochyy.mochymusic.ui.appearance.rememberSavedAppearance()
+        val appearance = com.mochyy.mochymusic.ui.appearance.AppearanceEditorController.liveDraft ?: savedAppearance
         val systemDarkTheme = com.mochyy.mochymusic.ui.theme.rememberUseDarkTheme()
-        val useDarkTheme = when (appearance.themeMode) {
+        val useDarkTheme = com.mochyy.mochymusic.ui.appearance.AppearanceEditorController.previewDarkOverride ?: when (appearance.themeMode) {
             "LIGHT" -> false
             "DARK" -> true
             else -> systemDarkTheme
@@ -576,8 +577,8 @@ class MainActivity : ComponentActivity() {
             com.mochyy.mochymusic.ui.theme.AppPalette.customSurface = appearance.surfaceColorArgb.takeIf { it != 0 }?.let(::Color)
         }
 
-        LaunchedEffect(useDarkTheme) {
-            setSystemBarAppearance(useDarkTheme)
+        LaunchedEffect(useDarkTheme, com.mochyy.mochymusic.ui.appearance.AppearanceEditorController.isOpen) {
+            setSystemBarAppearance(if (com.mochyy.mochymusic.ui.appearance.AppearanceEditorController.isOpen) true else useDarkTheme)
         }
 
         val pureBlackEnabled by rememberPreference(PureBlackKey, defaultValue = false)
@@ -962,6 +963,14 @@ class MainActivity : ComponentActivity() {
                     LocalLaunchIntro provides launchIntro,
                     com.mochyy.mochymusic.ui.component.LocalBlurQuality provides blurQuality,
                 ) {
+                    com.mochyy.mochymusic.ui.appearance.AppearanceEditorHost(
+                        isOpen = com.mochyy.mochymusic.ui.appearance.AppearanceEditorController.isOpen,
+                        navController = navController,
+                        currentRoute = currentRoute,
+                        playerBottomSheetState = playerBottomSheetState,
+                        savedAppearance = savedAppearance,
+                        isDarkNow = useDarkTheme,
+                    ) {
                     com.mochyy.mochymusic.ui.component.PopupSheetHost(
                         states = listOf(
                             com.mochyy.mochymusic.ui.component.LocalMenuState.current,
@@ -1374,7 +1383,7 @@ class MainActivity : ComponentActivity() {
                     }
 
                     // action feedback ("Added to Queue", "Undo"...) drops in over the sheets too
-                    if (currentRoute != com.mochyy.mochymusic.ui.appearance.AppearanceEditorRoute) {
+                    run {
                         val previewScreen = when {
                             currentRoute?.contains("search", ignoreCase = true) == true -> com.mochyy.mochymusic.ui.appearance.PreviewScreen.SEARCH
                             currentRoute?.contains("library", ignoreCase = true) == true -> com.mochyy.mochymusic.ui.appearance.PreviewScreen.LIBRARY
@@ -1388,6 +1397,7 @@ class MainActivity : ComponentActivity() {
                             isPlayer = playerBottomSheetState.isExpanded,
                             currentScreen = if (playerBottomSheetState.isExpanded) com.mochyy.mochymusic.ui.appearance.PreviewScreen.PLAYER else previewScreen,
                         )
+                    }
                     }
 
                     com.mochyy.mochymusic.ui.component.TopToastHost()

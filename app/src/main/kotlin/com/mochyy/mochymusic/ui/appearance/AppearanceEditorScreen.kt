@@ -1,23 +1,26 @@
 package com.mochyy.mochymusic.ui.appearance
 
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -31,32 +34,13 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Redo
-import androidx.compose.material.icons.automirrored.rounded.Undo
-import androidx.compose.material.icons.rounded.Apps
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Contrast
-import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.rounded.GridView
-import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.LibraryMusic
-import androidx.compose.material.icons.rounded.Lyrics
-import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material.icons.rounded.PlayCircle
-import androidx.compose.material.icons.rounded.RestartAlt
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -66,420 +50,448 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlinx.coroutines.delay
+import androidx.datastore.preferences.core.edit
+import androidx.navigation.NavHostController
+import com.mochyy.mochymusic.constants.ShowLyricsKey
+import com.mochyy.mochymusic.ui.component.BottomSheetState
+import com.mochyy.mochymusic.ui.screens.Screens
+import com.mochyy.mochymusic.utils.dataStore
 import kotlinx.coroutines.launch
 
+private val EditorBg = Color(0xFF0D0D0E)
+private val EditorPillBg = Color(0xFF1D1D1F)
+private val EditorDivider = Color(0xFF232326)
+private val EditorRailDivider = Color(0xFF303034)
+private val EditorMuted = Color(0xFF8E8E93)
+private val EditorOrange = Color(0xFFE85A2A)
+private val SheetBg = Color(0xFF121214)
+private val SheetSearchBg = Color(0xFF222225)
+
+/**
+ * Wraps the real live GeneMusic app root so that when [AppearanceEditorController.isOpen] is true,
+ * the live interactive app scales smoothly into the center rounded viewport without tearing down
+ * NavHost, playback, or scroll state — allowing full remote-control usage while editing!
+ */
 @Composable
-fun AppearanceEditorScreen(
-    onClose: () -> Unit,
+fun AppearanceEditorHost(
+    isOpen: Boolean,
+    navController: NavHostController,
+    currentRoute: String?,
+    playerBottomSheetState: BottomSheetState,
+    savedAppearance: GeneAppearance,
+    isDarkNow: Boolean,
+    appContent: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val saved = rememberSavedAppearance()
-    val userThemes = rememberSavedUserThemes()
+    val density = LocalDensity.current
 
-    var draft by remember(saved) { mutableStateOf(saved) }
+    var draft by remember(savedAppearance, isOpen) {
+        mutableStateOf(AppearanceEditorController.liveDraft ?: savedAppearance)
+    }
     val undoStack = remember { mutableStateListOf<GeneAppearance>() }
     val redoStack = remember { mutableStateListOf<GeneAppearance>() }
-
     var activeCategory by remember { mutableStateOf(AppearanceCategory.QUICK) }
     var activeScreen by remember { mutableStateOf(PreviewScreen.HOME) }
-    var previewDark by remember(draft.themeMode) { mutableStateOf(draft.themeMode != "LIGHT") }
-    var hintText by remember { mutableStateOf<String?>(AppearanceCategory.QUICK.hint) }
-
     var showAllSettings by remember { mutableStateOf(false) }
     var showResetDialog by remember { mutableStateOf(false) }
     var showExitSheet by remember { mutableStateOf(false) }
-    var showSaveThemeDialog by remember { mutableStateOf(false) }
 
-    // Safe-revert state when applying a full theme preset (video 1476s)
-    var safeRevertPrevious by remember { mutableStateOf<GeneAppearance?>(null) }
-    var safeRevertSeconds by remember { mutableIntStateOf(0) }
+    val categoryListState = rememberLazyListState()
 
-    LaunchedEffect(safeRevertPrevious, safeRevertSeconds) {
-        if (safeRevertPrevious != null && safeRevertSeconds > 0) {
-            delay(1000L)
-            if (safeRevertSeconds <= 1) {
-                draft = safeRevertPrevious ?: draft
-                safeRevertPrevious = null
-                safeRevertSeconds = 0
-            } else {
-                safeRevertSeconds -= 1
-            }
+    // Sync activeScreen indicator with real app state while open
+    LaunchedEffect(isOpen, currentRoute, playerBottomSheetState.isExpanded, AppearanceEditorController.showShowcaseOverlay) {
+        if (!isOpen) return@LaunchedEffect
+        activeScreen = when {
+            AppearanceEditorController.showShowcaseOverlay -> PreviewScreen.SHOWCASE
+            playerBottomSheetState.isExpanded -> PreviewScreen.PLAYER
+            currentRoute == Screens.Search.route || currentRoute?.startsWith("search") == true -> PreviewScreen.SEARCH
+            currentRoute == Screens.Library.route -> PreviewScreen.LIBRARY
+            currentRoute == "auto_playlist/liked" -> PreviewScreen.LIKED
+            currentRoute == Screens.Settings.route || currentRoute?.contains("settings") == true -> PreviewScreen.PROFILE
+            else -> PreviewScreen.HOME
         }
     }
 
-    val isDirty = draft != saved
-    val modifiedSet = remember(draft) { AppearanceStore.modifiedCategories(draft) }
-    val categoryListState = rememberLazyListState()
+    // When opening editor from Settings, pop back to Home inside the live viewport so the user sees the app immediately
+    LaunchedEffect(isOpen) {
+        if (isOpen) {
+            draft = savedAppearance
+            AppearanceEditorController.liveDraft = savedAppearance
+            undoStack.clear()
+            redoStack.clear()
+            showAllSettings = false
+            showResetDialog = false
+            showExitSheet = false
+        }
+    }
 
-    fun commitDraft(next: GeneAppearance) {
+    val isDirty = draft != savedAppearance
+    val modifiedSet = remember(draft) { AppearanceStore.modifiedCategories(draft) }
+
+    fun updateDraft(next: GeneAppearance) {
         if (next == draft) return
         undoStack.add(draft)
         if (undoStack.size > 40) undoStack.removeAt(0)
         redoStack.clear()
         draft = next
-        if (next.themeMode == "LIGHT") previewDark = false
-        else if (next.themeMode == "DARK") previewDark = true
+        AppearanceEditorController.liveDraft = next
+    }
+
+    fun switchLiveScreen(target: PreviewScreen) {
+        activeScreen = target
+        if (target == PreviewScreen.SHOWCASE) {
+            AppearanceEditorController.showShowcaseOverlay = true
+            return
+        }
+        AppearanceEditorController.showShowcaseOverlay = false
+        when (target) {
+            PreviewScreen.HOME -> {
+                if (playerBottomSheetState.isExpanded) playerBottomSheetState.collapseSoft()
+                navController.navigate(Screens.Home.route) { launchSingleTop = true }
+            }
+            PreviewScreen.SEARCH -> {
+                if (playerBottomSheetState.isExpanded) playerBottomSheetState.collapseSoft()
+                navController.navigate(Screens.Search.route) { launchSingleTop = true }
+            }
+            PreviewScreen.LIBRARY -> {
+                if (playerBottomSheetState.isExpanded) playerBottomSheetState.collapseSoft()
+                navController.navigate(Screens.Library.route) { launchSingleTop = true }
+            }
+            PreviewScreen.LIKED -> {
+                if (playerBottomSheetState.isExpanded) playerBottomSheetState.collapseSoft()
+                navController.navigate("auto_playlist/liked") { launchSingleTop = true }
+            }
+            PreviewScreen.PROFILE -> {
+                if (playerBottomSheetState.isExpanded) playerBottomSheetState.collapseSoft()
+                navController.navigate(Screens.Settings.route) { launchSingleTop = true }
+            }
+            PreviewScreen.PLAYER -> {
+                scope.launch { context.dataStore.edit { it[ShowLyricsKey] = false } }
+                if (!playerBottomSheetState.isDismissed) {
+                    playerBottomSheetState.expandSoft()
+                }
+            }
+            PreviewScreen.LYRICS -> {
+                scope.launch { context.dataStore.edit { it[ShowLyricsKey] = true } }
+                if (!playerBottomSheetState.isDismissed) {
+                    playerBottomSheetState.expandSoft()
+                }
+            }
+            PreviewScreen.SHOWCASE -> Unit
+        }
     }
 
     fun selectCategory(cat: AppearanceCategory) {
         activeCategory = cat
-        activeScreen = cat.defaultPreview
-        hintText = cat.hint
         val idx = AppearanceCategory.entries.indexOf(cat)
         if (idx >= 0) {
             scope.launch { categoryListState.animateScrollToItem(idx) }
         }
     }
 
-    // Image & Font pickers
-    var pendingImageTag by remember { mutableStateOf("bg") }
-    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null) {
-            val savedPath = AppearanceStore.copyPickedImage(context, uri, pendingImageTag)
-            if (savedPath != null) {
-                commitDraft(
-                    when (pendingImageTag) {
-                        "player_bg" -> draft.copy(playerCustomBackdropPath = savedPath, playerBackdrop = "COVER")
-                        "cover_frame" -> draft.copy(playerCoverFrameImagePath = savedPath, playerCoverFrame = "CUSTOM")
-                        "texture" -> draft.copy(textureImagePath = savedPath, textureKind = "CUSTOM")
-                        "header_bg" -> draft.copy(playlistHeaderBg = "CUSTOM")
-                        else -> draft.copy(bgImagePath = savedPath, bgStyle = "IMAGE")
-                    },
-                )
+    fun requestClose() {
+        if (isDirty) showExitSheet = true else AppearanceEditorController.close()
+    }
+
+    if (isOpen) {
+        BackHandler {
+            when {
+                showAllSettings -> showAllSettings = false
+                showResetDialog -> showResetDialog = false
+                showExitSheet -> showExitSheet = false
+                else -> requestClose()
             }
-        }
-    }
-
-    val fontPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null) {
-            val imported = AppearanceFonts.importCustomFont(context, uri)
-            if (imported != null) {
-                commitDraft(
-                    draft.copy(
-                        customFontPath = imported.first,
-                        customFontName = imported.second,
-                        headingFont = "custom",
-                        bodyFont = "custom",
-                    ),
-                )
-            }
-        }
-    }
-
-    fun requestExit() {
-        if (isDirty) showExitSheet = true else onClose()
-    }
-
-    BackHandler {
-        when {
-            showAllSettings -> showAllSettings = false
-            showResetDialog -> showResetDialog = false
-            showExitSheet -> showExitSheet = false
-            showSaveThemeDialog -> showSaveThemeDialog = false
-            else -> requestExit()
         }
     }
 
     val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
-    Box(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFF0A0A0E)),
+            .background(EditorBg),
     ) {
-        Column(
+        val fullW = maxWidth
+        val fullH = maxHeight
+
+        // Exact viewport band between TopBar and Bottom (Empty settings slot + Category bar)
+        val topChromeH = topInset + 72.dp
+        val bottomChromeH = bottomInset + 178.dp // 112dp empty settings space + 66dp bottom bar
+        val sideChromeW = 70.dp // 10dp margin + 48dp rail + 12dp gap
+        val availW = (fullW - sideChromeW * 2).coerceAtLeast(140.dp)
+        val availH = (fullH - topChromeH - bottomChromeH).coerceAtLeast(240.dp)
+
+        val targetScale = if (isOpen) {
+            minOf(availW / fullW, availH / fullH).coerceIn(0.46f, 0.72f)
+        } else 1f
+        val targetCenterY = if (isOpen) topChromeH + availH / 2f else fullH / 2f
+
+        val animScale by animateFloatAsState(
+            targetValue = targetScale,
+            animationSpec = spring(dampingRatio = 0.88f, stiffness = Spring.StiffnessMediumLow),
+            label = "editor_viewport_scale",
+        )
+        val animTransY by animateFloatAsState(
+            targetValue = with(density) { (targetCenterY - fullH / 2f).toPx() },
+            animationSpec = spring(dampingRatio = 0.88f, stiffness = Spring.StiffnessMediumLow),
+            label = "editor_viewport_ty",
+        )
+
+        // 1. REAL LIVE INTERACTIVE APP (always in the exact same tree slot!)
+        Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(top = topInset, bottom = bottomInset),
+                .graphicsLayer {
+                    scaleX = animScale
+                    scaleY = animScale
+                    translationY = animTransY
+                    if (animScale < 0.995f) {
+                        shape = RoundedCornerShape((30f / animScale).dp)
+                        clip = true
+                    } else {
+                        shape = RectangleShape
+                        clip = false
+                    }
+                },
         ) {
-            // 1. TOP BAR (× | Оформление + status | Готово)
+            appContent()
+
+            // Optional Showcase (Витрина) overlay inside the live viewport when 8th right-rail icon is tapped
+            if (isOpen && AppearanceEditorController.showShowcaseOverlay) {
+                LiveShowcaseViewportOverlay(
+                    dark = isDarkNow,
+                    appearance = draft,
+                )
+            }
+        }
+
+        // 2. EDITOR CHROME (only when open — Part 1 exact pixel copy!)
+        if (isOpen) {
+            // TOP BAR: × | Оформление + status | white pill Готово
             Row(
                 modifier = Modifier
+                    .align(Alignment.TopCenter)
                     .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                    .padding(top = topInset + 6.dp, start = 14.dp, end = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Box(
                     modifier = Modifier
-                        .size(36.dp)
-                        .clip(CircleShape)
-                        .background(EditorCardBg)
-                        .clickable { requestExit() },
+                        .size(44.dp)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                        ) { requestClose() },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(Icons.Rounded.Close, "Закрыть", tint = Color.White, modifier = Modifier.size(19.dp))
+                    EditorCloseIcon(Color.White, size = 22.dp)
                 }
 
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("Оформление", color = Color.White, fontSize = 15.5.sp, fontWeight = FontWeight.Bold)
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = "Оформление",
+                        color = Color.White,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
                         if (isDirty) {
-                            Box(Modifier.size(6.dp).clip(CircleShape).background(EditorOrangeDot))
-                            Text("Не сохранено", color = EditorOrangeDot, fontSize = 10.5.sp, fontWeight = FontWeight.Medium)
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(EditorOrange),
+                            )
+                            Text("Не сохранено", color = EditorMuted, fontSize = 12.5.sp)
                         } else {
-                            Text("Всё сохранено", color = Color.White.copy(alpha = 0.52f), fontSize = 10.5.sp)
+                            Text("Всё сохранено", color = EditorMuted, fontSize = 12.5.sp)
                         }
                     }
                 }
 
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(18.dp))
+                        .height(44.dp)
+                        .clip(RoundedCornerShape(50))
                         .background(Color.White)
                         .clickable {
                             scope.launch {
                                 AppearanceStore.save(context, draft)
-                                onClose()
+                                AppearanceEditorController.close()
                             }
                         }
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                ) {
-                    Text("Готово", color = Color.Black, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                }
-            }
-
-            // 2. PREVIEW STAGE (Left Action Rail + Live Phone + Right 8-Screen Rail)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                // Left rail: Undo, Redo, Dark/Light preview, Reset
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.width(42.dp),
-                ) {
-                    RailIconButton(
-                        icon = Icons.AutoMirrored.Rounded.Undo,
-                        enabled = undoStack.isNotEmpty(),
-                        onClick = {
-                            if (undoStack.isNotEmpty()) {
-                                redoStack.add(draft)
-                                draft = undoStack.removeAt(undoStack.lastIndex)
-                            }
-                        },
-                    )
-                    RailIconButton(
-                        icon = Icons.AutoMirrored.Rounded.Redo,
-                        enabled = redoStack.isNotEmpty(),
-                        onClick = {
-                            if (redoStack.isNotEmpty()) {
-                                undoStack.add(draft)
-                                draft = redoStack.removeAt(redoStack.lastIndex)
-                            }
-                        },
-                    )
-                    RailIconButton(
-                        icon = Icons.Rounded.Contrast,
-                        active = !previewDark,
-                        onClick = { previewDark = !previewDark },
-                    )
-                    RailIconButton(
-                        icon = Icons.Rounded.RestartAlt,
-                        enabled = draft != GeneAppearance(),
-                        onClick = { showResetDialog = true },
-                    )
-                }
-
-                // Live Phone Preview
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .padding(horizontal = 8.dp),
+                        .padding(horizontal = 22.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    AppearancePreviewPhone(
-                        appearance = draft,
-                        screen = activeScreen,
-                        previewDark = previewDark,
-                        hintText = hintText,
-                        onDismissHint = { hintText = null },
-                        modifier = Modifier
-                            .fillMaxHeight()
-                            .aspectRatio(0.49f, matchHeightConstraintsFirst = true),
-                    )
-                }
-
-                // Right rail: all 8 Preview Screens
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(5.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier
-                        .width(42.dp)
-                        .verticalScroll(rememberScrollState()),
-                ) {
-                    val screenIcons: List<Pair<PreviewScreen, ImageVector>> = listOf(
-                        PreviewScreen.HOME to Icons.Rounded.Home,
-                        PreviewScreen.SEARCH to Icons.Rounded.Search,
-                        PreviewScreen.LIBRARY to Icons.Rounded.LibraryMusic,
-                        PreviewScreen.LIKED to Icons.Rounded.Favorite,
-                        PreviewScreen.PROFILE to Icons.Rounded.Person,
-                        PreviewScreen.PLAYER to Icons.Rounded.PlayCircle,
-                        PreviewScreen.LYRICS to Icons.Rounded.Lyrics,
-                        PreviewScreen.SHOWCASE to Icons.Rounded.GridView,
-                    )
-                    screenIcons.forEach { (scr, icon) ->
-                        RailIconButton(
-                            icon = icon,
-                            active = activeScreen == scr,
-                            sizeDp = 34,
-                            onClick = { activeScreen = scr },
-                        )
-                    }
-                }
-            }
-
-            // 3. SAFE-REVERT COUNTDOWN BAR (video 1476s)
-            AnimatedVisibility(visible = safeRevertPrevious != null, enter = fadeIn(), exit = fadeOut()) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 4.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(Color(0xFF1F1F28))
-                        .border(1.dp, Color.White.copy(alpha = 0.2f), RoundedCornerShape(16.dp))
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Box(
-                        modifier = Modifier.size(26.dp).clip(CircleShape).background(EditorOrangeDot),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text("$safeRevertSeconds", color = Color.Black, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                    }
                     Text(
-                        "Оставить эту тему? Через $safeRevertSeconds с вернётся прежняя",
-                        color = Color.White,
-                        fontSize = 11.5.sp,
-                        modifier = Modifier.weight(1f),
+                        text = "Готово",
+                        color = Color.Black,
+                        fontSize = 15.5.sp,
+                        fontWeight = FontWeight.Medium,
                     )
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(Color.White)
-                            .clickable {
-                                safeRevertPrevious = null
-                                safeRevertSeconds = 0
-                            }
-                            .padding(horizontal = 10.dp, vertical = 6.dp),
-                    ) {
-                        Text("Оставить", color = Color.Black, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+
+            // LEFT VERTICAL CAPSULE PILL (Undo, Redo | Contrast | Reset)
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(top = topChromeH, bottom = bottomChromeH, start = 10.dp)
+                    .fillMaxHeight(),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                Column(
+                    modifier = Modifier
+                        .width(48.dp)
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(EditorPillBg)
+                        .padding(vertical = 10.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    RailTapSlot(enabled = undoStack.isNotEmpty()) {
+                        if (undoStack.isNotEmpty()) {
+                            redoStack.add(draft)
+                            draft = undoStack.removeAt(undoStack.lastIndex)
+                            AppearanceEditorController.liveDraft = draft
+                        }
+                    } {
+                        EditorUndoIcon(if (undoStack.isNotEmpty()) Color.White else Color(0xFF66666A), 21.dp)
                     }
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(EditorChipBg)
-                            .clickable {
-                                draft = safeRevertPrevious ?: draft
-                                safeRevertPrevious = null
-                                safeRevertSeconds = 0
-                            }
-                            .padding(horizontal = 10.dp, vertical = 6.dp),
-                    ) {
-                        Text("Вернуть", color = Color.White, fontSize = 11.sp)
+                    RailTapSlot(enabled = redoStack.isNotEmpty()) {
+                        if (redoStack.isNotEmpty()) {
+                            undoStack.add(draft)
+                            draft = redoStack.removeAt(redoStack.lastIndex)
+                            AppearanceEditorController.liveDraft = draft
+                        }
+                    } {
+                        EditorRedoIcon(if (redoStack.isNotEmpty()) Color.White else Color(0xFF66666A), 21.dp)
+                    }
+
+                    Box(Modifier.width(20.dp).height(1.dp).background(EditorRailDivider))
+
+                    RailTapSlot(enabled = true) {
+                        val cur = AppearanceEditorController.previewDarkOverride ?: isDarkNow
+                        AppearanceEditorController.previewDarkOverride = !cur
+                    } {
+                        EditorContrastIcon(Color.White, 21.dp)
+                    }
+
+                    Box(Modifier.width(20.dp).height(1.dp).background(EditorRailDivider))
+
+                    RailTapSlot(enabled = draft != GeneAppearance()) {
+                        showResetDialog = true
+                    } {
+                        EditorResetIcon(if (draft != GeneAppearance()) Color.White else Color(0xFF66666A), 21.dp)
                     }
                 }
             }
 
-            // 4. CONTROL PANEL CARD
+            // RIGHT VERTICAL CAPSULE PILL (8 live screen switchers with white active circle)
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = topChromeH, bottom = bottomChromeH, end = 10.dp)
+                    .fillMaxHeight(),
+                contentAlignment = Alignment.CenterEnd,
+            ) {
+                Column(
+                    modifier = Modifier
+                        .width(48.dp)
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(EditorPillBg)
+                        .padding(vertical = 6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    PreviewScreen.entries.forEach { scr ->
+                        val active = activeScreen == scr
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .background(if (active) Color.White else Color.Transparent)
+                                .clickable { switchLiveScreen(scr) },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            PreviewScreenVectorIcon(
+                                screen = scr,
+                                tint = if (active) Color.Black else Color(0xFFF2F2F7),
+                                size = 21.dp,
+                            )
+                        }
+                    }
+                }
+            }
+
+            // BOTTOM AREA: Empty reserved settings space (Part 1) + Hairline + Exact Category Strip
             Column(
                 modifier = Modifier
+                    .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp))
-                    .background(Color(0xFF111116))
-                    .border(0.8.dp, Color.White.copy(alpha = 0.09f), RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp))
-                    .padding(top = 12.dp, bottom = 6.dp),
+                    .padding(bottom = bottomInset),
             ) {
+                // Intentionally empty settings area reserved for Part 2+
+                Spacer(modifier = Modifier.fillMaxWidth().height(112.dp))
+
+                // Subtle hairline divider above category bar (exact match to f_000 / f_122)
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(214.dp)
-                        .padding(horizontal = 14.dp)
-                        .verticalScroll(rememberScrollState()),
-                ) {
-                    val catIndex = AppearanceCategory.entries.indexOf(activeCategory)
-                    if (catIndex < 15) {
-                        PrimaryAppearanceControls(
-                            category = activeCategory,
-                            appearance = draft,
-                            previewDark = previewDark,
-                            onChange = { commitDraft(it) },
-                            onPickImage = { tag ->
-                                pendingImageTag = tag
-                                imagePicker.launch("image/*")
-                            },
-                            onPickCustomFont = { fontPicker.launch("*/*") },
-                        )
-                    } else {
-                        AtmosphereAppearanceControls(
-                            category = activeCategory,
-                            appearance = draft,
-                            userThemes = userThemes,
-                            onChange = { commitDraft(it) },
-                            onApplyThemeWithSafeRevert = { theme ->
-                                safeRevertPrevious = draft
-                                safeRevertSeconds = 6
-                                commitDraft(theme.appearance)
-                            },
-                            onRequestSaveTheme = { showSaveThemeDialog = true },
-                            onDeleteUserTheme = { id ->
-                                scope.launch { AppearanceStore.deleteUserTheme(context, id, userThemes) }
-                            },
-                            onPickImage = { tag ->
-                                pendingImageTag = tag
-                                imagePicker.launch("image/*")
-                            },
-                        )
-                    }
-                }
+                        .height(0.8.dp)
+                        .background(EditorDivider),
+                )
 
-                Spacer(Modifier.height(8.dp))
-
-                // 5. BOTTOM CATEGORY STRIP (Fixed "⊞ Все" + ALL 30 CATEGORIES)
+                // Bottom category strip: fixed "Все" pill + scrollable 30 categories
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 10.dp, end = 6.dp, bottom = 4.dp),
+                        .padding(top = 12.dp, bottom = 10.dp, start = 12.dp, end = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    // Fixed "⊞ Все" button
+                    // Fixed "Все" pill
                     Row(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(Color.White.copy(alpha = 0.14f))
-                            .border(0.8.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(14.dp))
+                            .height(40.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(EditorPillBg)
                             .clickable { showAllSettings = true }
-                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                            .padding(horizontal = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(7.dp),
                     ) {
-                        Icon(Icons.Rounded.Apps, null, tint = Color.White, modifier = Modifier.size(15.dp))
-                        Text("Все", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        EditorAllGridIcon(Color.White, size = 17.dp)
+                        Text(
+                            text = "Все",
+                            color = Color.White,
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.Medium,
+                        )
                     }
 
+                    // Scrollable categories: white pill when active, transparent clean icon+text when inactive
                     LazyRow(
                         state = categoryListState,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        contentPadding = PaddingValues(end = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        contentPadding = PaddingValues(end = 14.dp),
                         modifier = Modifier.weight(1f),
                     ) {
                         items(AppearanceCategory.entries, key = { it.id }) { cat ->
@@ -487,240 +499,335 @@ fun AppearanceEditorScreen(
                             val mod = cat in modifiedSet
                             Row(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(if (sel) Color.White else EditorCardBg)
-                                    .border(0.7.dp, if (sel) Color.White else EditorBorder, RoundedCornerShape(14.dp))
+                                    .height(40.dp)
+                                    .clip(RoundedCornerShape(50))
+                                    .background(if (sel) Color.White else Color.Transparent)
                                     .clickable { selectCategory(cat) }
-                                    .padding(horizontal = 11.dp, vertical = 8.dp),
+                                    .padding(horizontal = if (sel) 15.dp else 11.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                horizontalArrangement = Arrangement.spacedBy(7.dp),
                             ) {
-                                Text(cat.iconGlyph, fontSize = 12.sp, color = if (sel) Color.Black else Color.White)
+                                CategoryVectorIcon(
+                                    category = cat,
+                                    tint = if (sel) Color.Black else Color(0xFFE5E5EA),
+                                    size = 18.dp,
+                                )
                                 Text(
-                                    cat.label,
-                                    color = if (sel) Color.Black else Color.White.copy(alpha = 0.86f),
-                                    fontSize = 12.sp,
-                                    fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium,
+                                    text = cat.label,
+                                    color = if (sel) Color.Black else Color(0xFFE5E5EA),
+                                    fontSize = 13.5.sp,
+                                    fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Medium,
                                     maxLines = 1,
                                 )
                                 if (mod) {
-                                    Box(Modifier.size(5.5.dp).clip(CircleShape).background(EditorOrangeDot))
+                                    Box(
+                                        modifier = Modifier
+                                            .size(6.dp)
+                                            .clip(CircleShape)
+                                            .background(EditorOrange),
+                                    )
                                 }
                             }
                         }
                     }
                 }
             }
-        }
 
-        // OVERLAY 1: Searchable "Все настройки" sheet
-        if (showAllSettings) {
-            AllSettingsOverlay(
-                modifiedSet = modifiedSet,
-                onSelectCategory = { cat ->
-                    showAllSettings = false
-                    selectCategory(cat)
-                },
-                onResetAll = {
-                    showAllSettings = false
-                    showResetDialog = true
-                },
-                onDismiss = { showAllSettings = false },
-            )
-        }
+            // "ВСЕ НАСТРОЙКИ" FULL SHEET (1-to-1 pixel copy of part1 screenshots 2–5!)
+            AnimatedVisibility(
+                visible = showAllSettings,
+                enter = fadeIn() + slideInVertically { it / 5 },
+                exit = fadeOut() + slideOutVertically { it / 5 },
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                AllSettingsSheet(
+                    modifiedSet = modifiedSet,
+                    topOffset = topInset + 72.dp,
+                    bottomInset = bottomInset,
+                    onSelectCategory = { cat ->
+                        showAllSettings = false
+                        selectCategory(cat)
+                    },
+                    onResetAll = {
+                        showAllSettings = false
+                        showResetDialog = true
+                    },
+                    onDismiss = { showAllSettings = false },
+                )
+            }
 
-        // OVERLAY 2: Reset confirmation dialog (video 672s)
-        if (showResetDialog) {
-            EditorModalCard(
-                title = "Сбросить всё оформление?",
-                message = "Цвета, шрифты, фоны и раскладка станут как в Gene. Сохранённые темы останутся, а стрелка «Отменить» слева вернёт всё назад.",
-                primaryLabel = "Сбросить",
-                secondaryLabel = "Не надо",
-                onPrimary = {
-                    commitDraft(GeneAppearance())
-                    showResetDialog = false
-                },
-                onSecondary = { showResetDialog = false },
-            )
-        }
+            // Reset confirmation dialog
+            if (showResetDialog) {
+                EditorConfirmModal(
+                    title = "Сбросить всё оформление?",
+                    message = "Цвета, шрифты, фоны и раскладка станут как в Gene. Сохранённые темы останутся, а стрелка «Отменить» слева вернёт всё назад.",
+                    primaryText = "Сбросить",
+                    secondaryText = "Не надо",
+                    onPrimary = {
+                        updateDraft(GeneAppearance())
+                        showResetDialog = false
+                    },
+                    onSecondary = { showResetDialog = false },
+                )
+            }
 
-        // OVERLAY 3: Unsaved exit confirmation sheet (video 1488s)
-        if (showExitSheet) {
-            EditorModalCard(
-                title = "Сохранить оформление?",
-                message = "Без «Готово» правки этого раза не сохранятся.",
-                primaryLabel = "Сохранить",
-                secondaryLabel = "Выйти без изменений",
-                onPrimary = {
-                    scope.launch {
-                        AppearanceStore.save(context, draft)
+            // Unsaved exit confirmation
+            if (showExitSheet) {
+                EditorConfirmModal(
+                    title = "Сохранить оформление?",
+                    message = "Без «Готово» правки этого раза не сохранятся.",
+                    primaryText = "Сохранить",
+                    secondaryText = "Выйти без изменений",
+                    onPrimary = {
+                        scope.launch {
+                            AppearanceStore.save(context, draft)
+                            showExitSheet = false
+                            AppearanceEditorController.close()
+                        }
+                    },
+                    onSecondary = {
                         showExitSheet = false
-                        onClose()
-                    }
-                },
-                onSecondary = {
-                    showExitSheet = false
-                    onClose()
-                },
-            )
-        }
-
-        // OVERLAY 4: Save custom theme dialog
-        if (showSaveThemeDialog) {
-            SaveThemeNameDialog(
-                onSave = { name ->
-                    scope.launch {
-                        AppearanceStore.saveUserTheme(context, name, draft, userThemes)
-                        showSaveThemeDialog = false
-                    }
-                },
-                onDismiss = { showSaveThemeDialog = false },
-            )
+                        AppearanceEditorController.close()
+                    },
+                )
+            }
         }
     }
 }
 
 @Composable
-private fun RailIconButton(
-    icon: ImageVector,
-    enabled: Boolean = true,
-    active: Boolean = false,
-    sizeDp: Int = 36,
+private fun RailTapSlot(
+    enabled: Boolean,
     onClick: () -> Unit,
+    content: @Composable () -> Unit,
 ) {
     Box(
         modifier = Modifier
-            .size(sizeDp.dp)
+            .size(38.dp)
             .clip(CircleShape)
-            .background(if (active) Color.White else EditorCardBg)
-            .border(0.7.dp, if (active) Color.White else EditorBorder, CircleShape)
             .clickable(enabled = enabled) { onClick() },
         contentAlignment = Alignment.Center,
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = when {
-                active -> Color.Black
-                enabled -> Color.White.copy(alpha = 0.88f)
-                else -> Color.White.copy(alpha = 0.25f)
-            },
-            modifier = Modifier.size((sizeDp * 0.50f).dp),
-        )
+        content()
     }
 }
 
 @Composable
-private fun AllSettingsOverlay(
+private fun AllSettingsSheet(
     modifiedSet: Set<AppearanceCategory>,
+    topOffset: androidx.compose.ui.unit.Dp,
+    bottomInset: androidx.compose.ui.unit.Dp,
     onSelectCategory: (AppearanceCategory) -> Unit,
     onResetAll: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     var query by remember { mutableStateOf("") }
-    val filtered = remember(query) {
-        val q = query.trim().lowercase()
-        if (q.isEmpty()) AppearanceCategory.entries
-        else AppearanceCategory.entries.filter {
-            it.label.lowercase().contains(q) || it.hint.lowercase().contains(q)
+    val q = query.trim().lowercase()
+
+    val grouped = remember(q) {
+        AppearanceGroup.entries.mapNotNull { grp ->
+            val items = AppearanceCategory.entries.filter { cat ->
+                cat.group == grp && (q.isEmpty() || cat.label.lowercase().contains(q) || cat.subtitle.lowercase().contains(q))
+            }
+            if (items.isEmpty()) null else grp to items
         }
     }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xD908080C))
-            .clickable { onDismiss() },
-        contentAlignment = Alignment.BottomCenter,
+            .background(Color(0xA6000000))
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+            ) { onDismiss() },
     ) {
         Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .fillMaxHeight(0.82f)
-                .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
-                .background(Color(0xFF14141A))
-                .clickable(enabled = false) {}
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .fillMaxSize()
+                .padding(top = topOffset)
+                .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
+                .background(SheetBg)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                ) {}
+                .padding(horizontal = 20.dp),
         ) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("Все настройки (${AppearanceCategory.entries.size})", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                Icon(Icons.Rounded.Close, null, tint = Color.White, modifier = Modifier.size(22.dp).clickable { onDismiss() })
+            // Drag handle pill
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 10.dp, bottom = 14.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width(38.dp)
+                        .height(4.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFF454549)),
+                )
             }
 
-            // Search bar
+            // Title row: Все настройки + ×
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "Все настройки",
+                    color = Color.White,
+                    fontSize = 23.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                        ) { onDismiss() },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    EditorCloseIcon(Color.White, size = 21.dp)
+                }
+            }
+
+            Spacer(Modifier.height(16.dp))
+
+            // Rounded search pill: 🔍 Найти: кнопки, обложки, шрифт ...
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(EditorCardBg)
-                    .border(0.8.dp, EditorBorder, RoundedCornerShape(14.dp))
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                    .height(50.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(SheetSearchBg)
+                    .padding(horizontal = 18.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Icon(Icons.Rounded.Search, null, tint = Color.White.copy(alpha = 0.5f), modifier = Modifier.size(18.dp))
-                Box(Modifier.weight(1f)) {
+                PreviewScreenVectorIcon(PreviewScreen.SEARCH, tint = Color.White, size = 22.dp)
+                Box(modifier = Modifier.weight(1f)) {
                     if (query.isEmpty()) {
-                        Text("Найти: кнопки, обложки, шрифт, снег...", color = Color.White.copy(alpha = 0.4f), fontSize = 13.sp)
+                        Text(
+                            text = "Найти: кнопки, обложки, шрифт ...",
+                            color = EditorMuted,
+                            fontSize = 15.5.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
                     BasicTextField(
                         value = query,
                         onValueChange = { query = it },
                         singleLine = true,
-                        textStyle = TextStyle(color = Color.White, fontSize = 13.sp),
+                        textStyle = TextStyle(color = Color.White, fontSize = 15.5.sp),
                         cursorBrush = SolidColor(Color.White),
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
+                if (query.isNotEmpty()) {
+                    Box(
+                        modifier = Modifier.size(24.dp).clickable { query = "" },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        EditorCloseIcon(EditorMuted, size = 15.dp)
+                    }
+                }
             }
 
-            if (modifiedSet.isNotEmpty()) {
+            Spacer(Modifier.height(18.dp))
+
+            // Status line: "Пока всё как в Gene" or modified count + reset
+            if (modifiedSet.isEmpty()) {
+                Text(
+                    text = "Пока всё как в Gene",
+                    color = EditorMuted,
+                    fontSize = 14.5.sp,
+                    fontWeight = FontWeight.Medium,
+                )
+            } else {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(Color(0x22FF8A2B))
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("• Изменено разделов: ${modifiedSet.size}", color = EditorOrangeDot, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Box(Modifier.size(7.dp).clip(CircleShape).background(EditorOrange))
+                        Text(
+                            text = "Изменено: ${modifiedSet.size}",
+                            color = EditorMuted,
+                            fontSize = 14.5.sp,
+                            fontWeight = FontWeight.Medium,
+                        )
+                    }
                     Text(
-                        "Сбросить всё",
+                        text = "Сбросить всё",
                         color = Color.White,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.clickable { onResetAll() },
                     )
                 }
             }
 
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.weight(1f)) {
-                items(filtered, key = { it.id }) { cat ->
-                    val mod = cat in modifiedSet
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(EditorCardBg)
-                            .clickable { onSelectCategory(cat) }
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Box(
-                            modifier = Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(EditorChipBg),
-                            contentAlignment = Alignment.Center,
+            Spacer(Modifier.height(8.dp))
+
+            // Grouped flat list matching part1 screenshots 2–5
+            LazyColumn(
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(bottom = bottomInset + 24.dp),
+            ) {
+                grouped.forEach { (group, categories) ->
+                    item(key = "grp_${group.name}") {
+                        Text(
+                            text = group.title,
+                            color = EditorMuted,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.padding(top = 16.dp, bottom = 10.dp),
+                        )
+                    }
+                    items(categories, key = { it.id }) { cat ->
+                        val mod = cat in modifiedSet
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onSelectCategory(cat) }
+                                .padding(vertical = 13.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(16.dp),
                         ) {
-                            Text(cat.iconGlyph, fontSize = 15.sp, color = Color.White)
-                        }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                                Text(cat.label, color = Color.White, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
-                                if (mod) Box(Modifier.size(6.dp).clip(CircleShape).background(EditorOrangeDot))
+                            CategoryVectorIcon(category = cat, tint = Color.White, size = 24.dp)
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(3.dp),
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Text(
+                                        text = cat.label,
+                                        color = Color(0xFFF5F5F7),
+                                        fontSize = 17.sp,
+                                        fontWeight = FontWeight.Normal,
+                                    )
+                                    if (mod) {
+                                        Box(Modifier.size(6.dp).clip(CircleShape).background(EditorOrange))
+                                    }
+                                }
+                                Text(
+                                    text = cat.subtitle,
+                                    color = EditorMuted,
+                                    fontSize = 13.5.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
                             }
-                            Text(cat.hint, color = Color.White.copy(alpha = 0.56f), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            EditorChevronRightIcon(tint = Color(0xFFC7C7CC), size = 18.dp)
                         }
                     }
                 }
@@ -730,11 +837,69 @@ private fun AllSettingsOverlay(
 }
 
 @Composable
-private fun EditorModalCard(
+private fun LiveShowcaseViewportOverlay(
+    dark: Boolean,
+    appearance: GeneAppearance,
+) {
+    val bg = AppearanceStore.resolvedBg(appearance, dark)
+    val surface = AppearanceStore.resolvedSurface(appearance, dark)
+    val text = AppearanceStore.resolvedText(appearance, dark)
+    val sub = AppearanceStore.resolvedSecondaryText(appearance, dark)
+    val accent = AppearanceStore.resolvedAccent(appearance, dark)
+    val cardShape = edgeShapeFor(appearance)
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(bg)
+            .padding(horizontal = 20.dp, vertical = 48.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Text("Витрина", color = text, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+        Text("Здесь видны поверхности, кнопки, переключатели и материалы", color = sub, fontSize = 14.sp)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(cardShape)
+                .background(surface)
+                .padding(18.dp),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Пример плитки", color = text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                Text("Скругления, текстура, свет и тени", color = sub, fontSize = 13.5.sp)
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(48.dp)
+                    .clip(cardShape)
+                    .background(accent),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text("Кнопка", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            }
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(48.dp)
+                    .clip(cardShape)
+                    .background(surface),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text("Вторичная", color = text, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+            }
+        }
+    }
+}
+
+@Composable
+private fun EditorConfirmModal(
     title: String,
     message: String,
-    primaryLabel: String,
-    secondaryLabel: String,
+    primaryText: String,
+    secondaryText: String,
     onPrimary: () -> Unit,
     onSecondary: () -> Unit,
 ) {
@@ -747,95 +912,47 @@ private fun EditorModalCard(
     ) {
         Column(
             modifier = Modifier
-                .fillMaxWidth(0.86f)
-                .clip(RoundedCornerShape(22.dp))
-                .background(Color(0xFF1A1A22))
-                .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(22.dp))
+                .fillMaxWidth(0.84f)
+                .clip(RoundedCornerShape(24.dp))
+                .background(Color(0xFF1A1A1E))
                 .clickable(enabled = false) {}
-                .padding(20.dp),
+                .padding(22.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(title, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-            Text(message, color = Color.White.copy(alpha = 0.72f), fontSize = 13.sp, lineHeight = 18.sp)
+            Text(title, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Text(message, color = EditorMuted, fontSize = 14.sp, lineHeight = 19.sp)
             Spacer(Modifier.height(4.dp))
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
+                    .height(48.dp)
+                    .clip(RoundedCornerShape(50))
                     .background(Color.White)
-                    .clickable { onPrimary() }
-                    .padding(vertical = 12.dp),
+                    .clickable { onPrimary() },
                 contentAlignment = Alignment.Center,
             ) {
-                Text(primaryLabel, color = Color.Black, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                Text(primaryText, color = Color.Black, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             }
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(EditorChipBg)
-                    .clickable { onSecondary() }
-                    .padding(vertical = 12.dp),
+                    .height(48.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(EditorPillBg)
+                    .clickable { onSecondary() },
                 contentAlignment = Alignment.Center,
             ) {
-                Text(secondaryLabel, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                Text(secondaryText, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium)
             }
         }
     }
 }
 
+/** Fallback route shim in case anything navigates to [AppearanceEditorRoute]. */
 @Composable
-private fun SaveThemeNameDialog(
-    onSave: (String) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    var name by remember { mutableStateOf("") }
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color(0xB3000000))
-            .clickable { onDismiss() },
-        contentAlignment = Alignment.Center,
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth(0.86f)
-                .clip(RoundedCornerShape(22.dp))
-                .background(Color(0xFF1A1A22))
-                .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(22.dp))
-                .clickable(enabled = false) {}
-                .padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text("Сохранить тему", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(EditorCardBg)
-                    .border(0.8.dp, EditorBorder, RoundedCornerShape(12.dp))
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-            ) {
-                if (name.isEmpty()) Text("Название темы (например, Зимняя ночь)", color = Color.White.copy(alpha = 0.4f), fontSize = 13.sp)
-                BasicTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    singleLine = true,
-                    textStyle = TextStyle(color = Color.White, fontSize = 13.5.sp),
-                    cursorBrush = SolidColor(Color.White),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                Box(
-                    modifier = Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(EditorChipBg).clickable { onDismiss() }.padding(vertical = 11.dp),
-                    contentAlignment = Alignment.Center,
-                ) { Text("Отмена", color = Color.White, fontSize = 13.sp) }
-                Box(
-                    modifier = Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(Color.White).clickable { onSave(name) }.padding(vertical = 11.dp),
-                    contentAlignment = Alignment.Center,
-                ) { Text("Сохранить", color = Color.Black, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
-            }
-        }
+fun AppearanceEditorScreen(onClose: () -> Unit) {
+    LaunchedEffect(Unit) {
+        AppearanceEditorController.open()
+        onClose()
     }
 }

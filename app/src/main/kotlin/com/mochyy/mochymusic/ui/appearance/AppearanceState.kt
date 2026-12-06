@@ -7,7 +7,9 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -354,43 +356,73 @@ data class GeneAppearance(
     val ambientGlow: Float get() = auraIntensity
 }
 
+enum class AppearanceGroup(val title: String) {
+    BASE("Основа"),
+    SCREENS("Экраны"),
+    STYLE("Стиль"),
+    ATMOSPHERE("Атмосфера"),
+    THEMES("Темы"),
+}
+
 enum class AppearanceCategory(
     val id: String,
     val label: String,
-    val iconGlyph: String,
-    val hint: String,
+    val group: AppearanceGroup,
+    val subtitle: String,
     val defaultPreview: PreviewScreen = PreviewScreen.HOME,
 ) {
-    QUICK("quick", "Быстро", "⚡", "Главные цвета, тема и шрифт за пару касаний", PreviewScreen.HOME),
-    COLOR("color", "Цвет", "🎨", "Оттенки поверхностей, текста, кнопок и акцентов", PreviewScreen.SHOWCASE),
-    FONT("font", "Шрифт", "Aa", "Шрифты заголовков, текста, цифр и текста песен", PreviewScreen.HOME),
-    BACKGROUND("background", "Фон", "🖼", "Сплошной фон, градиент или своя картинка из галереи", PreviewScreen.HOME),
-    AURA("aura", "Аура", "✨", "Мягкое свечение в верхней части экранов", PreviewScreen.HOME),
-    SHAPE("shape", "Форма", "📐", "Скругления, обложки, тени, разделители и стекло", PreviewScreen.SHOWCASE),
-    SIZES("sizes", "Размеры", "📏", "Масштаб текста, плотность списков, иконки и анимации", PreviewScreen.LIBRARY),
-    HOME("home", "Главная", "🏠", "Секции, блок героя, содержимое и приветствие", PreviewScreen.HOME),
-    LIBRARY("library", "Медиатека", "📚", "Вкладки, сетки, шапки коллекций и вид строк треков", PreviewScreen.LIBRARY),
-    MINI_PLAYER("mini", "Мини-плеер", "▬", "Форма, фон, прогресс, кнопки и жесты мини-плеера", PreviewScreen.HOME),
-    PLAYER("player", "Плеер", "▶", "Обложка, рамки, украшения, фон, раскладка и шрифт", PreviewScreen.PLAYER),
-    LYRICS("lyrics", "Текст песен", "🎤", "Шрифт, выравнивание, подсветка строк и фон текста", PreviewScreen.LYRICS),
-    NAV("nav", "Навигация", "🧭", "Порядок вкладок, подписи, капсула и отметка", PreviewScreen.HOME),
-    DESKTOP("desktop", "Рабочий стол", "📱", "Стиль виджетов и значка на рабочем столе", PreviewScreen.PROFILE),
-    MATERIAL("material", "Материал", "🧱", "Поверхности, свет и тени. Смотри на витрине", PreviewScreen.SHOWCASE),
-    ICONS("icons", "Иконки", "⭐", "Набор иконок, живая анимация и выбор для вкладок", PreviewScreen.SHOWCASE),
-    COMPONENTS("components", "Компоненты", "💠", "Кнопки, переключатели, чипы, слайдеры и шторки", PreviewScreen.SHOWCASE),
-    MOTION("motion", "Движение", "⚡", "Переходы, вибрация, глубина, ритм и смена трека", PreviewScreen.PLAYER),
-    LAYOUT("layout", "Вёрстка", "📐", "Узор, конструктор плеера, рамки, формат чисел и под руку", PreviewScreen.LIBRARY),
-    TEXTURES("textures", "Текстуры", "🎨", "Узор на странице, плитках, кнопках и в плеере", PreviewScreen.SHOWCASE),
-    VOLUME("volume", "Объём и форма", "🧊", "Глубина объёма и форма краёв плиток и кнопок", PreviewScreen.SHOWCASE),
-    PRESS("press", "Нажатия", "👆", "Отклик и всплеск при нажатии. Попробуй кнопку внизу", PreviewScreen.SHOWCASE),
-    DECOR("decor", "Украшения", "⭐", "Сосульки, лианы, факелы, неон и другое на краях", PreviewScreen.HOME),
-    PARTICLES("particles", "Частицы", "🌨", "Снег, листья, капли, искры и направление ветра", PreviewScreen.HOME),
-    AIR("air", "Свет и воздух", "🌤", "Тон, виньетка, дымка, туман, лучи и небо", PreviewScreen.HOME),
-    HORIZON("horizon", "Горизонт", "🏔", "Город, лес, горы или риф внизу страницы", PreviewScreen.HOME),
-    TRANSITIONS("transitions", "Переходы", "🎞", "Эффект и скорость переключения экранов", PreviewScreen.HOME),
-    HEADERS("headers", "Шапки", "🖼", "Рамка, фон и украшения в шапках плейлистов", PreviewScreen.LIKED),
-    SCOPE("scope", "Где работает", "📍", "На каких экранах видны частицы и украшения", PreviewScreen.HOME),
-    THEMES("themes", "Темы", "🎨", "Сохранённые темы и готовые атмосферы", PreviewScreen.HOME),
+    QUICK("quick", "Быстро", AppearanceGroup.BASE, "Фон, текст, акцент и шрифт сразу на всех экранах", PreviewScreen.HOME),
+    COLOR("color", "Цвет", AppearanceGroup.BASE, "Палитра всех экранов, вплоть до каждого цвета", PreviewScreen.HOME),
+    FONT("font", "Шрифт", AppearanceGroup.BASE, "Шрифты заголовков, текста, цифр и текста песен", PreviewScreen.HOME),
+    BACKGROUND("background", "Фон", AppearanceGroup.BASE, "Фон под экранами: общий или свой для каждого", PreviewScreen.HOME),
+    AURA("aura", "Аура", AppearanceGroup.BASE, "Облако точек на главной, в профиле и в плеере", PreviewScreen.HOME),
+    SHAPE("shape", "Форма", AppearanceGroup.BASE, "Скругления, обложки, разделители и стекло", PreviewScreen.SHOWCASE),
+    SIZES("sizes", "Размеры", AppearanceGroup.BASE, "Размер текста, плотность и высота строк", PreviewScreen.LIBRARY),
+
+    HOME("home", "Главная", AppearanceGroup.SCREENS, "Секции главной и её верхний блок", PreviewScreen.HOME),
+    LIBRARY("library", "Медиатека", AppearanceGroup.SCREENS, "Вкладки, полки и шапки коллекций", PreviewScreen.LIBRARY),
+    MINI_PLAYER("mini", "Мини-плеер", AppearanceGroup.SCREENS, "Мини-плеер над навигацией", PreviewScreen.HOME),
+    PLAYER("player", "Плеер", AppearanceGroup.SCREENS, "Экран плеера: обложка, кнопки и прогресс", PreviewScreen.PLAYER),
+    LYRICS("lyrics", "Текст песни", AppearanceGroup.SCREENS, "Экран с текстом песни", PreviewScreen.LYRICS),
+    NAV("nav", "Навигация", AppearanceGroup.SCREENS, "Нижняя навигация и её капсула", PreviewScreen.HOME),
+    DESKTOP("desktop", "Рабочий стол", AppearanceGroup.SCREENS, "Виджеты и иконка Gene на рабочем столе", PreviewScreen.PROFILE),
+
+    MATERIAL("material", "Материал", AppearanceGroup.STYLE, "Поверхности, свет и тени. Смотри на витрине.", PreviewScreen.SHOWCASE),
+    ICONS("icons", "Иконки", AppearanceGroup.STYLE, "Иконки во всём приложении", PreviewScreen.SHOWCASE),
+    COMPONENTS("components", "Компоненты", AppearanceGroup.STYLE, "Кнопки, переключатели и шторки. Смотри на витрине.", PreviewScreen.SHOWCASE),
+    MOTION("motion", "Движение", AppearanceGroup.STYLE, "Переходы, нажатия, вибрация и звуки", PreviewScreen.PLAYER),
+    LAYOUT("layout", "Вёрстка", AppearanceGroup.STYLE, "Эффекты экрана, узоры, шапки и строки списков", PreviewScreen.LIBRARY),
+
+    TEXTURES("textures", "Текстуры", AppearanceGroup.ATMOSPHERE, "Узор на странице, плитках, кнопках и в плеере", PreviewScreen.HOME),
+    VOLUME("volume", "Объём и форма", AppearanceGroup.ATMOSPHERE, "Толщина, тени, свечение и края у плиток и кнопок", PreviewScreen.SHOWCASE),
+    PRESS("press", "Нажатия", AppearanceGroup.ATMOSPHERE, "Как кнопки и плитки отвечают на касание: вдавливание и всплеск", PreviewScreen.SHOWCASE),
+    DECOR("decor", "Украшения", AppearanceGroup.ATMOSPHERE, "Сосульки, лианы, факелы, неон и другое на краях", PreviewScreen.HOME),
+    PARTICLES("particles", "Частицы", AppearanceGroup.ATMOSPHERE, "Снег, листья, капли на стекле и порывы ветра", PreviewScreen.HOME),
+    AIR("air", "Свет и воздух", AppearanceGroup.ATMOSPHERE, "Тон, туман, лучи, сияние, гроза и блики воды", PreviewScreen.HOME),
+    HORIZON("horizon", "Горизонт", AppearanceGroup.ATMOSPHERE, "Город, лес, горы или риф внизу страницы", PreviewScreen.HOME),
+    TRANSITIONS("transitions", "Переходы", AppearanceGroup.ATMOSPHERE, "Как экраны сменяют друг друга", PreviewScreen.HOME),
+    HEADERS("headers", "Шапки", AppearanceGroup.ATMOSPHERE, "Рамка, фон и украшения в шапках плейлистов", PreviewScreen.LIKED),
+    SCOPE("scope", "Где работает", AppearanceGroup.ATMOSPHERE, "На каких экранах видны частицы и украшения", PreviewScreen.HOME),
+
+    THEMES("themes", "Темы", AppearanceGroup.THEMES, "Готовые атмосферы и сохранённые темы", PreviewScreen.HOME),
+}
+
+object AppearanceEditorController {
+    var isOpen by androidx.compose.runtime.mutableStateOf(false)
+    var previewDarkOverride by androidx.compose.runtime.mutableStateOf<Boolean?>(null)
+    var liveDraft by androidx.compose.runtime.mutableStateOf<GeneAppearance?>(null)
+    var showShowcaseOverlay by androidx.compose.runtime.mutableStateOf(false)
+
+    fun open() {
+        isOpen = true
+    }
+
+    fun close() {
+        isOpen = false
+        previewDarkOverride = null
+        liveDraft = null
+        showShowcaseOverlay = false
+    }
 }
 
 enum class PreviewScreen(val label: String) {
