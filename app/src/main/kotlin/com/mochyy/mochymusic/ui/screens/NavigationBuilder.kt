@@ -541,7 +541,7 @@ fun NavGraphBuilder.navigationBuilder(
     }
 
     composable(com.mochyy.mochymusic.ui.appearance.AppearanceEditorRoute) {
-        com.mochyy.mochymusic.ui.appearance.AppearanceEditorScreen(navController = navController)
+        com.mochyy.mochymusic.ui.appearance.AppearanceEditorScreen(onClose = { navController.popBackStack() })
     }
 
     composable("audio_lab") {

@@ -563,7 +563,12 @@ class MainActivity : ComponentActivity() {
         }
 
         val appearance = com.mochyy.mochymusic.ui.appearance.rememberSavedAppearance()
-        val useDarkTheme = com.mochyy.mochymusic.ui.theme.rememberUseDarkTheme()
+        val systemDarkTheme = com.mochyy.mochymusic.ui.theme.rememberUseDarkTheme()
+        val useDarkTheme = when (appearance.themeMode) {
+            "LIGHT" -> false
+            "DARK" -> true
+            else -> systemDarkTheme
+        }
         androidx.compose.runtime.SideEffect {
             com.mochyy.mochymusic.ui.theme.AppPalette.dark = useDarkTheme
             com.mochyy.mochymusic.ui.theme.AppPalette.customBg = appearance.bgColorArgb.takeIf { it != 0 }?.let(::Color)
@@ -1370,9 +1375,18 @@ class MainActivity : ComponentActivity() {
 
                     // action feedback ("Added to Queue", "Undo"...) drops in over the sheets too
                     if (currentRoute != com.mochyy.mochymusic.ui.appearance.AppearanceEditorRoute) {
+                        val previewScreen = when {
+                            currentRoute?.contains("search", ignoreCase = true) == true -> com.mochyy.mochymusic.ui.appearance.PreviewScreen.SEARCH
+                            currentRoute?.contains("library", ignoreCase = true) == true -> com.mochyy.mochymusic.ui.appearance.PreviewScreen.LIBRARY
+                            currentRoute?.contains("playlist", ignoreCase = true) == true -> com.mochyy.mochymusic.ui.appearance.PreviewScreen.LIKED
+                            currentRoute?.contains("profile", ignoreCase = true) == true || currentRoute?.contains("settings", ignoreCase = true) == true -> com.mochyy.mochymusic.ui.appearance.PreviewScreen.PROFILE
+                            else -> com.mochyy.mochymusic.ui.appearance.PreviewScreen.HOME
+                        }
                         com.mochyy.mochymusic.ui.appearance.AppearanceAtmosphereOverlay(
-                            config = appearance,
+                            appearance = appearance,
                             accent = com.mochyy.mochymusic.ui.appearance.AppearanceStore.resolvedAccent(appearance, useDarkTheme, themeColor),
+                            isPlayer = playerBottomSheetState.isExpanded,
+                            currentScreen = if (playerBottomSheetState.isExpanded) com.mochyy.mochymusic.ui.appearance.PreviewScreen.PLAYER else previewScreen,
                         )
                     }
 

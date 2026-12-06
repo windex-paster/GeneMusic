@@ -1,9 +1,13 @@
 package com.mochyy.mochymusic.ui.appearance
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,800 +21,1207 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.Equalizer
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.LibraryMusic
-import androidx.compose.material.icons.rounded.MoreHoriz
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.QueueMusic
-import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.mochyy.mochymusic.R
-import com.mochyy.mochymusic.ui.theme.ClaudeSerif
-
-private val PreviewAccentSeed = Color(0xFFFF6A3D)
+import kotlin.math.sin
 
 @Composable
-internal fun AppearancePreviewPhone(
-    config: AppearanceConfig,
-    screen: PreviewScreenKind,
+fun AppearancePreviewPhone(
+    appearance: GeneAppearance,
+    screen: PreviewScreen,
     previewDark: Boolean,
+    hintText: String?,
+    onDismissHint: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val effectiveDark = when (config.themeMode) {
-        "DARK" -> true
-        "LIGHT" -> false
-        else -> previewDark
-    }
-    val bg = AppearanceStore.resolvedBackground(config, effectiveDark)
-    val surface = AppearanceStore.resolvedSurface(config, effectiveDark)
-    val ink = AppearanceStore.resolvedText(config, effectiveDark)
-    val accent = AppearanceStore.resolvedAccent(config, effectiveDark, PreviewAccentSeed)
-    val onAccent = if (accent.luminance() > 0.55f) Color.Black else Color.White
-    val fontFamily = when (config.fontPreset) {
-        "CLAUDE" -> ClaudeSerif
-        "MONO" -> FontFamily.Monospace
-        else -> FontFamily.SansSerif
-    }
-    val headingWeight = when (config.headingWeight) {
-        500 -> FontWeight.Medium
-        600 -> FontWeight.SemiBold
-        900 -> FontWeight.Black
-        else -> FontWeight.Bold
-    }
-    val bodyWeight = when (config.textWeight) {
-        300 -> FontWeight.Light
-        500 -> FontWeight.Medium
-        600 -> FontWeight.SemiBold
-        else -> FontWeight.Normal
-    }
-    val tracking = (config.letterSpacingPercent * 0.04f).sp
-    val textScale = (config.textScalePercent / 100f).coerceIn(0.85f, 1.2f)
-    val densityScale = (config.densityPercent / 100f).coerceIn(0.85f, 1.25f)
-    val coverRadius = (config.coverRadiusDp * 0.55f).dp
-    val cardRadius = (config.cardRadiusDp * 0.55f).dp
-    val btnRadius = (config.buttonRadiusDp * 0.55f).dp
+    val bg = AppearanceStore.resolvedBg(appearance, previewDark)
+    val surface = AppearanceStore.resolvedSurface(appearance, previewDark)
+    val text = AppearanceStore.resolvedText(appearance, previewDark)
+    val subText = AppearanceStore.resolvedSecondaryText(appearance, previewDark)
+    val accent = AppearanceStore.resolvedAccent(appearance, previewDark, Color(0xFF4C8DFF))
+    val border = AppearanceStore.resolvedBorder(appearance, previewDark)
 
-    val ctx = PreviewStyleCtx(
-        config = config,
-        dark = effectiveDark,
-        bg = bg,
-        surface = surface,
-        ink = ink,
-        accent = accent,
-        onAccent = onAccent,
-        fontFamily = fontFamily,
-        headingWeight = headingWeight,
-        bodyWeight = bodyWeight,
-        tracking = tracking,
-        textScale = textScale,
-        densityScale = densityScale,
-        coverRadius = coverRadius,
-        cardRadius = cardRadius,
-        btnRadius = btnRadius,
-    )
+    val headingFamily = remember(appearance.headingFont, appearance.customFontPath) {
+        AppearanceFonts.resolve(appearance.headingFont, appearance.customFontPath)
+    }
+    val bodyFamily = remember(appearance.bodyFont, appearance.customFontPath) {
+        AppearanceFonts.resolve(appearance.bodyFont, appearance.customFontPath)
+    }
+    val numFamily = remember(appearance.numbersFont, appearance.customFontPath) {
+        AppearanceFonts.resolve(appearance.numbersFont, appearance.customFontPath)
+    }
+    val cardShape = edgeShapeFor(appearance, appearance.cornerRadiusDp.coerceAtMost(24))
+    val coverShape = when (appearance.coverMaskShape) {
+        "RECT" -> when (appearance.coverCornerStyle) {
+            "SHARP" -> RoundedCornerShape(2.dp)
+            "CIRCLE" -> CircleShape
+            else -> RoundedCornerShape(appearance.coverRadiusDp.coerceIn(0, 26).dp)
+        }
+        else -> maskShapeFor(appearance.coverMaskShape, appearance.coverRadiusDp)
+    }
 
-    val phoneShape = RoundedCornerShape(26.dp)
     Box(
         modifier = modifier
-            .aspectRatio(0.47f)
-            .clip(phoneShape)
-            .border(1.2.dp, Color.White.copy(alpha = 0.14f), phoneShape),
+            .clip(RoundedCornerShape(26.dp))
+            .background(bg)
+            .border(1.5.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(26.dp)),
     ) {
-        AppearanceBackgroundLayer(config = config, dark = effectiveDark, accentSeed = PreviewAccentSeed)
+        // Atmosphere / Texture / Sky / Horizon / Decorations / Particles overlay
+        AppearanceAtmosphereOverlay(
+            appearance = appearance,
+            accent = accent,
+            isPlayer = screen == PreviewScreen.PLAYER || screen == PreviewScreen.LYRICS,
+            currentScreen = screen,
+        )
 
-        Column(Modifier.fillMaxSize()) {
-            // Subtle status bar spacing inside phone mockup
-            Spacer(Modifier.height(10.dp))
-            Box(Modifier.weight(1f).fillMaxWidth()) {
-                when (screen) {
-                    PreviewScreenKind.HOME -> PreviewHome(ctx)
-                    PreviewScreenKind.SEARCH -> PreviewSearch(ctx)
-                    PreviewScreenKind.LIBRARY -> PreviewLibrary(ctx)
-                    PreviewScreenKind.PLAYLIST -> PreviewPlaylist(ctx)
-                    PreviewScreenKind.PROFILE -> PreviewProfile(ctx)
-                    PreviewScreenKind.PLAYER -> PreviewPlayer(ctx)
-                    PreviewScreenKind.LYRICS -> PreviewLyrics(ctx)
-                    PreviewScreenKind.SHOWCASE -> PreviewShowcase(ctx)
+        Column(modifier = Modifier.fillMaxSize()) {
+            // Tiny realistic status bar
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "21:44",
+                    color = text.copy(alpha = 0.78f),
+                    fontSize = 9.sp,
+                    fontFamily = numFamily,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Box(
+                    modifier = Modifier
+                        .width(34.dp)
+                        .height(5.dp)
+                        .clip(CircleShape)
+                        .background(text.copy(alpha = 0.16f)),
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(5.dp).clip(CircleShape).background(accent))
+                    Text("87%", color = text.copy(alpha = 0.78f), fontSize = 8.sp, fontFamily = numFamily)
                 }
             }
-            if (screen != PreviewScreenKind.PLAYER && screen != PreviewScreenKind.LYRICS) {
-                PreviewMiniPlayer(ctx)
-                PreviewBottomNav(ctx, active = screen)
+
+            // Screen Body
+            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                when (screen) {
+                    PreviewScreen.HOME -> PreviewHome(appearance, surface, text, subText, accent, border, cardShape, coverShape, headingFamily, bodyFamily, numFamily)
+                    PreviewScreen.SEARCH -> PreviewSearch(appearance, surface, text, subText, accent, border, cardShape, coverShape, headingFamily, bodyFamily)
+                    PreviewScreen.LIBRARY -> PreviewLibrary(appearance, surface, text, subText, accent, border, cardShape, coverShape, headingFamily, bodyFamily, numFamily)
+                    PreviewScreen.LIKED -> PreviewLiked(appearance, surface, text, subText, accent, border, cardShape, coverShape, headingFamily, bodyFamily, numFamily)
+                    PreviewScreen.PROFILE -> PreviewProfile(appearance, surface, text, subText, accent, border, cardShape, headingFamily, bodyFamily, numFamily)
+                    PreviewScreen.PLAYER -> PreviewPlayer(appearance, bg, surface, text, subText, accent, border, headingFamily, bodyFamily, numFamily)
+                    PreviewScreen.LYRICS -> PreviewLyrics(appearance, bg, text, accent)
+                    PreviewScreen.SHOWCASE -> PreviewShowcase(appearance, surface, text, subText, accent, border, cardShape, headingFamily, bodyFamily, numFamily)
+                }
+            }
+
+            // Mini-player + Bottom Navigation on non-fullscreen screens
+            if (screen != PreviewScreen.PLAYER && screen != PreviewScreen.LYRICS) {
+                PreviewMiniPlayer(appearance, surface, text, subText, accent, border, bodyFamily)
+                PreviewBottomNav(appearance, surface, text, subText, accent, border, bodyFamily, activeScreen = screen)
             }
         }
 
-        AppearanceAtmosphereOverlay(config = config, accent = accent)
-    }
-}
-
-private data class PreviewStyleCtx(
-    val config: AppearanceConfig,
-    val dark: Boolean,
-    val bg: Color,
-    val surface: Color,
-    val ink: Color,
-    val accent: Color,
-    val onAccent: Color,
-    val fontFamily: FontFamily,
-    val headingWeight: FontWeight,
-    val bodyWeight: FontWeight,
-    val tracking: androidx.compose.ui.unit.TextUnit,
-    val textScale: Float,
-    val densityScale: Float,
-    val coverRadius: Dp,
-    val cardRadius: Dp,
-    val btnRadius: Dp,
-) {
-    fun heading(text: String): String = if (config.uppercaseHeadings) text.uppercase() else text
-
-    fun surfaceModifier(radius: Dp = cardRadius): Modifier {
-        val shape = RoundedCornerShape(radius)
-        return when (config.surfaceMaterial) {
-            "GLASS" -> Modifier
-                .clip(shape)
-                .background(surface.copy(alpha = if (dark) 0.42f else 0.65f))
-                .border(0.75.dp, ink.copy(alpha = 0.16f), shape)
-            "PAPER" -> Modifier
-                .clip(shape)
-                .background(if (dark) Color(0xFF1F1E1C) else Color(0xFFF7F4EE))
-                .border(0.5.dp, ink.copy(alpha = 0.08f), shape)
-            "METAL" -> Modifier
-                .clip(shape)
-                .background(
-                    Brush.linearGradient(
-                        listOf(
-                            surface.copy(alpha = 0.95f),
-                            if (dark) Color(0xFF2D2E34) else Color(0xFFE2E4EA),
-                            surface.copy(alpha = 0.9f),
-                        )
-                    )
+        // Contextual floating tooltip bubble (matches video 72s, 780s, 1224s, 1344s, 1392s, 1440s)
+        AnimatedVisibility(
+            visible = !hintText.isNullOrBlank(),
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = 24.dp, start = 10.dp, end = 10.dp),
+        ) {
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Color(0xE6141418))
+                    .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(14.dp))
+                    .clickable { onDismissHint() }
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    text = hintText.orEmpty(),
+                    color = Color.White.copy(alpha = 0.92f),
+                    fontSize = 10.sp,
+                    lineHeight = 13.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
                 )
-                .border(0.8.dp, ink.copy(alpha = 0.2f), shape)
-            else -> Modifier.clip(shape).background(surface)
-        }
-    }
-}
-
-@Composable
-private fun PreviewDivider(ctx: PreviewStyleCtx) {
-    when (ctx.config.dividerStyle) {
-        "LINE" -> Box(Modifier.fillMaxWidth().height(0.6.dp).background(ctx.ink.copy(alpha = 0.12f)))
-        "DOTS" -> Canvas(Modifier.fillMaxWidth().height(4.dp)) {
-            var x = 2f
-            while (x < size.width) {
-                drawCircle(ctx.ink.copy(alpha = 0.2f), radius = 1f, center = Offset(x, size.height / 2f))
-                x += 8f
+                Icon(
+                    Icons.Rounded.Close,
+                    contentDescription = null,
+                    tint = Color.White.copy(alpha = 0.55f),
+                    modifier = Modifier.size(12.dp),
+                )
             }
         }
-        else -> Spacer(Modifier.height(2.dp))
     }
 }
 
+private fun Modifier.surfaceStyled(
+    appearance: GeneAppearance,
+    surface: Color,
+    border: Color,
+    shape: Shape,
+): Modifier {
+    val bgCol = when (appearance.surfaceMaterial) {
+        "GLASS" -> surface.copy(alpha = 0.42f)
+        "OUTLINE" -> Color.Transparent
+        "PAPER" -> surface.copy(alpha = 0.96f)
+        "METAL" -> surface.copy(alpha = 0.85f)
+        else -> surface.copy(alpha = 0.86f)
+    }
+    val elev = if (appearance.shadowEnabled) (appearance.shadowStrength * 8f + appearance.volumeDepth * 6f).dp else 0.dp
+    val borderWidth = if (appearance.surfaceMaterial == "OUTLINE") 1.2.dp else (0.6f + appearance.edgeHighlight * 0.9f).dp
+    val mod = this
+        .then(if (elev > 0.5.dp) Modifier.shadow(elev, shape, clip = false) else Modifier)
+        .clip(shape)
+        .background(
+            if (appearance.surfaceMaterial == "METAL") {
+                Brush.linearGradient(
+                    listOf(
+                        bgCol.copy(alpha = 0.95f),
+                        Color.White.copy(alpha = 0.14f * appearance.lightStrength),
+                        bgCol.copy(alpha = 0.85f),
+                    ),
+                )
+            } else {
+                Brush.verticalGradient(listOf(bgCol, bgCol))
+            },
+        )
+        .border(borderWidth, border, shape)
+    return mod
+}
+
 @Composable
-private fun PreviewHome(ctx: PreviewStyleCtx) {
-    val gap = (6f * ctx.densityScale).dp
+private fun PreviewHome(
+    a: GeneAppearance,
+    surface: Color,
+    text: Color,
+    subText: Color,
+    accent: Color,
+    border: Color,
+    cardShape: Shape,
+    coverShape: Shape,
+    headingFamily: androidx.compose.ui.text.font.FontFamily,
+    bodyFamily: androidx.compose.ui.text.font.FontFamily,
+    numFamily: androidx.compose.ui.text.font.FontFamily,
+) {
+    val pad = when (a.screenMarginMode) {
+        "COMPACT" -> 7.dp
+        "WIDE" -> 14.dp
+        else -> 10.dp
+    }
+    val gap = (7f * a.density).dp
+    val hidden = remember(a.homeSectionsHidden) { a.homeSectionsHidden.split(",").filter { it.isNotBlank() }.toSet() }
+    val sections = remember(a.homeSectionsOrder) { a.homeSectionsOrder.split(",").filter { it.isNotBlank() } }
+
     Column(
-        modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp),
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = pad, vertical = 4.dp),
         verticalArrangement = Arrangement.spacedBy(gap),
     ) {
-        if (ctx.config.homeHeroStyle != "NONE") {
-            val heroHeight = when (ctx.config.homeHeroStyle) {
+        if (a.homeShowGreeting) {
+            val greet = when (a.homeGreetingStyle) {
+                "MINIMAL" -> "GeneMusic"
+                "PERSONAL" -> "Добрый вечер, слушатель"
+                else -> "Главная"
+            }
+            Text(
+                text = AppearanceFonts.applyCase(greet, a.headingCase),
+                color = text,
+                fontFamily = headingFamily,
+                fontWeight = AppearanceFonts.adjustedWeight(FontWeight.Bold, a.headingWeightDelta),
+                fontSize = (15f * a.textScale).sp,
+                letterSpacing = a.headingTracking.em,
+            )
+        }
+
+        if (a.homeHeroStyle != "NONE") {
+            val heroH = when (a.homeHeroStyle) {
                 "FULLSCREEN" -> 110.dp
-                "FULL" -> 82.dp
-                else -> 54.dp
+                "COMPACT" -> 52.dp
+                else -> 76.dp
             }
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(heroHeight)
-                    .then(ctx.surfaceModifier(ctx.cardRadius))
+                    .height(heroH)
+                    .surfaceStyled(a, surface, border, cardShape)
                     .background(
-                        Brush.verticalGradient(
-                            listOf(ctx.accent.copy(alpha = 0.35f), ctx.surface.copy(alpha = 0.45f))
-                        )
+                        Brush.horizontalGradient(
+                            listOf(accent.copy(alpha = 0.42f), Color(0xFF141826).copy(alpha = 0.85f)),
+                        ),
                     )
                     .padding(10.dp),
-                contentAlignment = Alignment.Center,
             ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Box(Modifier.size(16.dp).clip(CircleShape).background(ctx.accent), contentAlignment = Alignment.Center) {
-                            Icon(Icons.Rounded.PlayArrow, null, tint = ctx.onAccent, modifier = Modifier.size(11.dp))
-                        }
-                        Text(
-                            ctx.heading("Рекомендации"),
-                            fontFamily = ctx.fontFamily,
-                            fontWeight = ctx.headingWeight,
-                            letterSpacing = ctx.tracking,
-                            fontSize = (11f * ctx.textScale).sp,
-                            color = ctx.ink,
-                            maxLines = 1,
-                        )
-                    }
-                    if (ctx.config.showGreeting && ctx.config.homeHeroStyle != "COMPACT") {
-                        Spacer(Modifier.height(3.dp))
-                        Text(
-                            "Поток по твоим вкусам",
-                            fontFamily = ctx.fontFamily,
-                            fontWeight = ctx.bodyWeight,
-                            fontSize = (7.5f * ctx.textScale).sp,
-                            color = ctx.ink.copy(alpha = 0.65f),
-                            maxLines = 1,
-                        )
-                    }
-                }
-            }
-        }
-
-        Text(
-            ctx.heading("В топе чартов"),
-            fontFamily = ctx.fontFamily,
-            fontWeight = ctx.headingWeight,
-            letterSpacing = ctx.tracking,
-            fontSize = (10f * ctx.textScale).sp,
-            color = ctx.ink,
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(7.dp), modifier = Modifier.fillMaxWidth()) {
-            PreviewTileCard(ctx, "Понравившиеся", "36 треков", useLikedArt = true, modifier = Modifier.weight(1f))
-            PreviewTileCard(ctx, "Чёрный воз", "Баста", useLikedArt = false, modifier = Modifier.weight(1f))
-        }
-        PreviewDivider(ctx)
-        PreviewTrackMiniRow(ctx, "Моя игра (feat. Guf)", "Баста")
-        PreviewDivider(ctx)
-        PreviewTrackMiniRow(ctx, "Солнца не видно", "Баста, Бумбокс")
-    }
-}
-
-@Composable
-private fun PreviewTileCard(
-    ctx: PreviewStyleCtx,
-    title: String,
-    subtitle: String,
-    useLikedArt: Boolean,
-    modifier: Modifier = Modifier,
-) {
-    Column(modifier = modifier) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(1f)
-                .clip(RoundedCornerShape(ctx.coverRadius))
-                .background(ctx.accent.copy(alpha = 0.25f)),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (useLikedArt) {
-                Image(
-                    painter = painterResource(R.drawable.liked_cover_art),
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
+                Row(
                     modifier = Modifier.fillMaxSize(),
-                )
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = AppearanceFonts.applyCase("Моя волна", a.headingCase),
+                            color = Color.White,
+                            fontFamily = headingFamily,
+                            fontWeight = AppearanceFonts.adjustedWeight(FontWeight.Bold, a.headingWeightDelta),
+                            fontSize = (12f * a.textScale).sp,
+                        )
+                        if (a.homeHeroStyle != "COMPACT") {
+                            Text(
+                                text = when (a.homeHeroInside) {
+                                    "CLOUD" -> "Облако частиц"
+                                    "COVER" -> "По вашим трекам"
+                                    "BG" -> "Чистый поток"
+                                    else -> "Бесконечный микс"
+                                },
+                                color = Color.White.copy(alpha = 0.72f),
+                                fontFamily = bodyFamily,
+                                fontSize = (9f * a.textScale).sp,
+                            )
+                        }
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(if (a.homeHeroStyle == "COMPACT") 26.dp else 34.dp)
+                            .clip(CircleShape)
+                            .background(accent),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(Icons.Rounded.PlayArrow, null, tint = Color.White, modifier = Modifier.size(18.dp))
+                    }
+                }
+            }
+        }
+
+        sections.filter { it !in hidden }.take(4).forEach { sec ->
+            val title = when (sec) {
+                "yours" -> "Твоё"
+                "quick" -> "Быстрый доступ"
+                "sotd" -> "Песня дня"
+                "time" -> "Время в музыке"
+                "now" -> "Сейчас слушают"
+                "chart" -> "В топе чартов"
+                "history" -> "История"
+                "releases" -> "Новые релизы"
+                "artists" -> "Артисты"
+                else -> sec
+            }
+            Text(
+                text = AppearanceFonts.applyCase(title, a.headingCase),
+                color = text,
+                fontFamily = headingFamily,
+                fontWeight = AppearanceFonts.adjustedWeight(FontWeight.SemiBold, a.headingWeightDelta),
+                fontSize = (11f * a.textScale).sp,
+                letterSpacing = a.headingTracking.em,
+            )
+            if (sec == "chart" || sec == "history") {
+                PreviewTrackRow("Весь этот мир", "Космонавтов нет", "3:41", 1, a, surface, text, subText, accent, border, cardShape, coverShape, bodyFamily, numFamily)
             } else {
-                Box(
-                    Modifier
-                        .fillMaxSize()
-                        .background(Brush.linearGradient(listOf(ctx.accent.copy(alpha = 0.65f), ctx.surface))),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(Icons.Rounded.LibraryMusic, null, tint = ctx.ink.copy(alpha = 0.7f), modifier = Modifier.size(18.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                    listOf("Ночной драйв" to Color(0xFF3949AB), "Эхо города" to Color(0xFF00897B), "Синт-волна" to Color(0xFF8E24AA)).forEach { (name, c) ->
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .surfaceStyled(a, surface, border, cardShape)
+                                .padding(5.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .aspectRatio(1f)
+                                    .clip(coverShape)
+                                    .background(Brush.linearGradient(listOf(c, accent.copy(alpha = 0.7f)))),
+                            )
+                            Text(
+                                name,
+                                color = text,
+                                fontFamily = bodyFamily,
+                                fontSize = (8.5f * a.textScale).sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
                 }
             }
         }
-        Spacer(Modifier.height(3.dp))
-        Text(title, fontFamily = ctx.fontFamily, fontWeight = ctx.headingWeight, fontSize = (8f * ctx.textScale).sp, color = ctx.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(subtitle, fontFamily = ctx.fontFamily, fontWeight = ctx.bodyWeight, fontSize = (6.8f * ctx.textScale).sp, color = ctx.ink.copy(alpha = 0.6f), maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
 @Composable
-private fun PreviewTrackMiniRow(ctx: PreviewStyleCtx, title: String, artist: String) {
-    val rowPad = (3f * (ctx.config.rowHeightPercent / 100f)).dp
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.fillMaxWidth().padding(vertical = rowPad),
+private fun PreviewSearch(
+    a: GeneAppearance,
+    surface: Color,
+    text: Color,
+    subText: Color,
+    accent: Color,
+    border: Color,
+    cardShape: Shape,
+    coverShape: Shape,
+    headingFamily: androidx.compose.ui.text.font.FontFamily,
+    bodyFamily: androidx.compose.ui.text.font.FontFamily,
+) {
+    Column(
+        modifier = Modifier.fillMaxSize().padding(10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Box(
-            Modifier
-                .size(22.dp)
-                .clip(RoundedCornerShape((ctx.config.coverRadiusDp * 0.35f).dp))
-                .background(ctx.accent.copy(alpha = 0.32f)),
-        )
-        Spacer(Modifier.width(6.dp))
-        Column(Modifier.weight(1f)) {
-            Text(title, fontFamily = ctx.fontFamily, fontWeight = ctx.headingWeight, fontSize = (8.2f * ctx.textScale).sp, color = ctx.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(artist, fontFamily = ctx.fontFamily, fontWeight = ctx.bodyWeight, fontSize = (6.8f * ctx.textScale).sp, color = ctx.ink.copy(alpha = 0.6f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        Icon(Icons.Rounded.MoreHoriz, null, tint = ctx.ink.copy(alpha = 0.5f), modifier = Modifier.size(12.dp))
-    }
-}
-
-@Composable
-private fun PreviewSearch(ctx: PreviewStyleCtx) {
-    Column(Modifier.fillMaxSize().padding(horizontal = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Поиск", color = text, fontFamily = headingFamily, fontWeight = FontWeight.Bold, fontSize = (15f * a.textScale).sp)
         Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth().height(26.dp).then(ctx.surfaceModifier(ctx.btnRadius)).padding(horizontal = 8.dp),
-        ) {
-            Icon(Icons.Rounded.Search, null, tint = ctx.ink.copy(alpha = 0.5f), modifier = Modifier.size(12.dp))
-            Spacer(Modifier.width(5.dp))
-            Text("Поиск треков...", fontFamily = ctx.fontFamily, fontSize = (8f * ctx.textScale).sp, color = ctx.ink.copy(alpha = 0.5f))
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-            listOf("Всё", "Треки", "Артисты").forEachIndexed { idx, chip ->
-                Box(
-                    Modifier
-                        .clip(RoundedCornerShape(ctx.btnRadius))
-                        .background(if (idx == 0) ctx.accent else ctx.surface)
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
-                ) {
-                    Text(chip, fontFamily = ctx.fontFamily, fontSize = (7.2f * ctx.textScale).sp, color = if (idx == 0) ctx.onAccent else ctx.ink)
-                }
-            }
-        }
-        PreviewTrackMiniRow(ctx, "Солнца не видно", "Баста, Бумбокс")
-        PreviewDivider(ctx)
-        PreviewTrackMiniRow(ctx, "Моя игра", "Баста, Guf")
-        PreviewDivider(ctx)
-        PreviewTrackMiniRow(ctx, "Сансара", "Баста")
-    }
-}
-
-@Composable
-private fun PreviewLibrary(ctx: PreviewStyleCtx) {
-    Column(Modifier.fillMaxSize().padding(horizontal = 10.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-        Text(ctx.heading("Медиатека"), fontFamily = ctx.fontFamily, fontWeight = ctx.headingWeight, letterSpacing = ctx.tracking, fontSize = (11f * ctx.textScale).sp, color = ctx.ink)
-        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(44.dp)
-                .then(ctx.surfaceModifier(ctx.cardRadius))
-                .padding(horizontal = 8.dp),
-            contentAlignment = Alignment.CenterStart,
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Image(
-                    painter = painterResource(R.drawable.liked_cover_art),
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.size(30.dp).clip(RoundedCornerShape(ctx.coverRadius)),
+                .then(
+                    if (a.fieldStyle == "LINE") Modifier.border(1.dp, border, RoundedCornerShape(4.dp))
+                    else Modifier.surfaceStyled(a, surface, border, cardShape)
                 )
-                Spacer(Modifier.width(8.dp))
-                Column(Modifier.weight(1f)) {
-                    Text("Понравившиеся", fontFamily = ctx.fontFamily, fontWeight = ctx.headingWeight, fontSize = (8.5f * ctx.textScale).sp, color = ctx.ink)
-                    Text("36 треков", fontFamily = ctx.fontFamily, fontSize = (6.8f * ctx.textScale).sp, color = ctx.ink.copy(alpha = 0.6f))
-                }
-                Box(Modifier.size(20.dp).clip(CircleShape).background(ctx.accent), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Rounded.PlayArrow, null, tint = ctx.onAccent, modifier = Modifier.size(13.dp))
+                .padding(horizontal = 10.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(Icons.Rounded.Search, null, tint = subText, modifier = Modifier.size(13.dp))
+            Text("Треки, артисты, тексты...", color = subText, fontFamily = bodyFamily, fontSize = (9.5f * a.textScale).sp)
+        }
+        val genres = listOf("Инди" to Color(0xFF5C6BC0), "Электроника" to Color(0xFF26A69A), "Рок" to Color(0xFFEF5350), "Чилл" to Color(0xFFAB47BC))
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+            genres.take(2).forEach { (g, c) ->
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(44.dp)
+                        .clip(cardShape)
+                        .background(Brush.linearGradient(listOf(c.copy(alpha = 0.85f), c.copy(alpha = 0.45f))))
+                        .padding(8.dp),
+                    contentAlignment = Alignment.BottomStart,
+                ) {
+                    Text(g, color = Color.White, fontFamily = headingFamily, fontWeight = FontWeight.Bold, fontSize = (10f * a.textScale).sp)
                 }
             }
         }
-        if (ctx.config.libraryLayout == "GRID") {
-            val cols = when (ctx.config.libraryCardSize) {
-                "SMALL" -> 3
-                "LARGE" -> 1
-                else -> 2
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+            genres.drop(2).forEach { (g, c) ->
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(44.dp)
+                        .clip(cardShape)
+                        .background(Brush.linearGradient(listOf(c.copy(alpha = 0.85f), c.copy(alpha = 0.45f))))
+                        .padding(8.dp),
+                    contentAlignment = Alignment.BottomStart,
+                ) {
+                    Text(g, color = Color.White, fontFamily = headingFamily, fontWeight = FontWeight.Bold, fontSize = (10f * a.textScale).sp)
+                }
             }
+        }
+        Text("Недавние", color = subText, fontFamily = bodyFamily, fontSize = (9f * a.textScale).sp)
+        PreviewTrackRow("Северное сияние", "M83", "4:12", 1, a, surface, text, subText, accent, border, cardShape, coverShape, bodyFamily, bodyFamily)
+    }
+}
+
+@Composable
+private fun PreviewLibrary(
+    a: GeneAppearance,
+    surface: Color,
+    text: Color,
+    subText: Color,
+    accent: Color,
+    border: Color,
+    cardShape: Shape,
+    coverShape: Shape,
+    headingFamily: androidx.compose.ui.text.font.FontFamily,
+    bodyFamily: androidx.compose.ui.text.font.FontFamily,
+    numFamily: androidx.compose.ui.text.font.FontFamily,
+) {
+    val hidden = remember(a.libTabsHidden) { a.libTabsHidden.split(",").filter { it.isNotBlank() }.toSet() }
+    val tabs = remember(a.libTabsOrder) { a.libTabsOrder.split(",").filter { it.isNotBlank() && it !in hidden } }
+    Column(
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(10.dp),
+        verticalArrangement = Arrangement.spacedBy(7.dp),
+    ) {
+        Text("Медиатека", color = text, fontFamily = headingFamily, fontWeight = FontWeight.Bold, fontSize = (15f * a.textScale).sp)
+        Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            tabs.take(4).forEachIndexed { idx, t ->
+                val lbl = when (t) {
+                    "playlists" -> "Плейлисты"
+                    "albums" -> "Альбомы"
+                    "artists" -> "Артисты"
+                    "downloads" -> "Скачано"
+                    "local" -> "Локальные"
+                    else -> "История"
+                }
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(if (idx == 0) accent else surface.copy(alpha = 0.8f))
+                        .padding(horizontal = 7.dp, vertical = 4.dp),
+                ) {
+                    Text(lbl, color = if (idx == 0) Color.White else text, fontFamily = bodyFamily, fontSize = (8f * a.textScale).sp)
+                }
+            }
+        }
+        val tracks = listOf(
+            Triple("Весь этот мир", "Космонавтов нет", "3:41"),
+            Triple("Ночной экспресс", "Электрофорез", "4:08"),
+            Triple("Стеклянный лес", "Молчат Дома", "3:22"),
+            Triple("Тихий океан", "Свидание", "2:57"),
+        )
+        if (a.libViewMode == "GRID") {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                repeat(cols) { i ->
-                    PreviewTileCard(ctx, if (i == 0) "Скачанное" else "Рэп", "${12 + i * 7} треков", useLikedArt = false, modifier = Modifier.weight(1f))
+                tracks.take(2).forEachIndexed { i, (t, ar, _) ->
+                    Column(
+                        modifier = Modifier.weight(1f).surfaceStyled(a, surface, border, cardShape).padding(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Box(
+                            Modifier.fillMaxWidth().aspectRatio(1f).clip(coverShape)
+                                .background(if (i == 0) accent.copy(alpha = 0.65f) else Color(0xFF7E57C2)),
+                        )
+                        Text(t, color = text, fontFamily = bodyFamily, fontSize = (9f * a.textScale).sp, maxLines = 1)
+                        Text(ar, color = subText, fontFamily = bodyFamily, fontSize = (7.5f * a.textScale).sp, maxLines = 1)
+                    }
                 }
             }
         } else {
-            PreviewTrackMiniRow(ctx, "Скачанное", "58 треков")
-            PreviewDivider(ctx)
-            PreviewTrackMiniRow(ctx, "История", "158 треков")
-            PreviewDivider(ctx)
-            PreviewTrackMiniRow(ctx, "Рэп", "37 треков")
+            tracks.forEachIndexed { i, (t, ar, dur) ->
+                PreviewTrackRow(t, ar, dur, i + 1, a, surface, text, subText, accent, border, cardShape, coverShape, bodyFamily, numFamily)
+            }
         }
     }
 }
 
 @Composable
-private fun PreviewPlaylist(ctx: PreviewStyleCtx) {
-    Column(Modifier.fillMaxSize().padding(horizontal = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+private fun PreviewLiked(
+    a: GeneAppearance,
+    surface: Color,
+    text: Color,
+    subText: Color,
+    accent: Color,
+    border: Color,
+    cardShape: Shape,
+    coverShape: Shape,
+    headingFamily: androidx.compose.ui.text.font.FontFamily,
+    bodyFamily: androidx.compose.ui.text.font.FontFamily,
+    numFamily: androidx.compose.ui.text.font.FontFamily,
+) {
+    Column(
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        // Playlist Header with frame & decorations (Category 28: Шапки)
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(86.dp)
-                .clip(RoundedCornerShape(ctx.coverRadius))
-                .background(ctx.surface),
-            contentAlignment = Alignment.Center,
+                .clip(cardShape)
+                .background(
+                    when (a.libHeaderStyle) {
+                        "NONE" -> surface.copy(alpha = 0.4f)
+                        "AURA" -> accent.copy(alpha = 0.25f)
+                        else -> Color(0xFF0E1B36)
+                    },
+                )
+                .then(
+                    when (a.playlistHeaderFrame) {
+                        "CELL", "DOUBLE" -> Modifier.border(a.playlistHeaderFrameWidth.dp, accent.copy(alpha = 0.8f), cardShape)
+                        "NEON" -> Modifier.border((a.playlistHeaderFrameWidth + 1).dp, accent, cardShape)
+                        else -> Modifier.border(0.8.dp, border, cardShape)
+                    },
+                )
+                .padding(10.dp),
         ) {
-            Image(
-                painter = painterResource(R.drawable.liked_cover_art),
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-            )
-        }
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.weight(1f)) {
-                Text(ctx.heading("Мне нравится"), fontFamily = ctx.fontFamily, fontWeight = ctx.headingWeight, letterSpacing = ctx.tracking, fontSize = (10.5f * ctx.textScale).sp, color = ctx.ink)
-                Text("36 треков • 2 ч 19 мин", fontFamily = ctx.fontFamily, fontSize = (6.8f * ctx.textScale).sp, color = ctx.ink.copy(alpha = 0.6f))
+            if (a.playlistHeaderDecor != "NONE") {
+                Canvas(modifier = Modifier.matchParentSize()) {
+                    val c = when (a.playlistHeaderDecor) {
+                        "SNOW_CAPS" -> Color.White.copy(alpha = 0.7f)
+                        "GARLAND" -> Color(0xFFFFD54F).copy(alpha = 0.8f)
+                        else -> Color(0xFF4CAF50).copy(alpha = 0.7f)
+                    }
+                    drawRect(c, Offset.Zero, androidx.compose.ui.geometry.Size(size.width, 5.dp.toPx()))
+                }
             }
-            Box(Modifier.size(22.dp).clip(CircleShape).background(ctx.accent), contentAlignment = Alignment.Center) {
-                Icon(Icons.Rounded.PlayArrow, null, tint = ctx.onAccent, modifier = Modifier.size(14.dp))
-            }
-        }
-        PreviewDivider(ctx)
-        PreviewTrackMiniRow(ctx, "Моя игра", "Баста")
-        PreviewDivider(ctx)
-        PreviewTrackMiniRow(ctx, "Чёрный воз", "Ноггано")
-    }
-}
-
-@Composable
-private fun PreviewProfile(ctx: PreviewStyleCtx) {
-    Column(
-        Modifier.fillMaxSize().padding(horizontal = 10.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(7.dp),
-    ) {
-        Spacer(Modifier.height(4.dp))
-        Box(
-            Modifier.size(44.dp).clip(CircleShape).background(ctx.accent.copy(alpha = 0.3f)),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(Icons.Rounded.Person, null, tint = ctx.ink, modifier = Modifier.size(24.dp))
-        }
-        Text(ctx.heading("GeneMusic"), fontFamily = ctx.fontFamily, fontWeight = ctx.headingWeight, letterSpacing = ctx.tracking, fontSize = (11.5f * ctx.textScale).sp, color = ctx.ink)
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-            Box(
-                Modifier.weight(1f).height(22.dp).clip(RoundedCornerShape(ctx.btnRadius)).background(ctx.accent),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text("Профиль", fontFamily = ctx.fontFamily, fontWeight = FontWeight.SemiBold, fontSize = (7.2f * ctx.textScale).sp, color = ctx.onAccent)
-            }
-            Box(
-                Modifier.weight(1f).height(22.dp).then(ctx.surfaceModifier(ctx.btnRadius)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text("Оформление", fontFamily = ctx.fontFamily, fontSize = (7.2f * ctx.textScale).sp, color = ctx.ink)
-            }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-            listOf("17 ч" to "Время", "158" to "Треков", "33" to "Артиста").forEach { (num, lbl) ->
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.weight(1f).then(ctx.surfaceModifier(ctx.cardRadius)).padding(vertical = 6.dp),
-                ) {
-                    Text(num, fontFamily = ctx.fontFamily, fontWeight = ctx.headingWeight, fontSize = (9.5f * ctx.textScale).sp, color = ctx.ink)
-                    Text(lbl, fontFamily = ctx.fontFamily, fontSize = (6.2f * ctx.textScale).sp, color = ctx.ink.copy(alpha = 0.6f))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Image(
+                    painter = painterResource(R.drawable.liked_cover_art),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.size((48f * a.libHeaderIconScale).coerceIn(34f, 64f).dp).clip(coverShape),
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("Мне нравится", color = Color.White, fontFamily = headingFamily, fontWeight = FontWeight.Bold, fontSize = (13f * a.textScale).sp)
+                    Text("128 треков · 7 ч 14 мин", color = Color.White.copy(alpha = 0.7f), fontFamily = numFamily, fontSize = (8.5f * a.textScale).sp)
                 }
             }
         }
+        PreviewTrackRow("Midnight City", "M83", "4:03", 1, a, surface, text, subText, accent, border, cardShape, coverShape, bodyFamily, numFamily)
+        PreviewTrackRow("Nightcall", "Kavinsky", "4:18", 2, a, surface, text, subText, accent, border, cardShape, coverShape, bodyFamily, numFamily)
+        PreviewTrackRow("After Dark", "Mr.Kitty", "4:19", 3, a, surface, text, subText, accent, border, cardShape, coverShape, bodyFamily, numFamily)
     }
 }
 
 @Composable
-private fun PreviewPlayer(ctx: PreviewStyleCtx) {
-    val playerBg = when (ctx.config.playerBackdrop) {
-        "NONE" -> Brush.verticalGradient(listOf(Color(0xFF0A0A0A), Color(0xFF0A0A0A)))
-        "COLOR" -> Brush.verticalGradient(listOf(Color(0xFF3A2814), Color(0xFF3A2814)))
-        "COMBINED" -> Brush.linearGradient(listOf(Color(0xFF4A3118), Color(0xFF060606), Color(0xFF2B1C0E)))
-        "COVER" -> Brush.verticalGradient(listOf(ctx.accent.copy(alpha = 0.5f), Color(0xFF09090B)))
-        else -> Brush.verticalGradient(listOf(Color(0xFF4A3318), Color(0xFF23180C), Color(0xFF050505)))
-    }
-    val align = when (ctx.config.playerTitleAlign) {
-        "CENTER" -> TextAlign.Center
-        "END" -> TextAlign.End
-        else -> TextAlign.Start
+private fun PreviewProfile(
+    a: GeneAppearance,
+    surface: Color,
+    text: Color,
+    subText: Color,
+    accent: Color,
+    border: Color,
+    cardShape: Shape,
+    headingFamily: androidx.compose.ui.text.font.FontFamily,
+    bodyFamily: androidx.compose.ui.text.font.FontFamily,
+    numFamily: androidx.compose.ui.text.font.FontFamily,
+) {
+    val numText = when (a.numberFormat) {
+        "SHORT" -> "12,3 тыс."
+        "COMPACT" -> "12345"
+        else -> "12 345"
     }
     Column(
-        modifier = Modifier.fillMaxSize().background(playerBg).padding(horizontal = 12.dp, vertical = 6.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-            Text("⌄", color = Color.White, fontSize = 11.sp)
-            Text("Понравившиеся", color = Color.White, fontSize = 7.5.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center, modifier = Modifier.weight(1f), maxLines = 1)
-            Icon(Icons.Rounded.MoreHoriz, null, tint = Color.White, modifier = Modifier.size(11.dp))
-        }
-        Spacer(Modifier.weight(1f))
-        val coverFraction = ctx.config.playerCoverScale.coerceIn(0.54f, 0.86f)
-        val coverShape = RoundedCornerShape((ctx.config.coverRadiusDp * 0.7f).dp)
-        val frameMod = when (ctx.config.playerCoverFrame) {
-            "THIN" -> Modifier.border(ctx.config.playerCoverFrameWidth.dp, Color.White.copy(alpha = 0.45f), coverShape)
-            "GLOW" -> Modifier.border((ctx.config.playerCoverFrameWidth + 1).dp, ctx.accent.copy(alpha = 0.85f), coverShape)
-            "DOUBLE" -> Modifier.border(ctx.config.playerCoverFrameWidth.dp, Color.White.copy(alpha = 0.7f), coverShape).padding(3.dp)
-            else -> Modifier
-        }
-        Box(
-            modifier = Modifier
-                .fillMaxWidth(coverFraction)
-                .aspectRatio(1f)
-                .then(frameMod)
-                .clip(coverShape),
-        ) {
-            Image(
-                painter = painterResource(R.drawable.liked_cover_art),
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-            )
-            CoverDecorationOverlay(decor = ctx.config.playerCoverDecor, accent = ctx.accent)
-        }
-        Spacer(Modifier.weight(1f))
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-            Text(
-                ctx.heading("Моя игра (feat. Guf)"),
-                fontFamily = ctx.fontFamily,
-                fontWeight = ctx.headingWeight,
-                letterSpacing = ctx.tracking,
-                fontSize = (10.5f * ctx.textScale).sp,
-                color = Color.White,
-                textAlign = align,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            Spacer(Modifier.width(4.dp))
-            Box(Modifier.size(18.dp).clip(RoundedCornerShape(6.dp)).background(Color.White.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
-                Icon(Icons.Rounded.Favorite, null, tint = Color.White, modifier = Modifier.size(10.dp))
-            }
-            Spacer(Modifier.width(4.dp))
-            Box(Modifier.size(18.dp).clip(RoundedCornerShape(6.dp)).background(Color.White.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
-                Icon(Icons.Rounded.Share, null, tint = Color.White, modifier = Modifier.size(10.dp))
-            }
-        }
-        Text("Баста", fontFamily = ctx.fontFamily, fontSize = (7.8f * ctx.textScale).sp, color = Color.White.copy(alpha = 0.65f), textAlign = align, modifier = Modifier.fillMaxWidth())
-        Spacer(Modifier.height(8.dp))
-        PreviewSliderBar(ctx, Color.White)
-        Spacer(Modifier.height(8.dp))
         Row(
+            modifier = Modifier.fillMaxWidth().surfaceStyled(a, surface, border, cardShape).padding(10.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Icon(Icons.Rounded.Shuffle, null, tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(11.dp))
-            Icon(Icons.Rounded.SkipPrevious, null, tint = Color.White, modifier = Modifier.size(15.dp))
-            val playShape = when (ctx.config.playerPlayShape) {
-                "SQUARE" -> RoundedCornerShape(8.dp)
-                else -> CircleShape
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(maskShapeFor(a.avatarMaskShape, 20))
+                    .background(Brush.linearGradient(listOf(accent, Color(0xFF7C4DFF)))),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Rounded.Person, null, tint = Color.White, modifier = Modifier.size(20.dp))
             }
-            val playBg = if (ctx.config.playerPlayShape == "PLAIN") Color.Transparent else Color.White
-            val playTint = if (ctx.config.playerPlayShape == "PLAIN") Color.White else Color.Black
-            Box(Modifier.size(26.dp).clip(playShape).background(playBg), contentAlignment = Alignment.Center) {
-                Icon(Icons.Rounded.Pause, null, tint = playTint, modifier = Modifier.size(15.dp))
+            Column {
+                Text("Профиль Gene", color = text, fontFamily = headingFamily, fontWeight = FontWeight.Bold, fontSize = (12f * a.textScale).sp)
+                Text("$numText прослушиваний", color = subText, fontFamily = numFamily, fontSize = (9f * a.textScale).sp)
             }
-            Icon(Icons.Rounded.SkipNext, null, tint = Color.White, modifier = Modifier.size(15.dp))
-            Icon(Icons.Rounded.Repeat, null, tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(11.dp))
         }
-        Spacer(Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+        // Desktop widget preview
+        Column(
+            modifier = Modifier.fillMaxWidth().surfaceStyled(a, surface, border, cardShape).padding(8.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            Text("Виджет рабочего стола", color = subText, fontFamily = bodyFamily, fontSize = (8f * a.textScale).sp)
             Row(
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                modifier = Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha = 0.12f)).padding(vertical = 4.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(if (a.widgetStyle == "COVER") accent.copy(alpha = 0.35f) else surface)
+                    .padding(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Icon(Icons.Rounded.Equalizer, null, tint = Color.White, modifier = Modifier.size(10.dp))
-                Icon(Icons.Rounded.FavoriteBorder, null, tint = Color.White, modifier = Modifier.size(10.dp))
-                Icon(Icons.Rounded.Share, null, tint = Color.White, modifier = Modifier.size(10.dp))
-            }
-            Row(
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                modifier = Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha = 0.12f)).padding(vertical = 4.dp),
-            ) {
-                Icon(Icons.Rounded.Download, null, tint = Color.White, modifier = Modifier.size(10.dp))
-                Icon(Icons.Rounded.Repeat, null, tint = Color.White, modifier = Modifier.size(10.dp))
-                Icon(Icons.Rounded.QueueMusic, null, tint = Color.White, modifier = Modifier.size(10.dp))
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Box(Modifier.size(24.dp).clip(RoundedCornerShape(6.dp)).background(accent))
+                    Column {
+                        Text("Весь этот мир", color = text, fontFamily = bodyFamily, fontWeight = FontWeight.SemiBold, fontSize = (9f * a.textScale).sp)
+                        Text("GeneMusic", color = subText, fontFamily = bodyFamily, fontSize = (7.5f * a.textScale).sp)
+                    }
+                }
+                Icon(Icons.Rounded.Pause, null, tint = text, modifier = Modifier.size(16.dp))
             }
         }
     }
 }
 
 @Composable
-private fun PreviewLyrics(ctx: PreviewStyleCtx) {
-    val lWeight = when (ctx.config.lyricsWeight) {
-        500 -> FontWeight.Medium
-        600 -> FontWeight.SemiBold
-        else -> FontWeight.Bold
+private fun PreviewPlayer(
+    a: GeneAppearance,
+    bg: Color,
+    surface: Color,
+    text: Color,
+    subText: Color,
+    accent: Color,
+    border: Color,
+    headingFamily: androidx.compose.ui.text.font.FontFamily,
+    bodyFamily: androidx.compose.ui.text.font.FontFamily,
+    numFamily: androidx.compose.ui.text.font.FontFamily,
+) {
+    val playerTitleFamily = remember(a.playerTitleFont, a.customFontPath) {
+        AppearanceFonts.resolve(a.playerTitleFont, a.customFontPath)
     }
-    val lSize = (ctx.config.lyricsSizeSp * 0.42f).sp
-    val lTrack = (ctx.config.lyricsTracking * 0.04f).sp
+    val coverShape = if (a.coverMaskShape != "RECT") {
+        maskShapeFor(a.coverMaskShape, a.playerCoverRadiusDp)
+    } else {
+        RoundedCornerShape(a.playerCoverRadiusDp.coerceIn(0, 36).dp)
+    }
+
+    val backdropBrush = when (a.playerBackdrop) {
+        "NONE", "THEME" -> Brush.verticalGradient(listOf(bg, bg))
+        "TONE" -> Brush.verticalGradient(listOf(accent.copy(alpha = 0.45f), bg))
+        else -> Brush.verticalGradient(listOf(accent.copy(alpha = 0.60f), Color(0xFF0A0D18)))
+    }
+
+    val blocks = remember(a.playerBlocksOrder) { a.playerBlocksOrder.split(",").filter { it.isNotBlank() } }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(ctx.accent.copy(alpha = 0.35f), Color(0xFF0A0A0C))))
-            .padding(horizontal = 12.dp, vertical = 18.dp),
+            .background(backdropBrush)
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.SpaceBetween,
+    ) {
+        // Top mini bar
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text("⌄", color = Color.White.copy(alpha = 0.7f), fontSize = 14.sp)
+            Text("Мне нравится", color = Color.White, fontFamily = bodyFamily, fontWeight = FontWeight.SemiBold, fontSize = 10.sp)
+            Text("⋮", color = Color.White.copy(alpha = 0.7f), fontSize = 13.sp)
+        }
+
+        blocks.forEach { block ->
+            when (block) {
+                "cover" -> {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(a.playerCoverScale.coerceIn(0.54f, 0.88f))
+                            .aspectRatio(1f),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clip(coverShape)
+                                .background(Brush.linearGradient(listOf(Color(0xFF1D4ED8), accent, Color(0xFF0B1120)))),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Image(
+                                painter = painterResource(R.drawable.liked_cover_art),
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
+                        CoverDecorationOverlay(
+                            decor = a.playerCoverDecor,
+                            accent = accent,
+                            frame = a.playerCoverFrame,
+                            frameWidthDp = a.playerCoverFrameWidth,
+                            radiusDp = a.playerCoverRadiusDp,
+                        )
+                    }
+                }
+                "title" -> {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = if (a.lyricsAlign == "CENTER") Alignment.CenterHorizontally else Alignment.Start,
+                    ) {
+                        Text(
+                            text = "Весь этот мир",
+                            color = Color.White,
+                            fontFamily = playerTitleFamily,
+                            fontWeight = AppearanceFonts.adjustedWeight(FontWeight.Bold, a.playerTitleWeightDelta),
+                            fontSize = (a.playerTitleSizeSp * 0.62f).coerceIn(11f, 20f).sp,
+                            letterSpacing = a.playerTitleTracking.em,
+                            maxLines = 1,
+                        )
+                        Text(
+                            text = "Космонавтов нет",
+                            color = Color.White.copy(alpha = 0.68f),
+                            fontFamily = bodyFamily,
+                            fontSize = 9.5.sp,
+                        )
+                    }
+                }
+                "controls" -> {
+                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        // Seekbar matching playerProgressStyle
+                        Canvas(modifier = Modifier.fillMaxWidth().height(12.dp)) {
+                            val midY = size.height / 2f
+                            val progX = size.width * 0.44f
+                            when (a.playerProgressStyle) {
+                                "WAVE" -> {
+                                    val p = Path()
+                                    var x = 0f
+                                    while (x <= progX) {
+                                        val y = midY + sin(x * 0.28f) * 3.dp.toPx()
+                                        if (x == 0f) p.moveTo(x, y) else p.lineTo(x, y)
+                                        x += 4f
+                                    }
+                                    drawPath(p, accent, style = Stroke(2.2.dp.toPx()))
+                                    drawLine(Color.White.copy(alpha = 0.25f), Offset(progX, midY), Offset(size.width, midY), 2.dp.toPx())
+                                }
+                                "DOTS" -> {
+                                    for (i in 0..16) {
+                                        val dx = size.width * (i / 16f)
+                                        drawCircle(if (dx <= progX) accent else Color.White.copy(alpha = 0.28f), 2.2.dp.toPx(), Offset(dx, midY))
+                                    }
+                                }
+                                "THICK", "PILL" -> {
+                                    val h = if (a.playerProgressStyle == "THICK") 6.dp.toPx() else 4.dp.toPx()
+                                    drawLine(Color.White.copy(alpha = 0.22f), Offset(0f, midY), Offset(size.width, midY), h)
+                                    drawLine(accent, Offset(0f, midY), Offset(progX, midY), h)
+                                }
+                                else -> {
+                                    drawLine(Color.White.copy(alpha = 0.22f), Offset(0f, midY), Offset(size.width, midY), 2.5.dp.toPx())
+                                    drawLine(accent, Offset(0f, midY), Offset(progX, midY), 2.5.dp.toPx())
+                                    drawCircle(Color.White, 4.dp.toPx(), Offset(progX, midY))
+                                }
+                            }
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("1:36", color = Color.White.copy(alpha = 0.6f), fontSize = 8.sp, fontFamily = numFamily)
+                            Text("3:41", color = Color.White.copy(alpha = 0.6f), fontSize = 8.sp, fontFamily = numFamily)
+                        }
+                        // Transport row
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceEvenly,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(Icons.Rounded.SkipPrevious, null, tint = Color.White, modifier = Modifier.size(20.dp))
+                            val playSize = if (a.playerLayout == "LARGE") 42.dp else 34.dp
+                            Box(
+                                modifier = Modifier
+                                    .size(playSize)
+                                    .clip(CircleShape)
+                                    .background(if (a.playerLayout == "NO_CIRCLE") Color.Transparent else Color.White),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    Icons.Rounded.Pause,
+                                    null,
+                                    tint = if (a.playerLayout == "NO_CIRCLE") Color.White else Color.Black,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                            Icon(Icons.Rounded.SkipNext, null, tint = Color.White, modifier = Modifier.size(20.dp))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PreviewLyrics(
+    a: GeneAppearance,
+    bg: Color,
+    text: Color,
+    accent: Color,
+) {
+    val lyricsFamily = remember(a.lyricsFont, a.customFontPath) {
+        AppearanceFonts.resolve(a.lyricsFont, a.customFontPath)
+    }
+    val align = when (a.lyricsAlign) {
+        "CENTER" -> TextAlign.Center
+        else -> TextAlign.Start
+    }
+    val lines = listOf(
+        "Сквозь неоновый свет и туман",
+        "Мы летим над спящей рекой",
+        "Весь этот мир сегодня наш",
+        "И музыка держит пульс ночной",
+        "Не выключай этот звук до утра",
+    )
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(
+                when (a.lyricsBg) {
+                    "THEME" -> bg
+                    "TONE" -> accent.copy(alpha = 0.35f)
+                    else -> Color(0xFF0D1426)
+                },
+            )
+            .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically),
     ) {
-        Text("Здесь даже солнца не видно", fontFamily = ctx.fontFamily, fontWeight = lWeight, fontSize = lSize, letterSpacing = lTrack, color = Color.White.copy(alpha = 0.35f))
-        Text(
-            "Говорит: «Зачем нам эта война?»",
-            fontFamily = ctx.fontFamily,
-            fontWeight = lWeight,
-            fontSize = lSize,
-            letterSpacing = lTrack,
-            color = if (ctx.config.lyricsGlow) ctx.accent else Color.White,
-        )
-        Text("Посмотри, как горят города", fontFamily = ctx.fontFamily, fontWeight = lWeight, fontSize = lSize, letterSpacing = lTrack, color = Color.White.copy(alpha = 0.4f))
-        Text("Над головой облака...", fontFamily = ctx.fontFamily, fontWeight = lWeight, fontSize = lSize, letterSpacing = lTrack, color = Color.White.copy(alpha = 0.25f))
+        lines.forEachIndexed { idx, line ->
+            val active = idx == 2
+            val sizeSp = (a.lyricsSizeSp * 0.62f * if (active && a.lyricsHighlight == "LARGER") 1.18f else 1f).coerceIn(10f, 22f)
+            val color = when {
+                active && a.lyricsHighlight == "ACCENT" -> accent
+                active -> Color.White
+                else -> Color.White.copy(alpha = 0.38f)
+            }
+            Text(
+                text = AppearanceFonts.applyCase(line, a.lyricsCase),
+                color = color,
+                fontFamily = lyricsFamily,
+                fontWeight = AppearanceFonts.adjustedWeight(if (active) FontWeight.Bold else FontWeight.Medium, a.lyricsWeightDelta),
+                fontSize = sizeSp.sp,
+                letterSpacing = a.lyricsTracking.em,
+                textAlign = align,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
     }
 }
 
 @Composable
-private fun PreviewShowcase(ctx: PreviewStyleCtx) {
-    Column(Modifier.fillMaxSize().padding(horizontal = 10.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-        Text(ctx.heading("Витрина"), fontFamily = ctx.fontFamily, fontWeight = ctx.headingWeight, letterSpacing = ctx.tracking, fontSize = (11f * ctx.textScale).sp, color = ctx.ink)
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Box(Modifier.clip(RoundedCornerShape(ctx.btnRadius)).background(ctx.accent).padding(horizontal = 10.dp, vertical = 5.dp)) {
-                Text("▶ Слушать", fontFamily = ctx.fontFamily, fontWeight = FontWeight.SemiBold, fontSize = (7.5f * ctx.textScale).sp, color = ctx.onAccent)
+private fun PreviewShowcase(
+    a: GeneAppearance,
+    surface: Color,
+    text: Color,
+    subText: Color,
+    accent: Color,
+    border: Color,
+    cardShape: Shape,
+    headingFamily: androidx.compose.ui.text.font.FontFamily,
+    bodyFamily: androidx.compose.ui.text.font.FontFamily,
+    numFamily: androidx.compose.ui.text.font.FontFamily,
+) {
+    Column(
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text("Витрина", color = text, fontFamily = headingFamily, fontWeight = FontWeight.Bold, fontSize = (14f * a.textScale).sp)
+
+        // Material & edge card
+        Column(
+            modifier = Modifier.fillMaxWidth().surfaceStyled(a, surface, border, cardShape).padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text("Плитка · ${a.surfaceMaterial}", color = text, fontFamily = headingFamily, fontWeight = FontWeight.SemiBold, fontSize = (11f * a.textScale).sp)
+            Text("Свет ${(a.lightStrength * 100).toInt()}% · Край ${a.edgeStyle}", color = subText, fontFamily = bodyFamily, fontSize = (8.5f * a.textScale).sp)
+        }
+
+        // Buttons row
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+            val btnShape = edgeShapeFor(a, (a.cornerRadiusDp * 0.8f).toInt())
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(btnShape)
+                    .background(if (a.buttonStyle == "OUTLINE") Color.Transparent else if (a.buttonStyle == "GLASS") accent.copy(alpha = 0.28f) else accent)
+                    .border(1.dp, accent, btnShape)
+                    .padding(vertical = 7.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text("Кнопка", color = if (a.buttonStyle == "OUTLINE") accent else Color.White, fontFamily = bodyFamily, fontWeight = FontWeight.SemiBold, fontSize = 9.5.sp)
             }
-            Box(Modifier.then(ctx.surfaceModifier(ctx.btnRadius)).padding(horizontal = 9.dp, vertical = 5.dp)) {
-                Text("Поделиться", fontFamily = ctx.fontFamily, fontSize = (7.5f * ctx.textScale).sp, color = ctx.ink)
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .surfaceStyled(a, surface, border, btnShape)
+                    .padding(vertical = 7.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text("Вторичная", color = text, fontFamily = bodyFamily, fontSize = 9.5.sp)
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
-            // Active switch mockup
-            Box(Modifier.width(22.dp).height(12.dp).clip(CircleShape).background(ctx.accent).padding(2.dp), contentAlignment = Alignment.CenterEnd) {
-                Box(Modifier.size(8.dp).clip(CircleShape).background(ctx.onAccent))
+
+        // Switch & Slider preview
+        Row(
+            modifier = Modifier.fillMaxWidth().surfaceStyled(a, surface, border, cardShape).padding(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text("Переключатель", color = text, fontFamily = bodyFamily, fontSize = 9.5.sp)
+            Box(
+                modifier = Modifier
+                    .width(32.dp)
+                    .height(18.dp)
+                    .clip(CircleShape)
+                    .background(accent)
+                    .padding(2.dp),
+                contentAlignment = Alignment.CenterEnd,
+            ) {
+                Box(Modifier.size(14.dp).clip(CircleShape).background(Color.White))
             }
-            listOf("Рок", "Джаз", "Инди").forEachIndexed { idx, tag ->
+        }
+
+        // Slider bar
+        Canvas(modifier = Modifier.fillMaxWidth().height(16.dp).padding(horizontal = 4.dp)) {
+            val y = size.height / 2f
+            val thick = a.sliderThickness.coerceIn(2f, 10f).dp.toPx() * 0.6f
+            drawLine(border, Offset(0f, y), Offset(size.width, y), thick)
+            drawLine(accent, Offset(0f, y), Offset(size.width * 0.62f, y), thick)
+            when (a.sliderThumb) {
+                "BAR" -> drawLine(Color.White, Offset(size.width * 0.62f, y - 6.dp.toPx()), Offset(size.width * 0.62f, y + 6.dp.toPx()), 2.5.dp.toPx())
+                "CIRCLE" -> drawCircle(Color.White, 5.dp.toPx(), Offset(size.width * 0.62f, y))
+            }
+        }
+
+        // Chips & Badges
+        Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            listOf("Чип 1", "Чип 2", "NEW").forEachIndexed { idx, label ->
                 Box(
-                    Modifier
-                        .clip(RoundedCornerShape(ctx.btnRadius))
-                        .background(if (idx == 0) ctx.ink else ctx.surface)
-                        .padding(horizontal = 7.dp, vertical = 3.dp),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(if (idx == 0) accent.copy(alpha = 0.25f) else surface)
+                        .border(1.dp, if (idx == 0) accent else border, RoundedCornerShape(10.dp))
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
                 ) {
-                    Text(tag, fontFamily = ctx.fontFamily, fontSize = (7f * ctx.textScale).sp, color = if (idx == 0) ctx.bg else ctx.ink)
+                    Text(label, color = if (idx == 0) accent else text, fontFamily = numFamily, fontSize = 8.5.sp)
                 }
             }
         }
-        PreviewSliderBar(ctx, ctx.accent)
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth().height(22.dp).then(ctx.surfaceModifier(ctx.btnRadius)).padding(horizontal = 7.dp),
-        ) {
-            Icon(Icons.Rounded.Search, null, tint = ctx.ink.copy(alpha = 0.5f), modifier = Modifier.size(10.dp))
-            Spacer(Modifier.width(4.dp))
-            Text("Поиск", fontFamily = ctx.fontFamily, fontSize = (7.2f * ctx.textScale).sp, color = ctx.ink.copy(alpha = 0.5f))
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-            Box(Modifier.weight(1f).height(34.dp).then(ctx.surfaceModifier(ctx.cardRadius)))
-            Box(Modifier.weight(1f).height(34.dp).clip(RoundedCornerShape(ctx.cardRadius)).background(ctx.accent.copy(alpha = 0.85f)))
-        }
     }
 }
 
 @Composable
-private fun PreviewSliderBar(ctx: PreviewStyleCtx, activeColor: Color) {
-    val barH = (ctx.config.sliderThicknessDp * 0.75f).coerceIn(2f, 8f).dp
-    Box(Modifier.fillMaxWidth().height(12.dp), contentAlignment = Alignment.CenterStart) {
-        Box(Modifier.fillMaxWidth().height(barH).clip(CircleShape).background(activeColor.copy(alpha = 0.24f)))
-        Box(Modifier.fillMaxWidth(0.55f).height(barH).clip(CircleShape).background(activeColor))
-        when (ctx.config.sliderThumb) {
-            "CIRCLE" -> Box(
-                contentAlignment = Alignment.CenterEnd,
-                modifier = Modifier.fillMaxWidth(0.55f),
-            ) {
-                Box(Modifier.size((barH + 5.dp)).clip(CircleShape).background(activeColor))
-            }
-            "BAR" -> Box(
-                contentAlignment = Alignment.CenterEnd,
-                modifier = Modifier.fillMaxWidth(0.55f),
-            ) {
-                Box(Modifier.width(3.dp).height(11.dp).clip(CircleShape).background(activeColor))
-            }
-            else -> Unit
-        }
-    }
-}
-
-@Composable
-private fun PreviewMiniPlayer(ctx: PreviewStyleCtx) {
-    val shape = when (ctx.config.miniPlayerShape) {
-        "BAR" -> RoundedCornerShape(4.dp)
-        "ISLAND" -> RoundedCornerShape(16.dp)
-        else -> RoundedCornerShape(14.dp)
-    }
-    val hPad = when (ctx.config.miniPlayerShape) {
-        "BAR" -> 0.dp
-        "ISLAND" -> 12.dp
-        else -> 7.dp
-    }
-    val bgMod = when (ctx.config.miniPlayerBg) {
-        "GLASS" -> Modifier.clip(shape).background(ctx.surface.copy(alpha = 0.55f)).border(0.6.dp, ctx.ink.copy(alpha = 0.16f), shape)
-        "COVER_TINT" -> Modifier.clip(shape).background(ctx.accent.copy(alpha = 0.35f))
-        "COVER" -> Modifier.clip(shape).background(Brush.horizontalGradient(listOf(ctx.accent.copy(alpha = 0.55f), ctx.surface)))
-        else -> Modifier.clip(shape).background(ctx.surface)
-    }
-    Column(Modifier.fillMaxWidth().padding(horizontal = hPad, vertical = 4.dp).then(bgMod)) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 5.dp),
-        ) {
-            Image(
-                painter = painterResource(R.drawable.liked_cover_art),
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.size(18.dp).clip(RoundedCornerShape(4.dp)),
-            )
-            Spacer(Modifier.width(5.dp))
-            Column(Modifier.weight(1f)) {
-                Text("Весь этот мир", fontFamily = ctx.fontFamily, fontWeight = FontWeight.SemiBold, fontSize = 7.sp, color = ctx.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text("Баста", fontFamily = ctx.fontFamily, fontSize = 6.sp, color = ctx.ink.copy(alpha = 0.6f), maxLines = 1)
-            }
-            Icon(Icons.Rounded.PlayArrow, null, tint = ctx.ink, modifier = Modifier.size(12.dp))
-        }
-        if (ctx.config.miniPlayerProgress) {
-            Box(Modifier.fillMaxWidth().height(1.5.dp).background(ctx.ink.copy(alpha = 0.12f))) {
-                Box(Modifier.fillMaxWidth(0.48f).fillMaxHeight().background(ctx.accent))
-            }
-        }
-    }
-}
-
-@Composable
-private fun PreviewBottomNav(ctx: PreviewStyleCtx, active: PreviewScreenKind) {
-    val navMod = when (ctx.config.navCapsuleStyle) {
-        "FLAT" -> Modifier.fillMaxWidth().background(ctx.surface.copy(alpha = 0.92f))
-        "GLASS" -> Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 8.dp, vertical = 5.dp)
-            .clip(CircleShape)
-            .background(ctx.surface.copy(alpha = 0.55f))
-            .border(0.6.dp, ctx.ink.copy(alpha = 0.16f), CircleShape)
-        else -> Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 8.dp, vertical = 5.dp)
-            .clip(CircleShape)
-            .background(ctx.surface)
+private fun PreviewTrackRow(
+    title: String,
+    artist: String,
+    duration: String,
+    index: Int,
+    a: GeneAppearance,
+    surface: Color,
+    text: Color,
+    subText: Color,
+    accent: Color,
+    border: Color,
+    cardShape: Shape,
+    coverShape: Shape,
+    bodyFamily: androidx.compose.ui.text.font.FontFamily,
+    numFamily: androidx.compose.ui.text.font.FontFamily,
+) {
+    val rowBg = when {
+        a.rowSplitStyle == "ZEBRA" && index % 2 == 0 -> surface.copy(alpha = 0.45f)
+        a.listBlockStyle == "SEPARATE" -> surface.copy(alpha = 0.72f)
+        else -> Color.Transparent
     }
     Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(cardShape)
+            .background(rowBg)
+            .padding(horizontal = 6.dp, vertical = (4.5f * a.rowHeightScale).dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        if (a.rowShowIndex) {
+            Text("$index", color = subText, fontFamily = numFamily, fontSize = 8.5.sp, modifier = Modifier.width(12.dp))
+        }
+        if (a.rowShowCover) {
+            val sz = (a.listCoverSizeDp * 0.56f).coerceIn(22f, 34f).dp
+            Box(
+                modifier = Modifier
+                    .size(sz)
+                    .clip(coverShape)
+                    .background(Brush.linearGradient(listOf(accent.copy(alpha = 0.7f), Color(0xFF283593)))),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Rounded.MusicNote, null, tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(12.dp))
+            }
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(title, color = text, fontFamily = bodyFamily, fontWeight = FontWeight.Medium, fontSize = (9.5f * a.textScale).sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (a.rowShowExplicit && index == 1) {
+                    Box(Modifier.clip(RoundedCornerShape(2.dp)).background(subText.copy(alpha = 0.25f)).padding(horizontal = 2.dp)) {
+                        Text("E", color = subText, fontSize = 6.5.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+            Text(
+                if (a.rowShowSource) "$artist · YT" else artist,
+                color = subText,
+                fontFamily = bodyFamily,
+                fontSize = (8f * a.textScale).sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (a.rowShowDownloaded && index <= 2) {
+            Icon(Icons.Rounded.DownloadDone, null, tint = accent, modifier = Modifier.size(11.dp))
+        }
+        if (a.rowShowDuration) {
+            val durStr = when (a.durationFormat) {
+                "PRIME" -> duration.replace(":", "'") + "\""
+                "MIN" -> "4 мин"
+                else -> duration
+            }
+            Text(durStr, color = subText, fontFamily = numFamily, fontSize = 8.sp)
+        }
+    }
+    if (a.dividerStyle == "LINE" || a.rowSplitStyle == "LINE") {
+        Box(Modifier.fillMaxWidth().height(0.5.dp).background(border.copy(alpha = 0.5f)))
+    }
+}
+
+@Composable
+private fun PreviewMiniPlayer(
+    a: GeneAppearance,
+    surface: Color,
+    text: Color,
+    subText: Color,
+    accent: Color,
+    border: Color,
+    bodyFamily: androidx.compose.ui.text.font.FontFamily,
+) {
+    val shape = when (a.miniShape) {
+        "BAR" -> RoundedCornerShape(0.dp)
+        "ISLAND" -> RoundedCornerShape(22.dp)
+        "NAV_DOCK" -> RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)
+        else -> RoundedCornerShape(14.dp)
+    }
+    val bg = when (a.miniBg) {
+        "TONE", "COVER" -> accent.copy(alpha = 0.34f)
+        "GLASS" -> surface.copy(alpha = 0.65f)
+        else -> surface
+    }
+    val btns = remember(a.miniButtonsOrder, a.miniButtonsHidden) {
+        val hid = a.miniButtonsHidden.split(",").toSet()
+        a.miniButtonsOrder.split(",").filter { it.isNotBlank() && it !in hid }
+    }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = if (a.miniShape == "BAR") 0.dp else 8.dp, vertical = 3.dp)
+            .clip(shape)
+            .background(bg)
+            .border(0.7.dp, border, shape),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
+        ) {
+            val cShape = if (a.miniCoverStyle == "SQUARE") RoundedCornerShape(5.dp) else CircleShape
+            Box(
+                modifier = Modifier
+                    .size(24.dp)
+                    .clip(cShape)
+                    .background(Brush.linearGradient(listOf(accent, Color(0xFF1A237E)))),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (a.miniCoverStyle == "VINYL") {
+                    Box(Modifier.size(6.dp).clip(CircleShape).background(Color.Black))
+                }
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Весь этот мир", color = text, fontFamily = bodyFamily, fontWeight = FontWeight.SemiBold, fontSize = 8.5.sp, maxLines = 1)
+                Text("Космонавтов нет", color = subText, fontFamily = bodyFamily, fontSize = 7.sp, maxLines = 1)
+            }
+            btns.take(3).forEach { b ->
+                val icon = when (b) {
+                    "prev" -> Icons.Rounded.SkipPrevious
+                    "next" -> Icons.Rounded.SkipNext
+                    "like" -> Icons.Rounded.Favorite
+                    "queue" -> Icons.Rounded.QueueMusic
+                    "close" -> Icons.Rounded.Close
+                    else -> Icons.Rounded.Pause
+                }
+                Icon(icon, null, tint = if (b == "like") accent else text, modifier = Modifier.size(14.dp))
+            }
+        }
+        if (a.miniProgress == "LINE" || a.miniProgress == "FILL") {
+            Box(Modifier.fillMaxWidth().height(if (a.miniProgress == "FILL") 3.dp else 1.8.dp).background(border.copy(alpha = 0.3f))) {
+                Box(Modifier.fillMaxWidth(0.46f).fillMaxHeight().background(accent))
+            }
+        }
+    }
+}
+
+@Composable
+private fun PreviewBottomNav(
+    a: GeneAppearance,
+    surface: Color,
+    text: Color,
+    subText: Color,
+    accent: Color,
+    border: Color,
+    bodyFamily: androidx.compose.ui.text.font.FontFamily,
+    activeScreen: PreviewScreen,
+) {
+    val tabs = remember(a.navTabsOrder) { a.navTabsOrder.split(",").filter { it.isNotBlank() } }
+    val navBg = when (a.navBg) {
+        "TRANSPARENT" -> Color.Transparent
+        "GLASS" -> surface.copy(alpha = 0.65f)
+        else -> surface
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = if (a.navCapsule == "PILL") 10.dp else 0.dp, vertical = if (a.navCapsule == "PILL") 4.dp else 0.dp)
+            .clip(if (a.navCapsule == "PILL") RoundedCornerShape(18.dp) else RoundedCornerShape(0.dp))
+            .background(navBg)
+            .border(if (a.navCapsule == "PILL") 0.7.dp else 0.dp, border, RoundedCornerShape(18.dp))
+            .padding(vertical = 5.dp, horizontal = 4.dp),
         horizontalArrangement = Arrangement.SpaceEvenly,
         verticalAlignment = Alignment.CenterVertically,
-        modifier = navMod.padding(vertical = 5.dp),
     ) {
-        val tabs = listOf(
-            Triple(PreviewScreenKind.HOME, Icons.Rounded.Home, "Главная"),
-            Triple(PreviewScreenKind.SEARCH, Icons.Rounded.Search, "Поиск"),
-            Triple(PreviewScreenKind.LIBRARY, Icons.Rounded.LibraryMusic, "Медиа"),
-            Triple(PreviewScreenKind.PROFILE, Icons.Rounded.Person, "Профиль"),
-        )
-        tabs.forEach { (kind, icon, label) ->
-            val on = active == kind
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(
-                    Modifier
-                        .clip(CircleShape)
-                        .background(if (on) ctx.ink else Color.Transparent)
-                        .padding(horizontal = 7.dp, vertical = 3.dp),
-                ) {
-                    Icon(icon, null, tint = if (on) ctx.bg else ctx.ink.copy(alpha = 0.55f), modifier = Modifier.size(11.dp))
+        tabs.forEach { t ->
+            val isActive = (t == "home" && activeScreen == PreviewScreen.HOME) ||
+                (t == "search" && activeScreen == PreviewScreen.SEARCH) ||
+                (t == "library" && (activeScreen == PreviewScreen.LIBRARY || activeScreen == PreviewScreen.LIKED)) ||
+                (t == "profile" && activeScreen == PreviewScreen.PROFILE)
+            val icon = when (t) {
+                "search" -> Icons.Rounded.Search
+                "library" -> Icons.Rounded.LibraryMusic
+                "profile" -> Icons.Rounded.Person
+                else -> Icons.Rounded.Home
+            }
+            val label = when (t) {
+                "search" -> a.customLabelSearch.ifBlank { "Поиск" }
+                "library" -> a.customLabelLibrary.ifBlank { "Медиатека" }
+                "profile" -> a.customLabelProfile.ifBlank { "Профиль" }
+                else -> a.customLabelHome.ifBlank { "Главная" }
+            }
+            val showLbl = a.navLabels == "ALL" || (a.navLabels == "SELECTED" && isActive)
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(
+                        if (isActive && (a.navIndicator == "SOLID" || a.navIndicator == "GLASS")) {
+                            accent.copy(alpha = if (a.navIndicator == "SOLID") 0.25f else 0.14f)
+                        } else Color.Transparent,
+                    )
+                    .padding(horizontal = 6.dp, vertical = 2.dp),
+            ) {
+                Icon(icon, null, tint = if (isActive) accent else subText, modifier = Modifier.size((13f * a.iconSizeScale).coerceIn(10f, 17f).dp))
+                if (showLbl) {
+                    Text(label, color = if (isActive) accent else subText, fontFamily = bodyFamily, fontSize = 6.5.sp, maxLines = 1)
                 }
-                if (ctx.config.navShowLabels) {
-                    Text(label, fontFamily = ctx.fontFamily, fontSize = 5.5.sp, color = if (on) ctx.ink else ctx.ink.copy(alpha = 0.55f), maxLines = 1)
+                if (isActive && a.navIndicator == "DOT") {
+                    Box(Modifier.size(3.dp).clip(CircleShape).background(accent))
+                }
+                if (isActive && a.navIndicator == "LINE") {
+                    Box(Modifier.width(12.dp).height(1.5.dp).background(accent))
                 }
             }
         }

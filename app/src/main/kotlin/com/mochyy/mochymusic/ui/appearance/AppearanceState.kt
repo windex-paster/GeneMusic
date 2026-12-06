@@ -4,379 +4,1354 @@ import android.content.Context
 import android.net.Uri
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalContext
 import androidx.datastore.preferences.core.edit
-import com.mochyy.mochymusic.constants.AppFont
-import com.mochyy.mochymusic.constants.AppFontKey
-import com.mochyy.mochymusic.constants.DarkModeKey
+import androidx.datastore.preferences.core.stringPreferencesKey
 import com.mochyy.mochymusic.constants.GeneAppearanceJsonKey
-import com.mochyy.mochymusic.constants.GeneBackdrop
-import com.mochyy.mochymusic.constants.GeneBackdropKey
-import com.mochyy.mochymusic.constants.GeneSeekBarStyleKey
-import com.mochyy.mochymusic.constants.HomeStyle
-import com.mochyy.mochymusic.constants.HomeStyleKey
-import com.mochyy.mochymusic.constants.PlayButtonShape
-import com.mochyy.mochymusic.constants.PlayButtonShapeKey
-import com.mochyy.mochymusic.constants.PlayerTitleAlign
-import com.mochyy.mochymusic.constants.PlayerTitleAlignKey
-import com.mochyy.mochymusic.constants.ThumbnailCornerRadiusKey
-import com.mochyy.mochymusic.ui.component.SeekBarStyle
-import com.mochyy.mochymusic.ui.screens.DarkMode
 import com.mochyy.mochymusic.utils.dataStore
-import com.mochyy.mochymusic.utils.rememberPreference
-import kotlinx.serialization.Serializable
-import kotlinx.serialization.encodeToString
-import kotlinx.serialization.json.Json
+import kotlinx.coroutines.flow.map
+import org.json.JSONArray
+import org.json.JSONObject
 import java.io.File
-import kotlin.math.max
-import kotlin.math.min
+import java.util.UUID
 
 const val AppearanceEditorRoute = "appearance_editor"
+private val SavedThemesJsonKey = stringPreferencesKey("gene_saved_themes_v1")
 
-@Serializable
-data class AppearanceConfig(
-    // Theme & colors (0 = default / automatic)
-    val themeMode: String = "AUTO", // AUTO, DARK, LIGHT
-    val bgColorArgb: Int = 0,
+@Immutable
+data class DecorLayer(
+    val id: String = UUID.randomUUID().toString().take(8),
+    val kind: String = "ICICLES",   // ICICLES, SNOW_CAPS, VINES, GARLAND, GRASS, KELP, TORCHES, NEON
+    val place: String = "TOP",      // TOP, BOTTOM, SIDES, ALL
+    val density: Float = 0.65f,
+    val style: String = "CLASSIC",  // CLASSIC, GLOW, SOFT
+)
+
+@Immutable
+data class SavedAppearanceTheme(
+    val id: String,
+    val name: String,
+    val subtitle: String = "",
+    val appearance: GeneAppearance,
+    val isBuiltIn: Boolean = false,
+)
+
+@Immutable
+data class GeneAppearance(
+    // 1–2. Theme & Colors (Быстро / Цвет)
+    val themeMode: String = "DARK",             // DARK, LIGHT, AUTO
+    val colorVersions: String = "BOTH",         // BOTH, DARK_ONLY, LIGHT_ONLY
+    val bgColorArgb: Int = 0,                   // 0 = default
     val surfaceColorArgb: Int = 0,
+    val sheetColorArgb: Int = 0,
+    val recessColorArgb: Int = 0,
     val textColorArgb: Int = 0,
+    val secondaryTextColorArgb: Int = 0,
     val accentColorArgb: Int = 0,
+    val buttonColorArgb: Int = 0,
+    val playerColorArgb: Int = 0,
+    val glassColorArgb: Int = 0,
+    val borderColorArgb: Int = 0,
     val chameleonCover: Boolean = false,
 
-    // Typography
-    val fontPreset: String = "INTER", // INTER, CLAUDE, MONO, ROUNDED
-    val headingWeight: Int = 700, // 500, 600, 700, 900
-    val textWeight: Int = 400, // 300, 400, 500, 600
-    val letterSpacingPercent: Int = 0, // -6..20
-    val textScalePercent: Int = 100, // 85..120
-    val uppercaseHeadings: Boolean = false,
+    // 3. Fonts (Шрифт: Заголовки / Текст / Цифры / Текст песен)
+    val headingFont: String = "inter",
+    val headingWeightDelta: Int = 0,            // -200..+300
+    val headingTracking: Float = 0f,            // -0.08..+0.25 em
+    val headingCase: String = "DEFAULT",        // DEFAULT, UPPER, LOWER, TITLE
 
-    // Background & Aura
-    val bgStyle: String = "SOLID", // SOLID, GRADIENT, IMAGE
+    val bodyFont: String = "inter",
+    val bodyWeightDelta: Int = 0,
+    val bodyTracking: Float = 0f,
+    val bodyCase: String = "DEFAULT",
+
+    val numbersFont: String = "inter",
+    val numbersWeightDelta: Int = 0,
+    val numbersTracking: Float = 0f,
+    val numbersCase: String = "DEFAULT",
+
+    val lyricsFont: String = "inter",
+    val lyricsSizeSp: Int = 22,                 // 14..34
+    val lyricsWeightDelta: Int = 100,
+    val lyricsTracking: Float = 0f,
+    val lyricsCase: String = "DEFAULT",
+
+    val customFontPath: String = "",
+    val customFontName: String = "",
+
+    // 4. Background (Фон)
+    val homeCoverBg: Boolean = false,
+    val bgScope: String = "ALL",                // ALL, HOME, LIBRARY, PROFILE, PLAYER
+    val bgStyle: String = "SOLID",              // SOLID, GRADIENT, IMAGE
     val bgImagePath: String = "",
-    val bgBlur: Float = 0.25f,
-    val bgDim: Float = 0.45f,
-    val auraEnabled: Boolean = true,
+    val bgBlurDp: Int = 16,
+    val bgDimAlpha: Float = 0.45f,
+
+    // 5. Aura (Аура)
+    val auraStyle: String = "SOFT",             // NONE, SOFT, VIVID, NEON, DUAL
     val auraIntensity: Float = 0.45f,
     val auraColorArgb: Int = 0,
 
-    // Shape & Sizes
-    val coverRadiusDp: Int = 16, // 0..32
-    val cardRadiusDp: Int = 20, // 4..32
-    val buttonRadiusDp: Int = 18, // 6..32
-    val shadowStrength: Float = 0.3f,
-    val dividerStyle: String = "LINE", // LINE, DOTS, NONE
-    val densityPercent: Int = 100, // 85..125
-    val rowHeightPercent: Int = 100, // 85..130
+    // 6. Shape (Форма)
+    val cornerPreset: String = "NORMAL",        // SHARP, SHARPER, NORMAL, SOFTER, ROUND
+    val cornerRadiusDp: Int = 16,               // 0..32
+    val coverCornerStyle: String = "ROUNDED",   // SHARP, ROUNDED, CIRCLE
+    val coverRadiusDp: Int = 14,                // 0..36
+    val shadowEnabled: Boolean = true,
+    val shadowStrength: Float = 0.35f,
+    val dividerStyle: String = "LINE",          // LINE, DOTS, NONE
+    val listBlockStyle: String = "GROUPED",     // GROUPED, SEPARATE, PLAIN
+    val glassBlurDp: Int = 20,                  // 0..48
+    val edgeHighlight: Float = 0.25f,           // 0..1
 
-    // Home & Library
-    val homeHeroStyle: String = "FULL", // FULLSCREEN, FULL, COMPACT, NONE
-    val showGreeting: Boolean = true,
-    val libraryLayout: String = "LIST", // LIST, GRID
-    val libraryCardSize: String = "NORMAL", // SMALL, NORMAL, LARGE
+    // 7. Sizes (Размеры)
+    val textScale: Float = 1.0f,                // 0.85..1.25
+    val density: Float = 1.0f,                  // 0.80..1.30
+    val rowHeightScale: Float = 1.0f,           // 0.80..1.35
+    val listCoverSizeDp: Int = 48,              // 36..64
+    val iconSizeScale: Float = 1.0f,            // 0.80..1.25
+    val animationsEnabled: Boolean = true,
+    val animationSpeed: Float = 1.0f,           // 0.5..1.8
 
-    // Mini-player & Navigation
-    val miniPlayerShape: String = "CAPSULE", // CAPSULE, BAR, ISLAND, WITH_NAV
-    val miniPlayerBg: String = "GLASS", // SOLID, GLASS, COVER_TINT, COVER
-    val miniPlayerProgress: Boolean = true,
-    val miniPlayerSwipeSkip: Boolean = true,
-    val navShowLabels: Boolean = true,
-    val navCapsuleStyle: String = "PILL", // PILL, FLAT, GLASS
+    // 8. Home (Главная)
+    val homeSectionsOrder: String = "yours,quick,sotd,time,now,chart,history,releases,artists",
+    val homeSectionsHidden: String = "",
+    val homeHeroStyle: String = "FULL",         // FULLSCREEN, FULL, COMPACT, NONE
+    val homeHeroInside: String = "CLOUD_COVER", // CLOUD_COVER, CLOUD, COVER, BG
+    val homeShowGreeting: Boolean = true,
+    val homeGreetingStyle: String = "CLASSIC",  // CLASSIC, MINIMAL, PERSONAL
 
-    // Player (GenePlayer)
-    val playerBackdrop: String = "TINT", // NONE, TINT, COMBINED, COVER, COLOR
-    val playerCoverScale: Float = 0.68f, // 0.54..0.84
-    val playerCoverFrame: String = "NONE", // NONE, THIN, GLOW, DOUBLE
-    val playerCoverFrameWidth: Int = 2, // 1..6
-    val playerCoverDecor: String = "NONE", // NONE, SPARKLES, HEARTS, SNOW, NEON
-    val playerTitleAlign: String = "START", // START, CENTER, END
-    val playerSeekStyle: String = "DEFAULT", // DEFAULT, PLAIN, SMOOTH, M3_EXPRESSIVE, FLOW, BARS, M3_EXPRESSIVE_LINE
-    val playerPlayShape: String = "CIRCLE", // CIRCLE, SQUARE, PLAIN
+    // 9. Library (Медиатека)
+    val libTabsOrder: String = "playlists,albums,artists,downloads,local,history",
+    val libTabsHidden: String = "",
+    val libDefaultTab: String = "ALL",          // ALL, ARTISTS, DOWNLOADS, LOCAL
+    val libViewMode: String = "LIST",           // LIST, GRID
+    val libCardSize: String = "NORMAL",         // SMALL, NORMAL, LARGE
+    val libSort: String = "RECENT",             // RECENT, NAME, ARTIST
+    val libHeaderStyle: String = "GLOW",        // GLOW, AURA, COVER, NONE
+    val libHeaderIconScale: Float = 1.0f,       // 0.7..1.4
+    val rowShowCover: Boolean = true,
+    val rowShowIndex: Boolean = false,
+    val rowShowDuration: Boolean = true,
+    val rowShowSource: Boolean = false,
+    val rowShowDownloaded: Boolean = true,
+    val rowShowExplicit: Boolean = true,
 
-    // Lyrics
-    val lyricsSizeSp: Int = 24, // 18..34
-    val lyricsWeight: Int = 700, // 500, 600, 700
-    val lyricsTracking: Int = 0, // -4..14
-    val lyricsGlow: Boolean = true,
+    // 10. Mini-player (Мини-плеер)
+    val miniShape: String = "CAPSULE",          // CAPSULE, BAR, ISLAND, NAV_DOCK
+    val miniBg: String = "GLASS",               // SOLID, GLASS, TONE, COVER
+    val miniProgress: String = "LINE",          // RING, LINE, FILL, NONE
+    val miniCoverStyle: String = "SQUARE",      // CIRCLE, SQUARE, VINYL
+    val miniRowStyle: String = "STANDARD",      // STANDARD, COMPACT, EXPANDED
+    val miniButtonsOrder: String = "prev,play,next,like",
+    val miniButtonsHidden: String = "queue,close",
+    val miniSwipeSideways: Boolean = true,
+    val miniSwipeUp: Boolean = true,
+    val miniSwipeDown: Boolean = true,
 
-    // Material & Components
-    val surfaceMaterial: String = "FLAT", // FLAT, GLASS, PAPER, METAL
-    val sliderThumb: String = "CIRCLE", // CIRCLE, BAR, NONE
-    val sliderThicknessDp: Int = 4, // 2..10
+    // 11. Player (Плеер)
+    val playerCoverScale: Float = 0.74f,        // 0.54..0.88
+    val playerCoverFrame: String = "NONE",      // NONE, THIN, ASANOHA, WAVES, INK, AMETHYST, SILVER, CUSTOM
+    val playerCoverFrameWidth: Int = 3,         // 1..10
+    val playerCoverFrameImagePath: String = "",
+    val playerCoverDecor: String = "NONE",      // NONE, FLUFF, CONFETTI, HEARTS, PUMPKIN, WEB, VINES, MANGA, INKBLOT, MOON, CRYSTALS, GLARE, MUSHROOM, LANTERN, PIXEL_TORCH, PIXEL_FIRE
+    val playerCoverRadiusDp: Int = 18,          // 0..40
+    val playerBackdrop: String = "COVER",       // COVER, TONE, THEME, COMBO, NONE
+    val playerCustomBackdropPath: String = "",
+    val playerButtonsStyle: String = "DEFAULT", // DEFAULT, FILLED, OUTLINE, GLASS
+    val playerLayout: String = "ROW",           // ROW, CENTER, LARGE, NO_CIRCLE
+    val playerProgressStyle: String = "LINE",   // LINE, WAVE, DOTS, THICK, PILL
+    val playerTitleFont: String = "inter",
+    val playerTitleSizeSp: Int = 22,            // 16..30
+    val playerTitleWeightDelta: Int = 100,
+    val playerTitleTracking: Float = 0f,
 
-    // Motion, Haptics & Press
-    val transitionStyle: String = "SLIDE", // SLIDE, FADE, SCALE, COVER
-    val hapticStyle: String = "SYSTEM", // SYSTEM, CRISP, SOFT, MUTED, OFF
-    val hapticStrength: Float = 0.6f,
-    val seekHapticTicks: Boolean = false,
-    val livingFont: String = "NORMAL", // NORMAL, VOLUME, BREATHE
-    val pressEffect: String = "NORMAL", // NORMAL, PRESS_IN, SQUISH, SPRING, FLASH
-    val pressStrength: Float = 0.6f,
+    // 12. Lyrics (Текст песен)
+    val lyricsAlign: String = "LEFT",           // DEFAULT, LEFT, CENTER
+    val lyricsHighlight: String = "GLOW",       // GLOW, LARGER, ACCENT
+    val lyricsBg: String = "PLAYER",            // COVER, TONE, THEME, PLAYER
 
-    // Atmosphere (Light & Air, Particles, Patterns)
-    val vignetteStrength: Float = 0f,
-    val hazeStrength: Float = 0f,
-    val fogStrength: Float = 0f,
-    val particlesKind: String = "NONE", // NONE, SNOW, SPARKS, RAIN, STARS
-    val particlesDensity: Float = 0.4f,
-    val patternKind: String = "NONE", // NONE, DOTS, WAVES, STROKES
-    val patternDensity: Float = 0.35f,
-    val horizonGlow: Float = 0f,
+    // 13. Navigation (Навигация)
+    val navTabsOrder: String = "home,search,library,profile",
+    val navLabels: String = "ALL",              // NONE, SELECTED, ALL
+    val navCapsule: String = "PILL",            // DEFAULT, PILL, WIDE, NONE
+    val navIndicator: String = "GLASS",         // SOLID, GLASS, DOT, LINE
+    val navBg: String = "GLASS",                // SOLID, GLASS, TRANSPARENT
+    val navIconStyle: String = "DEFAULT",       // DEFAULT, OUTLINE, FILLED
+
+    // 14. Desktop / Widgets (Рабочий стол)
+    val widgetStyle: String = "COVER",          // COVER, THEME, GLASS
+    val appIconStyle: String = "DEFAULT",       // DEFAULT, DARK, LIGHT, THEME
+    val widgetBgStyle: String = "BLUR",         // SOLID, BLUR, GRADIENT
+
+    // 15. Material (Материал)
+    val materialScope: String = "ALL",          // ALL, TILES, SHEETS, BUTTONS
+    val surfaceMaterial: String = "FLAT",       // FLAT, GLASS, PAPER, METAL, OUTLINE
+    val lightStrength: Float = 0.45f,           // 0..1
+    val lightTint: Float = 0f,                  // -1 (cold) .. +1 (warm)
+    val materialShadow: Float = 0.35f,          // 0..1
+
+    // 16. Icons (Иконки)
+    val iconPack: String = "LINE",              // LINE, FILLED, DOTS, DUOTONE
+    val livingIcons: String = "SUBTLE",         // NONE, SUBTLE, PLAYFUL
+    val homeTabIcon: Int = 0,
+    val searchTabIcon: Int = 0,
+    val libraryTabIcon: Int = 0,
+    val profileTabIcon: Int = 0,
+
+    // 17. Components (Компоненты)
+    val buttonStyle: String = "FILL",           // FILL, OUTLINE, GLASS
+    val switchStyle: String = "IOS",            // IOS, MATERIAL, PILL
+    val chipStyle: String = "SOFT",             // FILL, OUTLINE, SOFT
+    val sliderThumb: String = "CIRCLE",         // CIRCLE, BAR, NONE
+    val sliderThickness: Float = 4f,            // 2..10
+    val fieldStyle: String = "FILL",            // FILL, LINE
+    val badgeStyle: String = "PILL",            // DOT, PILL, OUTLINE
+    val sheetPosition: String = "BOTTOM",       // BOTTOM, CENTER, FULL
+    val sheetDim: Float = 0.55f,
+    val sheetBlur: Int = 18,
+    val sheetRadius: Int = 24,
+    val sheetInset: Int = 0,
+    val loaderStyle: String = "SHIMMER",        // SHIMMER, WAVE, PULSE, NONE
+    val emptyIconStyle: String = "ICON",        // ICON, DOTS, NONE
+    val emptyTextStyle: String = "TITLE_DESC",  // TITLE_DESC, TITLE_ONLY
+    val splashStyle: String = "DEFAULT",        // DEFAULT, MINIMAL, LOGO_GLOW
+
+    // 18. Motion (Движение)
+    val motionTransition: String = "SLIDE",     // SLIDE, FADE, SCALE, FROM_COVER
+    val motionPlayerOpen: String = "BOTTOM",    // BOTTOM, FROM_MINI, FADE
+    val motionTap: String = "RIPPLE",           // RIPPLE, SCALE, GLOW
+    val motionLike: String = "SPLASH",          // SPLASH, BOUNCE, FILL, SPIN, NONE
+    val hapticStyle: String = "SYSTEM",         // SYSTEM, CRISP, SOFT, DULL
+    val hapticStrength: Float = 0.7f,
+    val hapticSeekTicks: Boolean = true,
+    val soundStyle: String = "NONE",            // NONE, DULL, DROPS, WOOD, GLASS
+    val physicsStyle: String = "NATURAL",       // NATURAL, SNAPPY, BOUNCY, SILKY
+    val parallaxDepth: Float = 0.3f,            // 0..1
+    val rhythmPausePulse: Float = 0.35f,
+    val rhythmBgBreathe: Float = 0.30f,
+    val rhythmNavBounce: Float = 0.0f,
+    val livingFontMode: String = "NORMAL",      // NORMAL, VOLUME, BREATHE
+    val coverMaskShape: String = "RECT",        // RECT, PILL, DROP, FLOWER, STAR, HEXAGON
+    val playingMaskShape: String = "RECT",
+    val avatarMaskShape: String = "CIRCLE",
+    val trackChangeCover: String = "SLIDE",     // SLIDE, CARD, PAGE, DOTS, FADE
+    val trackChangeTitle: String = "SLIDE",     // INSTANT, LETTERS, SLIDE
+
+    // 19. Layout (Вёрстка)
+    val screenMarginMode: String = "NORMAL",    // NORMAL, COMPACT, WIDE
+    val patternKind: String = "NONE",           // NONE, NOTES, DOTS, WAVES, STROKES, STATUS, BADGE
+    val patternDensity: Float = 0.45f,
+    val patternSize: Float = 0.50f,
+    val playerBlocksOrder: String = "cover,title,controls",
+    val miniBlocksOrder: String = "cover,title,controls",
+    val layoutStylePreset: String = "CLASSIC",  // CLASSIC, EDITORIAL, COMPACT, POSTER
+    val headerStylePreset: String = "STANDARD", // STANDARD, LARGE, CENTERED
+    val rowSplitStyle: String = "NONE",         // NONE, LINE, ZEBRA
+    val rowMetaDuration: Boolean = true,
+    val rowMetaPlays: Boolean = false,
+    val rowMetaYear: Boolean = false,
+    val framePreset: String = "NONE",           // NONE, FILM, PASSEPARTOUT, CD, SLEEVE
+    val numberFormat: String = "FULL",          // FULL, SHORT, COMPACT
+    val durationFormat: String = "CLOCK",       // CLOCK, PRIME, MIN
+    val customLabelHome: String = "",
+    val customLabelSearch: String = "",
+    val customLabelLibrary: String = "",
+    val customLabelProfile: String = "",
+    val oneHanded: Boolean = false,
+    val leftHanded: Boolean = false,
+
+    // 20. Textures (Текстуры)
+    val textureScope: String = "PAGE",          // PAGE, TILES, BUTTONS, NAV, MINI, SHEETS, FIELDS, PLAYER
+    val textureKind: String = "NONE",           // NONE, GRASS_TOP, GRASS_SIDE, DIRT, STONE, COBBLE, PLANKS, LEAVES, ASANOHA, WAVES, INK, AMETHYST, NOISE, GRID, CUSTOM
+    val textureImagePath: String = "",
+    val textureVisibility: Float = 0.40f,
+    val textureScale: Float = 1.0f,
+    val textureTint: Float = 0.30f,
+
+    // 21. Volume & Edges (Объём и форма)
+    val volumeDepth: Float = 0.30f,             // 0..1
+    val edgeStyle: String = "THEME",            // THEME, ROUND, SMOOTH, CHAMFERED, STEPPED
+
+    // 22. Press (Нажатия)
+    val pressResponse: String = "DEFAULT",      // DEFAULT, PUSH, SQUISH, SPRING, FLASH
+    val pressSplash: String = "RIPPLE",         // RIPPLE, RING, SPARK, NONE
+    val pressStrength: Float = 0.60f,
+
+    // 23. Decorations (Украшения - multi-layer)
+    val decorLayersRaw: String = "",            // encoded list of DecorLayer
+
+    // 24. Particles (Частицы)
+    val particlesKind: String = "NONE",         // NONE, SNOW, LEAVES, RAINDROPS, SPARKS, PETALS, STARS
+    val particlesGustStrength: Float = 0.45f,
+    val particlesGustFreq: Float = 0.40f,
+    val particlesDirection: String = "RANDOM",  // LEFT, RANDOM, RIGHT
+
+    // 25. Light & Air (Свет и воздух)
+    val toneStrength: Float = 0.0f,
+    val vignetteStrength: Float = 0.0f,
+    val hazeStrength: Float = 0.0f,
+    val fogStrength: Float = 0.0f,
+    val raysStrength: Float = 0.0f,
+    val skyEffect: String = "NONE",             // NONE, AURORA, STARS, STORM, WATER
+
+    // 26. Horizon (Горизонт)
+    val horizonKind: String = "NONE",           // NONE, CITY, PINE_FOREST, MOUNTAINS, REEF
+    val horizonShimmer: Float = 0.35f,
+    val horizonColorArgb: Int = 0,
+    val horizonEdge: String = "SOFT",           // SOFT, SHARP, GLOW
+
+    // 27. Transitions (Переходы)
+    val screenTransition: String = "DEFAULT",   // DEFAULT, FADE, SLIDE, ZOOM, PIXELS, CURTAIN
+    val screenTransitionSpeed: Float = 1.0f,    // 0.5..1.8
+
+    // 28. Playlist Headers (Шапки)
+    val playlistHeaderFrame: String = "NONE",   // NONE, CELL, DOUBLE, NEON
+    val playlistHeaderFrameWidth: Int = 2,
+    val playlistHeaderBg: String = "DEFAULT",   // DEFAULT, PATTERN, CUSTOM
+    val playlistHeaderDecor: String = "NONE",   // NONE, GRASS_TOP, GRASS_SIDE, SNOW_CAPS, VINES, GARLAND
+
+    // 29. Scope (Где работает)
+    val scopeHome: Boolean = true,
+    val scopeLibrary: Boolean = true,
+    val scopeSearch: Boolean = true,
+    val scopeProfile: Boolean = true,
+    val scopePlaylist: Boolean = true,
+    val scopePlayer: Boolean = false,
 ) {
-    companion object {
-        val Default = AppearanceConfig()
+    fun decorLayers(): List<DecorLayer> = AppearanceStore.decodeDecorLayers(decorLayersRaw)
+    fun withDecorLayers(list: List<DecorLayer>): GeneAppearance =
+        copy(decorLayersRaw = AppearanceStore.encodeDecorLayers(list))
+
+    fun isScopeEnabled(screen: PreviewScreen): Boolean = when (screen) {
+        PreviewScreen.HOME -> scopeHome
+        PreviewScreen.LIBRARY -> scopeLibrary
+        PreviewScreen.SEARCH -> scopeSearch
+        PreviewScreen.PROFILE -> scopeProfile
+        PreviewScreen.LIKED -> scopePlaylist
+        PreviewScreen.PLAYER, PreviewScreen.LYRICS -> scopePlayer
+        PreviewScreen.SHOWCASE -> true
     }
+
+    // Backwards-compatible aliases used in existing call sites
+    val fontFamily: String get() = bodyFont
+    val horizon: String get() = horizonKind
+    val particles: String get() = particlesKind
+    val texture: String get() = textureKind
+    val edgeDecor: String get() = decorLayers().firstOrNull()?.kind ?: "NONE"
+    val playerTitleAlign: String get() = lyricsAlign
+    val playerSeekStyle: String get() = playerProgressStyle
+    val playerPlayShape: String get() = if (playerLayout == "NO_CIRCLE") "NONE" else "CIRCLE"
+    val airHaze: Float get() = hazeStrength
+    val airVignette: Float get() = vignetteStrength
+    val airRays: Float get() = raysStrength
+    val ambientGlow: Float get() = auraIntensity
 }
 
-enum class EditorCategory(
+enum class AppearanceCategory(
     val id: String,
-    val titleRu: String,
-    val groupRu: String,
-    val descRu: String,
-    val defaultPreview: PreviewScreenKind,
+    val label: String,
+    val iconGlyph: String,
+    val hint: String,
+    val defaultPreview: PreviewScreen = PreviewScreen.HOME,
 ) {
-    QUICK("quick", "Быстро", "Основное", "Тема, фон, текст, акцент и шрифт за секунду", PreviewScreenKind.HOME),
-    COLOR("color", "Цвет", "Основное", "Тёмная/светлая тема, фон, текст, акцент, хамелеон", PreviewScreenKind.HOME),
-    FONT("font", "Шрифт", "Основное", "Гарнитура, насыщенность, трекинг и регистр", PreviewScreenKind.PROFILE),
-    BACKGROUND("background", "Фон", "Основное", "Сплошной, градиент или картинка из галереи", PreviewScreenKind.HOME),
-    AURA("aura", "Аура", "Основное", "Мягкое свечение сверху экрана и его цвет", PreviewScreenKind.PLAYLIST),
-    SHAPE("shape", "Форма", "Форма и размеры", "Скругление обложек, карточек, кнопок, разделители", PreviewScreenKind.PLAYLIST),
-    SIZES("sizes", "Размеры", "Форма и размеры", "Масштаб текста, плотность интерфейса и высота строк", PreviewScreenKind.LIBRARY),
-    HOME("home", "Главная", "Экраны", "Стиль главного блока и приветствие", PreviewScreenKind.HOME),
-    LIBRARY("library", "Медиатека", "Экраны", "Список или сетка, размер карточек", PreviewScreenKind.LIBRARY),
-    MINI_PLAYER("mini_player", "Мини-плеер", "Экраны", "Капсула, полоса, фон, прогресс и жесты", PreviewScreenKind.PLAYLIST),
-    PLAYER("player", "Плеер", "Экраны", "Обложка, рамка, украшения, фон, ползунок и кнопка Play", PreviewScreenKind.PLAYER),
-    LYRICS("lyrics", "Текст песен", "Экраны", "Размер, насыщенность, трекинг и свечение строк", PreviewScreenKind.LYRICS),
-    NAVIGATION("navigation", "Навигация", "Экраны", "Подписи вкладок и стиль нижней капсулы", PreviewScreenKind.HOME),
-    MATERIAL("material", "Материал", "Стиль и детали", "Плоский, стекло, бумага или металл на плитках", PreviewScreenKind.SHOWCASE),
-    COMPONENTS("components", "Компоненты", "Стиль и детали", "Вид бегунка слайдеров и толщина полосы", PreviewScreenKind.SHOWCASE),
-    MOTION("motion", "Движение", "Ощущения", "Переходы, вибрация, щелчки и живой шрифт", PreviewScreenKind.PLAYER),
-    PRESS("press", "Нажатия", "Ощущения", "Отклик кнопок и плиток: вдавить, сплющить, пружина", PreviewScreenKind.SHOWCASE),
-    ATMOSPHERE("atmosphere", "Свет и воздух", "Атмосфера", "Тёмные края, дымка, туман, узор, частицы и горизонт", PreviewScreenKind.HOME),
+    QUICK("quick", "Быстро", "⚡", "Главные цвета, тема и шрифт за пару касаний", PreviewScreen.HOME),
+    COLOR("color", "Цвет", "🎨", "Оттенки поверхностей, текста, кнопок и акцентов", PreviewScreen.SHOWCASE),
+    FONT("font", "Шрифт", "Aa", "Шрифты заголовков, текста, цифр и текста песен", PreviewScreen.HOME),
+    BACKGROUND("background", "Фон", "🖼", "Сплошной фон, градиент или своя картинка из галереи", PreviewScreen.HOME),
+    AURA("aura", "Аура", "✨", "Мягкое свечение в верхней части экранов", PreviewScreen.HOME),
+    SHAPE("shape", "Форма", "📐", "Скругления, обложки, тени, разделители и стекло", PreviewScreen.SHOWCASE),
+    SIZES("sizes", "Размеры", "📏", "Масштаб текста, плотность списков, иконки и анимации", PreviewScreen.LIBRARY),
+    HOME("home", "Главная", "🏠", "Секции, блок героя, содержимое и приветствие", PreviewScreen.HOME),
+    LIBRARY("library", "Медиатека", "📚", "Вкладки, сетки, шапки коллекций и вид строк треков", PreviewScreen.LIBRARY),
+    MINI_PLAYER("mini", "Мини-плеер", "▬", "Форма, фон, прогресс, кнопки и жесты мини-плеера", PreviewScreen.HOME),
+    PLAYER("player", "Плеер", "▶", "Обложка, рамки, украшения, фон, раскладка и шрифт", PreviewScreen.PLAYER),
+    LYRICS("lyrics", "Текст песен", "🎤", "Шрифт, выравнивание, подсветка строк и фон текста", PreviewScreen.LYRICS),
+    NAV("nav", "Навигация", "🧭", "Порядок вкладок, подписи, капсула и отметка", PreviewScreen.HOME),
+    DESKTOP("desktop", "Рабочий стол", "📱", "Стиль виджетов и значка на рабочем столе", PreviewScreen.PROFILE),
+    MATERIAL("material", "Материал", "🧱", "Поверхности, свет и тени. Смотри на витрине", PreviewScreen.SHOWCASE),
+    ICONS("icons", "Иконки", "⭐", "Набор иконок, живая анимация и выбор для вкладок", PreviewScreen.SHOWCASE),
+    COMPONENTS("components", "Компоненты", "💠", "Кнопки, переключатели, чипы, слайдеры и шторки", PreviewScreen.SHOWCASE),
+    MOTION("motion", "Движение", "⚡", "Переходы, вибрация, глубина, ритм и смена трека", PreviewScreen.PLAYER),
+    LAYOUT("layout", "Вёрстка", "📐", "Узор, конструктор плеера, рамки, формат чисел и под руку", PreviewScreen.LIBRARY),
+    TEXTURES("textures", "Текстуры", "🎨", "Узор на странице, плитках, кнопках и в плеере", PreviewScreen.SHOWCASE),
+    VOLUME("volume", "Объём и форма", "🧊", "Глубина объёма и форма краёв плиток и кнопок", PreviewScreen.SHOWCASE),
+    PRESS("press", "Нажатия", "👆", "Отклик и всплеск при нажатии. Попробуй кнопку внизу", PreviewScreen.SHOWCASE),
+    DECOR("decor", "Украшения", "⭐", "Сосульки, лианы, факелы, неон и другое на краях", PreviewScreen.HOME),
+    PARTICLES("particles", "Частицы", "🌨", "Снег, листья, капли, искры и направление ветра", PreviewScreen.HOME),
+    AIR("air", "Свет и воздух", "🌤", "Тон, виньетка, дымка, туман, лучи и небо", PreviewScreen.HOME),
+    HORIZON("horizon", "Горизонт", "🏔", "Город, лес, горы или риф внизу страницы", PreviewScreen.HOME),
+    TRANSITIONS("transitions", "Переходы", "🎞", "Эффект и скорость переключения экранов", PreviewScreen.HOME),
+    HEADERS("headers", "Шапки", "🖼", "Рамка, фон и украшения в шапках плейлистов", PreviewScreen.LIKED),
+    SCOPE("scope", "Где работает", "📍", "На каких экранах видны частицы и украшения", PreviewScreen.HOME),
+    THEMES("themes", "Темы", "🎨", "Сохранённые темы и готовые атмосферы", PreviewScreen.HOME),
 }
 
-enum class PreviewScreenKind(val labelRu: String) {
+enum class PreviewScreen(val label: String) {
     HOME("Главная"),
     SEARCH("Поиск"),
     LIBRARY("Медиатека"),
-    PLAYLIST("Мне нравится"),
+    LIKED("Мне нравится"),
     PROFILE("Профиль"),
     PLAYER("Плеер"),
     LYRICS("Текст песен"),
     SHOWCASE("Витрина"),
 }
 
-val LocalGeneAppearance = compositionLocalOf { AppearanceConfig.Default }
+val LocalGeneAppearance = staticCompositionLocalOf { GeneAppearance() }
 
 object AppearanceStore {
-    private val json = Json {
-        ignoreUnknownKeys = true
-        encodeDefaults = false
+    val AccentSwatches = listOf(
+        0 to "Авто",
+        0xFFFFFFFF.toInt() to "Белый",
+        0xFFE53935.toInt() to "Алый",
+        0xFFFF6D00.toInt() to "Оранжевый",
+        0xFFFFB300.toInt() to "Янтарь",
+        0xFF2ECC71.toInt() to "Изумруд",
+        0xFF00BCD4.toInt() to "Бирюза",
+        0xFF2979FF.toInt() to "Синий",
+        0xFF7C4DFF.toInt() to "Индиго",
+        0xFFE040FB.toInt() to "Неон",
+        0xFFFF4081.toInt() to "Розовый",
+        0xFFFFD54F.toInt() to "Золото",
+        0xFF80CBC4.toInt() to "Мята",
+        0xFFFF8A65.toInt() to "Персик",
+    )
+
+    val BgSwatches = listOf(
+        0 to "Авто",
+        0xFF000000.toInt() to "Чёрный",
+        0xFF0B0B10.toInt() to "Ночь",
+        0xFF10131C.toInt() to "Графит",
+        0xFF0A1412.toInt() to "Хвоя",
+        0xFF160E18.toInt() to "Слива",
+        0xFF19120D.toInt() to "Кофе",
+        0xFF0A1220.toInt() to "Море",
+        0xFF18181B.toInt() to "Уголь",
+        0xFFF7F7FA.toInt() to "Светлый",
+        0xFFF5EFE6.toInt() to "Бумага",
+        0xFFEBF2F7.toInt() to "Лёд",
+        0xFFF9ECEF.toInt() to "Пудра",
+    )
+
+    val TextSwatches = listOf(
+        0 to "Авто",
+        0xFFFFFFFF.toInt() to "Белый",
+        0xFFEDEDED.toInt() to "Мягкий",
+        0xFFFDEBD0.toInt() to "Тёплый",
+        0xFFD6EAF8.toInt() to "Холодный",
+        0xFFB9F6CA.toInt() to "Мятный",
+        0xFFFFD1DC.toInt() to "Розовый",
+        0xFF111113.toInt() to "Чёрный",
+        0xFF2C231D.toInt() to "Сепия",
+    )
+
+    val BuiltInThemes: List<SavedAppearanceTheme> = listOf(
+        SavedAppearanceTheme(
+            id = "preset_default",
+            name = "Чистый Gene",
+            subtitle = "Стандартное оформление",
+            appearance = GeneAppearance(),
+            isBuiltIn = true,
+        ),
+        SavedAppearanceTheme(
+            id = "preset_vinyl",
+            name = "Тёплый винил",
+            subtitle = "Кофейный фон, Literata, пластинка",
+            appearance = GeneAppearance(
+                bgColorArgb = 0xFF19120D.toInt(),
+                surfaceColorArgb = 0xFF251B14.toInt(),
+                accentColorArgb = 0xFFFFB300.toInt(),
+                textColorArgb = 0xFFFDEBD0.toInt(),
+                headingFont = "playfair_display",
+                bodyFont = "literata",
+                playerTitleFont = "playfair_display",
+                miniCoverStyle = "VINYL",
+                surfaceMaterial = "PAPER",
+                auraStyle = "SOFT",
+                auraIntensity = 0.55f,
+                toneStrength = 0.25f,
+                vignetteStrength = 0.35f,
+                textureKind = "NOISE",
+                textureVisibility = 0.22f,
+            ),
+            isBuiltIn = true,
+        ),
+        SavedAppearanceTheme(
+            id = "preset_neon",
+            name = "Ночной неон",
+            subtitle = "Неоновые края, Unbounded, город",
+            appearance = GeneAppearance(
+                bgColorArgb = 0xFF090814.toInt(),
+                surfaceColorArgb = 0xFF151229.toInt(),
+                accentColorArgb = 0xFFE040FB.toInt(),
+                headingFont = "unbounded",
+                bodyFont = "geologica",
+                numbersFont = "martian_mono",
+                playerTitleFont = "unbounded",
+                auraStyle = "NEON",
+                auraIntensity = 0.80f,
+                surfaceMaterial = "GLASS",
+                glassBlurDp = 34,
+                edgeHighlight = 0.70f,
+                decorLayersRaw = "NEON:ALL:0.75:GLOW",
+                particlesKind = "SPARKS",
+                horizonKind = "CITY",
+                horizonEdge = "GLOW",
+                skyEffect = "AURORA",
+                playerCoverFrame = "AMETHYST",
+            ),
+            isBuiltIn = true,
+        ),
+        SavedAppearanceTheme(
+            id = "preset_winter",
+            name = "Зимний вечер",
+            subtitle = "Снег, сосульки, горы и мороз",
+            appearance = GeneAppearance(
+                bgColorArgb = 0xFF0A1220.toInt(),
+                surfaceColorArgb = 0xFF132036.toInt(),
+                accentColorArgb = 0xFF00BCD4.toInt(),
+                textColorArgb = 0xFFD6EAF8.toInt(),
+                headingFont = "ysabeau",
+                bodyFont = "onest",
+                auraStyle = "SOFT",
+                auraIntensity = 0.65f,
+                decorLayersRaw = "ICICLES:TOP:0.70:CLASSIC|SNOW_CAPS:TOP:0.55:SOFT",
+                particlesKind = "SNOW",
+                particlesGustStrength = 0.55f,
+                horizonKind = "MOUNTAINS",
+                fogStrength = 0.35f,
+                skyEffect = "STARS",
+                playerCoverFrame = "SILVER",
+                playlistHeaderDecor = "SNOW_CAPS",
+            ),
+            isBuiltIn = true,
+        ),
+        SavedAppearanceTheme(
+            id = "preset_japan",
+            name = "Японская бумага",
+            subtitle = "Светлая бумага, асаноха, лепестки",
+            appearance = GeneAppearance(
+                themeMode = "LIGHT",
+                bgColorArgb = 0xFFF5EFE6.toInt(),
+                surfaceColorArgb = 0xFFEBE2D5.toInt(),
+                textColorArgb = 0xFF2C231D.toInt(),
+                accentColorArgb = 0xFFE53935.toInt(),
+                headingFont = "yeseva_one",
+                bodyFont = "cormorant",
+                playerTitleFont = "yeseva_one",
+                surfaceMaterial = "PAPER",
+                textureKind = "ASANOHA",
+                textureVisibility = 0.32f,
+                particlesKind = "PETALS",
+                playerCoverFrame = "WAVES",
+                playerCoverDecor = "MOON",
+            ),
+            isBuiltIn = true,
+        ),
+        SavedAppearanceTheme(
+            id = "preset_forest",
+            name = "Лесной туман",
+            subtitle = "Хвоя, лианы, ельник и лучи",
+            appearance = GeneAppearance(
+                bgColorArgb = 0xFF0A1412.toInt(),
+                surfaceColorArgb = 0xFF122420.toInt(),
+                accentColorArgb = 0xFF2ECC71.toInt(),
+                headingFont = "comfortaa",
+                bodyFont = "manrope",
+                decorLayersRaw = "VINES:TOP:0.65:CLASSIC|GRASS:BOTTOM:0.60:CLASSIC",
+                particlesKind = "LEAVES",
+                horizonKind = "PINE_FOREST",
+                fogStrength = 0.45f,
+                raysStrength = 0.40f,
+                playerCoverDecor = "VINES",
+                playlistHeaderDecor = "GRASS_TOP",
+            ),
+            isBuiltIn = true,
+        ),
+        SavedAppearanceTheme(
+            id = "preset_pixel",
+            name = "Ретро-пиксель",
+            subtitle = "Моноширинный шрифт, острые ступеньки",
+            appearance = GeneAppearance(
+                bgColorArgb = 0xFF10131C.toInt(),
+                surfaceColorArgb = 0xFF1C2230.toInt(),
+                accentColorArgb = 0xFF2979FF.toInt(),
+                headingFont = "martian_mono",
+                bodyFont = "jetbrains_mono",
+                numbersFont = "martian_mono",
+                playerTitleFont = "martian_mono",
+                cornerPreset = "SHARP",
+                cornerRadiusDp = 4,
+                coverRadiusDp = 4,
+                edgeStyle = "STEPPED",
+                textureKind = "COBBLE",
+                textureVisibility = 0.25f,
+                playerCoverDecor = "PIXEL_TORCH",
+                screenTransition = "PIXELS",
+            ),
+            isBuiltIn = true,
+        ),
+        SavedAppearanceTheme(
+            id = "preset_cyber",
+            name = "Кибер-волна",
+            subtitle = "Exo 2, металл, факелы и искры",
+            appearance = GeneAppearance(
+                bgColorArgb = 0xFF0B0B10.toInt(),
+                surfaceColorArgb = 0xFF181A24.toInt(),
+                accentColorArgb = 0xFFFF6D00.toInt(),
+                headingFont = "exo2",
+                bodyFont = "rubik",
+                surfaceMaterial = "METAL",
+                edgeStyle = "CHAMFERED",
+                lightStrength = 0.75f,
+                lightTint = 0.45f,
+                decorLayersRaw = "TORCHES:SIDES:0.70:GLOW",
+                particlesKind = "SPARKS",
+                playerCoverDecor = "PIXEL_FIRE",
+                playerProgressStyle = "WAVE",
+            ),
+            isBuiltIn = true,
+        ),
+    )
+
+    fun decodeDecorLayers(raw: String): List<DecorLayer> {
+        if (raw.isBlank()) return emptyList()
+        return raw.split("|").mapIndexedNotNull { idx, entry ->
+            val parts = entry.split(":")
+            val kind = parts.getOrNull(0)?.takeIf { it.isNotBlank() && it != "NONE" } ?: return@mapIndexedNotNull null
+            DecorLayer(
+                id = "d_${idx}_$kind",
+                kind = kind,
+                place = parts.getOrNull(1)?.ifBlank { "TOP" } ?: "TOP",
+                density = parts.getOrNull(2)?.toFloatOrNull()?.coerceIn(0.1f, 1f) ?: 0.65f,
+                style = parts.getOrNull(3)?.ifBlank { "CLASSIC" } ?: "CLASSIC",
+            )
+        }
     }
 
-    fun decode(raw: String?): AppearanceConfig {
-        if (raw.isNullOrBlank()) return AppearanceConfig.Default
-        return runCatching { json.decodeFromString<AppearanceConfig>(raw) }
-            .getOrDefault(AppearanceConfig.Default)
+    fun encodeDecorLayers(list: List<DecorLayer>): String =
+        list.filter { it.kind != "NONE" }
+            .joinToString("|") { "${it.kind}:${it.place}:${"%.2f".format(java.util.Locale.US, it.density)}:${it.style}" }
+
+    fun encode(a: GeneAppearance): String = JSONObject().apply {
+        put("themeMode", a.themeMode)
+        put("colorVersions", a.colorVersions)
+        put("bgColorArgb", a.bgColorArgb)
+        put("surfaceColorArgb", a.surfaceColorArgb)
+        put("sheetColorArgb", a.sheetColorArgb)
+        put("recessColorArgb", a.recessColorArgb)
+        put("textColorArgb", a.textColorArgb)
+        put("secondaryTextColorArgb", a.secondaryTextColorArgb)
+        put("accentColorArgb", a.accentColorArgb)
+        put("buttonColorArgb", a.buttonColorArgb)
+        put("playerColorArgb", a.playerColorArgb)
+        put("glassColorArgb", a.glassColorArgb)
+        put("borderColorArgb", a.borderColorArgb)
+        put("chameleonCover", a.chameleonCover)
+
+        put("headingFont", a.headingFont)
+        put("headingWeightDelta", a.headingWeightDelta)
+        put("headingTracking", a.headingTracking.toDouble())
+        put("headingCase", a.headingCase)
+        put("bodyFont", a.bodyFont)
+        put("bodyWeightDelta", a.bodyWeightDelta)
+        put("bodyTracking", a.bodyTracking.toDouble())
+        put("bodyCase", a.bodyCase)
+        put("numbersFont", a.numbersFont)
+        put("numbersWeightDelta", a.numbersWeightDelta)
+        put("numbersTracking", a.numbersTracking.toDouble())
+        put("numbersCase", a.numbersCase)
+        put("lyricsFont", a.lyricsFont)
+        put("lyricsSizeSp", a.lyricsSizeSp)
+        put("lyricsWeightDelta", a.lyricsWeightDelta)
+        put("lyricsTracking", a.lyricsTracking.toDouble())
+        put("lyricsCase", a.lyricsCase)
+        put("customFontPath", a.customFontPath)
+        put("customFontName", a.customFontName)
+
+        put("homeCoverBg", a.homeCoverBg)
+        put("bgScope", a.bgScope)
+        put("bgStyle", a.bgStyle)
+        put("bgImagePath", a.bgImagePath)
+        put("bgBlurDp", a.bgBlurDp)
+        put("bgDimAlpha", a.bgDimAlpha.toDouble())
+
+        put("auraStyle", a.auraStyle)
+        put("auraIntensity", a.auraIntensity.toDouble())
+        put("auraColorArgb", a.auraColorArgb)
+
+        put("cornerPreset", a.cornerPreset)
+        put("cornerRadiusDp", a.cornerRadiusDp)
+        put("coverCornerStyle", a.coverCornerStyle)
+        put("coverRadiusDp", a.coverRadiusDp)
+        put("shadowEnabled", a.shadowEnabled)
+        put("shadowStrength", a.shadowStrength.toDouble())
+        put("dividerStyle", a.dividerStyle)
+        put("listBlockStyle", a.listBlockStyle)
+        put("glassBlurDp", a.glassBlurDp)
+        put("edgeHighlight", a.edgeHighlight.toDouble())
+
+        put("textScale", a.textScale.toDouble())
+        put("density", a.density.toDouble())
+        put("rowHeightScale", a.rowHeightScale.toDouble())
+        put("listCoverSizeDp", a.listCoverSizeDp)
+        put("iconSizeScale", a.iconSizeScale.toDouble())
+        put("animationsEnabled", a.animationsEnabled)
+        put("animationSpeed", a.animationSpeed.toDouble())
+
+        put("homeSectionsOrder", a.homeSectionsOrder)
+        put("homeSectionsHidden", a.homeSectionsHidden)
+        put("homeHeroStyle", a.homeHeroStyle)
+        put("homeHeroInside", a.homeHeroInside)
+        put("homeShowGreeting", a.homeShowGreeting)
+        put("homeGreetingStyle", a.homeGreetingStyle)
+
+        put("libTabsOrder", a.libTabsOrder)
+        put("libTabsHidden", a.libTabsHidden)
+        put("libDefaultTab", a.libDefaultTab)
+        put("libViewMode", a.libViewMode)
+        put("libCardSize", a.libCardSize)
+        put("libSort", a.libSort)
+        put("libHeaderStyle", a.libHeaderStyle)
+        put("libHeaderIconScale", a.libHeaderIconScale.toDouble())
+        put("rowShowCover", a.rowShowCover)
+        put("rowShowIndex", a.rowShowIndex)
+        put("rowShowDuration", a.rowShowDuration)
+        put("rowShowSource", a.rowShowSource)
+        put("rowShowDownloaded", a.rowShowDownloaded)
+        put("rowShowExplicit", a.rowShowExplicit)
+
+        put("miniShape", a.miniShape)
+        put("miniBg", a.miniBg)
+        put("miniProgress", a.miniProgress)
+        put("miniCoverStyle", a.miniCoverStyle)
+        put("miniRowStyle", a.miniRowStyle)
+        put("miniButtonsOrder", a.miniButtonsOrder)
+        put("miniButtonsHidden", a.miniButtonsHidden)
+        put("miniSwipeSideways", a.miniSwipeSideways)
+        put("miniSwipeUp", a.miniSwipeUp)
+        put("miniSwipeDown", a.miniSwipeDown)
+
+        put("playerCoverScale", a.playerCoverScale.toDouble())
+        put("playerCoverFrame", a.playerCoverFrame)
+        put("playerCoverFrameWidth", a.playerCoverFrameWidth)
+        put("playerCoverFrameImagePath", a.playerCoverFrameImagePath)
+        put("playerCoverDecor", a.playerCoverDecor)
+        put("playerCoverRadiusDp", a.playerCoverRadiusDp)
+        put("playerBackdrop", a.playerBackdrop)
+        put("playerCustomBackdropPath", a.playerCustomBackdropPath)
+        put("playerButtonsStyle", a.playerButtonsStyle)
+        put("playerLayout", a.playerLayout)
+        put("playerProgressStyle", a.playerProgressStyle)
+        put("playerTitleFont", a.playerTitleFont)
+        put("playerTitleSizeSp", a.playerTitleSizeSp)
+        put("playerTitleWeightDelta", a.playerTitleWeightDelta)
+        put("playerTitleTracking", a.playerTitleTracking.toDouble())
+
+        put("lyricsAlign", a.lyricsAlign)
+        put("lyricsHighlight", a.lyricsHighlight)
+        put("lyricsBg", a.lyricsBg)
+
+        put("navTabsOrder", a.navTabsOrder)
+        put("navLabels", a.navLabels)
+        put("navCapsule", a.navCapsule)
+        put("navIndicator", a.navIndicator)
+        put("navBg", a.navBg)
+        put("navIconStyle", a.navIconStyle)
+
+        put("widgetStyle", a.widgetStyle)
+        put("appIconStyle", a.appIconStyle)
+        put("widgetBgStyle", a.widgetBgStyle)
+
+        put("materialScope", a.materialScope)
+        put("surfaceMaterial", a.surfaceMaterial)
+        put("lightStrength", a.lightStrength.toDouble())
+        put("lightTint", a.lightTint.toDouble())
+        put("materialShadow", a.materialShadow.toDouble())
+
+        put("iconPack", a.iconPack)
+        put("livingIcons", a.livingIcons)
+        put("homeTabIcon", a.homeTabIcon)
+        put("searchTabIcon", a.searchTabIcon)
+        put("libraryTabIcon", a.libraryTabIcon)
+        put("profileTabIcon", a.profileTabIcon)
+
+        put("buttonStyle", a.buttonStyle)
+        put("switchStyle", a.switchStyle)
+        put("chipStyle", a.chipStyle)
+        put("sliderThumb", a.sliderThumb)
+        put("sliderThickness", a.sliderThickness.toDouble())
+        put("fieldStyle", a.fieldStyle)
+        put("badgeStyle", a.badgeStyle)
+        put("sheetPosition", a.sheetPosition)
+        put("sheetDim", a.sheetDim.toDouble())
+        put("sheetBlur", a.sheetBlur)
+        put("sheetRadius", a.sheetRadius)
+        put("sheetInset", a.sheetInset)
+        put("loaderStyle", a.loaderStyle)
+        put("emptyIconStyle", a.emptyIconStyle)
+        put("emptyTextStyle", a.emptyTextStyle)
+        put("splashStyle", a.splashStyle)
+
+        put("motionTransition", a.motionTransition)
+        put("motionPlayerOpen", a.motionPlayerOpen)
+        put("motionTap", a.motionTap)
+        put("motionLike", a.motionLike)
+        put("hapticStyle", a.hapticStyle)
+        put("hapticStrength", a.hapticStrength.toDouble())
+        put("hapticSeekTicks", a.hapticSeekTicks)
+        put("soundStyle", a.soundStyle)
+        put("physicsStyle", a.physicsStyle)
+        put("parallaxDepth", a.parallaxDepth.toDouble())
+        put("rhythmPausePulse", a.rhythmPausePulse.toDouble())
+        put("rhythmBgBreathe", a.rhythmBgBreathe.toDouble())
+        put("rhythmNavBounce", a.rhythmNavBounce.toDouble())
+        put("livingFontMode", a.livingFontMode)
+        put("coverMaskShape", a.coverMaskShape)
+        put("playingMaskShape", a.playingMaskShape)
+        put("avatarMaskShape", a.avatarMaskShape)
+        put("trackChangeCover", a.trackChangeCover)
+        put("trackChangeTitle", a.trackChangeTitle)
+
+        put("screenMarginMode", a.screenMarginMode)
+        put("patternKind", a.patternKind)
+        put("patternDensity", a.patternDensity.toDouble())
+        put("patternSize", a.patternSize.toDouble())
+        put("playerBlocksOrder", a.playerBlocksOrder)
+        put("miniBlocksOrder", a.miniBlocksOrder)
+        put("layoutStylePreset", a.layoutStylePreset)
+        put("headerStylePreset", a.headerStylePreset)
+        put("rowSplitStyle", a.rowSplitStyle)
+        put("rowMetaDuration", a.rowMetaDuration)
+        put("rowMetaPlays", a.rowMetaPlays)
+        put("rowMetaYear", a.rowMetaYear)
+        put("framePreset", a.framePreset)
+        put("numberFormat", a.numberFormat)
+        put("durationFormat", a.durationFormat)
+        put("customLabelHome", a.customLabelHome)
+        put("customLabelSearch", a.customLabelSearch)
+        put("customLabelLibrary", a.customLabelLibrary)
+        put("customLabelProfile", a.customLabelProfile)
+        put("oneHanded", a.oneHanded)
+        put("leftHanded", a.leftHanded)
+
+        put("textureScope", a.textureScope)
+        put("textureKind", a.textureKind)
+        put("textureImagePath", a.textureImagePath)
+        put("textureVisibility", a.textureVisibility.toDouble())
+        put("textureScale", a.textureScale.toDouble())
+        put("textureTint", a.textureTint.toDouble())
+
+        put("volumeDepth", a.volumeDepth.toDouble())
+        put("edgeStyle", a.edgeStyle)
+
+        put("pressResponse", a.pressResponse)
+        put("pressSplash", a.pressSplash)
+        put("pressStrength", a.pressStrength.toDouble())
+
+        put("decorLayersRaw", a.decorLayersRaw)
+
+        put("particlesKind", a.particlesKind)
+        put("particlesGustStrength", a.particlesGustStrength.toDouble())
+        put("particlesGustFreq", a.particlesGustFreq.toDouble())
+        put("particlesDirection", a.particlesDirection)
+
+        put("toneStrength", a.toneStrength.toDouble())
+        put("vignetteStrength", a.vignetteStrength.toDouble())
+        put("hazeStrength", a.hazeStrength.toDouble())
+        put("fogStrength", a.fogStrength.toDouble())
+        put("raysStrength", a.raysStrength.toDouble())
+        put("skyEffect", a.skyEffect)
+
+        put("horizonKind", a.horizonKind)
+        put("horizonShimmer", a.horizonShimmer.toDouble())
+        put("horizonColorArgb", a.horizonColorArgb)
+        put("horizonEdge", a.horizonEdge)
+
+        put("screenTransition", a.screenTransition)
+        put("screenTransitionSpeed", a.screenTransitionSpeed.toDouble())
+
+        put("playlistHeaderFrame", a.playlistHeaderFrame)
+        put("playlistHeaderFrameWidth", a.playlistHeaderFrameWidth)
+        put("playlistHeaderBg", a.playlistHeaderBg)
+        put("playlistHeaderDecor", a.playlistHeaderDecor)
+
+        put("scopeHome", a.scopeHome)
+        put("scopeLibrary", a.scopeLibrary)
+        put("scopeSearch", a.scopeSearch)
+        put("scopeProfile", a.scopeProfile)
+        put("scopePlaylist", a.scopePlaylist)
+        put("scopePlayer", a.scopePlayer)
+    }.toString()
+
+    fun decode(raw: String?): GeneAppearance {
+        if (raw.isNullOrBlank()) return GeneAppearance()
+        return runCatching {
+            val j = JSONObject(raw)
+            val d = GeneAppearance()
+            GeneAppearance(
+                themeMode = j.optString("themeMode", d.themeMode),
+                colorVersions = j.optString("colorVersions", d.colorVersions),
+                bgColorArgb = j.optInt("bgColorArgb", d.bgColorArgb),
+                surfaceColorArgb = j.optInt("surfaceColorArgb", d.surfaceColorArgb),
+                sheetColorArgb = j.optInt("sheetColorArgb", d.sheetColorArgb),
+                recessColorArgb = j.optInt("recessColorArgb", d.recessColorArgb),
+                textColorArgb = j.optInt("textColorArgb", d.textColorArgb),
+                secondaryTextColorArgb = j.optInt("secondaryTextColorArgb", d.secondaryTextColorArgb),
+                accentColorArgb = j.optInt("accentColorArgb", d.accentColorArgb),
+                buttonColorArgb = j.optInt("buttonColorArgb", d.buttonColorArgb),
+                playerColorArgb = j.optInt("playerColorArgb", d.playerColorArgb),
+                glassColorArgb = j.optInt("glassColorArgb", d.glassColorArgb),
+                borderColorArgb = j.optInt("borderColorArgb", d.borderColorArgb),
+                chameleonCover = j.optBoolean("chameleonCover", d.chameleonCover),
+
+                headingFont = j.optString("headingFont", j.optString("fontFamily", d.headingFont)),
+                headingWeightDelta = j.optInt("headingWeightDelta", d.headingWeightDelta),
+                headingTracking = j.optDouble("headingTracking", d.headingTracking.toDouble()).toFloat(),
+                headingCase = j.optString("headingCase", d.headingCase),
+                bodyFont = j.optString("bodyFont", j.optString("fontFamily", d.bodyFont)),
+                bodyWeightDelta = j.optInt("bodyWeightDelta", d.bodyWeightDelta),
+                bodyTracking = j.optDouble("bodyTracking", d.bodyTracking.toDouble()).toFloat(),
+                bodyCase = j.optString("bodyCase", d.bodyCase),
+                numbersFont = j.optString("numbersFont", d.numbersFont),
+                numbersWeightDelta = j.optInt("numbersWeightDelta", d.numbersWeightDelta),
+                numbersTracking = j.optDouble("numbersTracking", d.numbersTracking.toDouble()).toFloat(),
+                numbersCase = j.optString("numbersCase", d.numbersCase),
+                lyricsFont = j.optString("lyricsFont", d.lyricsFont),
+                lyricsSizeSp = j.optInt("lyricsSizeSp", d.lyricsSizeSp),
+                lyricsWeightDelta = j.optInt("lyricsWeightDelta", d.lyricsWeightDelta),
+                lyricsTracking = j.optDouble("lyricsTracking", d.lyricsTracking.toDouble()).toFloat(),
+                lyricsCase = j.optString("lyricsCase", d.lyricsCase),
+                customFontPath = j.optString("customFontPath", d.customFontPath),
+                customFontName = j.optString("customFontName", d.customFontName),
+
+                homeCoverBg = j.optBoolean("homeCoverBg", d.homeCoverBg),
+                bgScope = j.optString("bgScope", d.bgScope),
+                bgStyle = j.optString("bgStyle", d.bgStyle),
+                bgImagePath = j.optString("bgImagePath", d.bgImagePath),
+                bgBlurDp = j.optInt("bgBlurDp", d.bgBlurDp),
+                bgDimAlpha = j.optDouble("bgDimAlpha", d.bgDimAlpha.toDouble()).toFloat(),
+
+                auraStyle = j.optString("auraStyle", d.auraStyle),
+                auraIntensity = j.optDouble("auraIntensity", d.auraIntensity.toDouble()).toFloat(),
+                auraColorArgb = j.optInt("auraColorArgb", d.auraColorArgb),
+
+                cornerPreset = j.optString("cornerPreset", d.cornerPreset),
+                cornerRadiusDp = j.optInt("cornerRadiusDp", d.cornerRadiusDp),
+                coverCornerStyle = j.optString("coverCornerStyle", d.coverCornerStyle),
+                coverRadiusDp = j.optInt("coverRadiusDp", d.coverRadiusDp),
+                shadowEnabled = j.optBoolean("shadowEnabled", d.shadowEnabled),
+                shadowStrength = j.optDouble("shadowStrength", d.shadowStrength.toDouble()).toFloat(),
+                dividerStyle = j.optString("dividerStyle", d.dividerStyle),
+                listBlockStyle = j.optString("listBlockStyle", d.listBlockStyle),
+                glassBlurDp = j.optInt("glassBlurDp", d.glassBlurDp),
+                edgeHighlight = j.optDouble("edgeHighlight", d.edgeHighlight.toDouble()).toFloat(),
+
+                textScale = j.optDouble("textScale", d.textScale.toDouble()).toFloat(),
+                density = j.optDouble("density", d.density.toDouble()).toFloat(),
+                rowHeightScale = j.optDouble("rowHeightScale", d.rowHeightScale.toDouble()).toFloat(),
+                listCoverSizeDp = j.optInt("listCoverSizeDp", d.listCoverSizeDp),
+                iconSizeScale = j.optDouble("iconSizeScale", d.iconSizeScale.toDouble()).toFloat(),
+                animationsEnabled = j.optBoolean("animationsEnabled", d.animationsEnabled),
+                animationSpeed = j.optDouble("animationSpeed", d.animationSpeed.toDouble()).toFloat(),
+
+                homeSectionsOrder = j.optString("homeSectionsOrder", d.homeSectionsOrder),
+                homeSectionsHidden = j.optString("homeSectionsHidden", d.homeSectionsHidden),
+                homeHeroStyle = j.optString("homeHeroStyle", d.homeHeroStyle),
+                homeHeroInside = j.optString("homeHeroInside", d.homeHeroInside),
+                homeShowGreeting = j.optBoolean("homeShowGreeting", d.homeShowGreeting),
+                homeGreetingStyle = j.optString("homeGreetingStyle", d.homeGreetingStyle),
+
+                libTabsOrder = j.optString("libTabsOrder", d.libTabsOrder),
+                libTabsHidden = j.optString("libTabsHidden", d.libTabsHidden),
+                libDefaultTab = j.optString("libDefaultTab", d.libDefaultTab),
+                libViewMode = j.optString("libViewMode", d.libViewMode),
+                libCardSize = j.optString("libCardSize", d.libCardSize),
+                libSort = j.optString("libSort", d.libSort),
+                libHeaderStyle = j.optString("libHeaderStyle", d.libHeaderStyle),
+                libHeaderIconScale = j.optDouble("libHeaderIconScale", d.libHeaderIconScale.toDouble()).toFloat(),
+                rowShowCover = j.optBoolean("rowShowCover", d.rowShowCover),
+                rowShowIndex = j.optBoolean("rowShowIndex", d.rowShowIndex),
+                rowShowDuration = j.optBoolean("rowShowDuration", d.rowShowDuration),
+                rowShowSource = j.optBoolean("rowShowSource", d.rowShowSource),
+                rowShowDownloaded = j.optBoolean("rowShowDownloaded", d.rowShowDownloaded),
+                rowShowExplicit = j.optBoolean("rowShowExplicit", d.rowShowExplicit),
+
+                miniShape = j.optString("miniShape", d.miniShape),
+                miniBg = j.optString("miniBg", d.miniBg),
+                miniProgress = j.optString("miniProgress", d.miniProgress),
+                miniCoverStyle = j.optString("miniCoverStyle", d.miniCoverStyle),
+                miniRowStyle = j.optString("miniRowStyle", d.miniRowStyle),
+                miniButtonsOrder = j.optString("miniButtonsOrder", d.miniButtonsOrder),
+                miniButtonsHidden = j.optString("miniButtonsHidden", d.miniButtonsHidden),
+                miniSwipeSideways = j.optBoolean("miniSwipeSideways", d.miniSwipeSideways),
+                miniSwipeUp = j.optBoolean("miniSwipeUp", d.miniSwipeUp),
+                miniSwipeDown = j.optBoolean("miniSwipeDown", d.miniSwipeDown),
+
+                playerCoverScale = j.optDouble("playerCoverScale", d.playerCoverScale.toDouble()).toFloat(),
+                playerCoverFrame = j.optString("playerCoverFrame", d.playerCoverFrame),
+                playerCoverFrameWidth = j.optInt("playerCoverFrameWidth", d.playerCoverFrameWidth),
+                playerCoverFrameImagePath = j.optString("playerCoverFrameImagePath", d.playerCoverFrameImagePath),
+                playerCoverDecor = j.optString("playerCoverDecor", d.playerCoverDecor),
+                playerCoverRadiusDp = j.optInt("playerCoverRadiusDp", d.playerCoverRadiusDp),
+                playerBackdrop = j.optString("playerBackdrop", d.playerBackdrop),
+                playerCustomBackdropPath = j.optString("playerCustomBackdropPath", d.playerCustomBackdropPath),
+                playerButtonsStyle = j.optString("playerButtonsStyle", d.playerButtonsStyle),
+                playerLayout = j.optString("playerLayout", d.playerLayout),
+                playerProgressStyle = j.optString("playerProgressStyle", d.playerProgressStyle),
+                playerTitleFont = j.optString("playerTitleFont", d.playerTitleFont),
+                playerTitleSizeSp = j.optInt("playerTitleSizeSp", d.playerTitleSizeSp),
+                playerTitleWeightDelta = j.optInt("playerTitleWeightDelta", d.playerTitleWeightDelta),
+                playerTitleTracking = j.optDouble("playerTitleTracking", d.playerTitleTracking.toDouble()).toFloat(),
+
+                lyricsAlign = j.optString("lyricsAlign", d.lyricsAlign),
+                lyricsHighlight = j.optString("lyricsHighlight", d.lyricsHighlight),
+                lyricsBg = j.optString("lyricsBg", d.lyricsBg),
+
+                navTabsOrder = j.optString("navTabsOrder", d.navTabsOrder),
+                navLabels = j.optString("navLabels", d.navLabels),
+                navCapsule = j.optString("navCapsule", d.navCapsule),
+                navIndicator = j.optString("navIndicator", d.navIndicator),
+                navBg = j.optString("navBg", d.navBg),
+                navIconStyle = j.optString("navIconStyle", d.navIconStyle),
+
+                widgetStyle = j.optString("widgetStyle", d.widgetStyle),
+                appIconStyle = j.optString("appIconStyle", d.appIconStyle),
+                widgetBgStyle = j.optString("widgetBgStyle", d.widgetBgStyle),
+
+                materialScope = j.optString("materialScope", d.materialScope),
+                surfaceMaterial = j.optString("surfaceMaterial", d.surfaceMaterial),
+                lightStrength = j.optDouble("lightStrength", d.lightStrength.toDouble()).toFloat(),
+                lightTint = j.optDouble("lightTint", d.lightTint.toDouble()).toFloat(),
+                materialShadow = j.optDouble("materialShadow", d.materialShadow.toDouble()).toFloat(),
+
+                iconPack = j.optString("iconPack", d.iconPack),
+                livingIcons = j.optString("livingIcons", d.livingIcons),
+                homeTabIcon = j.optInt("homeTabIcon", d.homeTabIcon),
+                searchTabIcon = j.optInt("searchTabIcon", d.searchTabIcon),
+                libraryTabIcon = j.optInt("libraryTabIcon", d.libraryTabIcon),
+                profileTabIcon = j.optInt("profileTabIcon", d.profileTabIcon),
+
+                buttonStyle = j.optString("buttonStyle", d.buttonStyle),
+                switchStyle = j.optString("switchStyle", d.switchStyle),
+                chipStyle = j.optString("chipStyle", d.chipStyle),
+                sliderThumb = j.optString("sliderThumb", d.sliderThumb),
+                sliderThickness = j.optDouble("sliderThickness", d.sliderThickness.toDouble()).toFloat(),
+                fieldStyle = j.optString("fieldStyle", d.fieldStyle),
+                badgeStyle = j.optString("badgeStyle", d.badgeStyle),
+                sheetPosition = j.optString("sheetPosition", d.sheetPosition),
+                sheetDim = j.optDouble("sheetDim", d.sheetDim.toDouble()).toFloat(),
+                sheetBlur = j.optInt("sheetBlur", d.sheetBlur),
+                sheetRadius = j.optInt("sheetRadius", d.sheetRadius),
+                sheetInset = j.optInt("sheetInset", d.sheetInset),
+                loaderStyle = j.optString("loaderStyle", d.loaderStyle),
+                emptyIconStyle = j.optString("emptyIconStyle", d.emptyIconStyle),
+                emptyTextStyle = j.optString("emptyTextStyle", d.emptyTextStyle),
+                splashStyle = j.optString("splashStyle", d.splashStyle),
+
+                motionTransition = j.optString("motionTransition", d.motionTransition),
+                motionPlayerOpen = j.optString("motionPlayerOpen", d.motionPlayerOpen),
+                motionTap = j.optString("motionTap", d.motionTap),
+                motionLike = j.optString("motionLike", d.motionLike),
+                hapticStyle = j.optString("hapticStyle", d.hapticStyle),
+                hapticStrength = j.optDouble("hapticStrength", d.hapticStrength.toDouble()).toFloat(),
+                hapticSeekTicks = j.optBoolean("hapticSeekTicks", d.hapticSeekTicks),
+                soundStyle = j.optString("soundStyle", d.soundStyle),
+                physicsStyle = j.optString("physicsStyle", d.physicsStyle),
+                parallaxDepth = j.optDouble("parallaxDepth", d.parallaxDepth.toDouble()).toFloat(),
+                rhythmPausePulse = j.optDouble("rhythmPausePulse", d.rhythmPausePulse.toDouble()).toFloat(),
+                rhythmBgBreathe = j.optDouble("rhythmBgBreathe", d.rhythmBgBreathe.toDouble()).toFloat(),
+                rhythmNavBounce = j.optDouble("rhythmNavBounce", d.rhythmNavBounce.toDouble()).toFloat(),
+                livingFontMode = j.optString("livingFontMode", d.livingFontMode),
+                coverMaskShape = j.optString("coverMaskShape", d.coverMaskShape),
+                playingMaskShape = j.optString("playingMaskShape", d.playingMaskShape),
+                avatarMaskShape = j.optString("avatarMaskShape", d.avatarMaskShape),
+                trackChangeCover = j.optString("trackChangeCover", d.trackChangeCover),
+                trackChangeTitle = j.optString("trackChangeTitle", d.trackChangeTitle),
+
+                screenMarginMode = j.optString("screenMarginMode", d.screenMarginMode),
+                patternKind = j.optString("patternKind", d.patternKind),
+                patternDensity = j.optDouble("patternDensity", d.patternDensity.toDouble()).toFloat(),
+                patternSize = j.optDouble("patternSize", d.patternSize.toDouble()).toFloat(),
+                playerBlocksOrder = j.optString("playerBlocksOrder", d.playerBlocksOrder),
+                miniBlocksOrder = j.optString("miniBlocksOrder", d.miniBlocksOrder),
+                layoutStylePreset = j.optString("layoutStylePreset", d.layoutStylePreset),
+                headerStylePreset = j.optString("headerStylePreset", d.headerStylePreset),
+                rowSplitStyle = j.optString("rowSplitStyle", d.rowSplitStyle),
+                rowMetaDuration = j.optBoolean("rowMetaDuration", d.rowMetaDuration),
+                rowMetaPlays = j.optBoolean("rowMetaPlays", d.rowMetaPlays),
+                rowMetaYear = j.optBoolean("rowMetaYear", d.rowMetaYear),
+                framePreset = j.optString("framePreset", d.framePreset),
+                numberFormat = j.optString("numberFormat", d.numberFormat),
+                durationFormat = j.optString("durationFormat", d.durationFormat),
+                customLabelHome = j.optString("customLabelHome", d.customLabelHome),
+                customLabelSearch = j.optString("customLabelSearch", d.customLabelSearch),
+                customLabelLibrary = j.optString("customLabelLibrary", d.customLabelLibrary),
+                customLabelProfile = j.optString("customLabelProfile", d.customLabelProfile),
+                oneHanded = j.optBoolean("oneHanded", d.oneHanded),
+                leftHanded = j.optBoolean("leftHanded", d.leftHanded),
+
+                textureScope = j.optString("textureScope", d.textureScope),
+                textureKind = j.optString("textureKind", j.optString("texture", d.textureKind)),
+                textureImagePath = j.optString("textureImagePath", d.textureImagePath),
+                textureVisibility = j.optDouble("textureVisibility", d.textureVisibility.toDouble()).toFloat(),
+                textureScale = j.optDouble("textureScale", d.textureScale.toDouble()).toFloat(),
+                textureTint = j.optDouble("textureTint", d.textureTint.toDouble()).toFloat(),
+
+                volumeDepth = j.optDouble("volumeDepth", d.volumeDepth.toDouble()).toFloat(),
+                edgeStyle = j.optString("edgeStyle", d.edgeStyle),
+
+                pressResponse = j.optString("pressResponse", d.pressResponse),
+                pressSplash = j.optString("pressSplash", d.pressSplash),
+                pressStrength = j.optDouble("pressStrength", d.pressStrength.toDouble()).toFloat(),
+
+                decorLayersRaw = j.optString("decorLayersRaw", d.decorLayersRaw),
+
+                particlesKind = j.optString("particlesKind", j.optString("particles", d.particlesKind)),
+                particlesGustStrength = j.optDouble("particlesGustStrength", d.particlesGustStrength.toDouble()).toFloat(),
+                particlesGustFreq = j.optDouble("particlesGustFreq", d.particlesGustFreq.toDouble()).toFloat(),
+                particlesDirection = j.optString("particlesDirection", d.particlesDirection),
+
+                toneStrength = j.optDouble("toneStrength", d.toneStrength.toDouble()).toFloat(),
+                vignetteStrength = j.optDouble("vignetteStrength", d.vignetteStrength.toDouble()).toFloat(),
+                hazeStrength = j.optDouble("hazeStrength", d.hazeStrength.toDouble()).toFloat(),
+                fogStrength = j.optDouble("fogStrength", d.fogStrength.toDouble()).toFloat(),
+                raysStrength = j.optDouble("raysStrength", d.raysStrength.toDouble()).toFloat(),
+                skyEffect = j.optString("skyEffect", d.skyEffect),
+
+                horizonKind = j.optString("horizonKind", j.optString("horizon", d.horizonKind)),
+                horizonShimmer = j.optDouble("horizonShimmer", d.horizonShimmer.toDouble()).toFloat(),
+                horizonColorArgb = j.optInt("horizonColorArgb", d.horizonColorArgb),
+                horizonEdge = j.optString("horizonEdge", d.horizonEdge),
+
+                screenTransition = j.optString("screenTransition", d.screenTransition),
+                screenTransitionSpeed = j.optDouble("screenTransitionSpeed", d.screenTransitionSpeed.toDouble()).toFloat(),
+
+                playlistHeaderFrame = j.optString("playlistHeaderFrame", d.playlistHeaderFrame),
+                playlistHeaderFrameWidth = j.optInt("playlistHeaderFrameWidth", d.playlistHeaderFrameWidth),
+                playlistHeaderBg = j.optString("playlistHeaderBg", d.playlistHeaderBg),
+                playlistHeaderDecor = j.optString("playlistHeaderDecor", d.playlistHeaderDecor),
+
+                scopeHome = j.optBoolean("scopeHome", d.scopeHome),
+                scopeLibrary = j.optBoolean("scopeLibrary", d.scopeLibrary),
+                scopeSearch = j.optBoolean("scopeSearch", d.scopeSearch),
+                scopeProfile = j.optBoolean("scopeProfile", d.scopeProfile),
+                scopePlaylist = j.optBoolean("scopePlaylist", d.scopePlaylist),
+                scopePlayer = j.optBoolean("scopePlayer", d.scopePlayer),
+            )
+        }.getOrElse { GeneAppearance() }
     }
 
-    fun encode(config: AppearanceConfig): String =
-        runCatching { json.encodeToString(config) }.getOrDefault("{}")
+    fun modifiedCategories(a: GeneAppearance): Set<AppearanceCategory> {
+        val d = GeneAppearance()
+        val set = LinkedHashSet<AppearanceCategory>()
+        if (a.themeMode != d.themeMode || a.bgColorArgb != d.bgColorArgb || a.textColorArgb != d.textColorArgb || a.accentColorArgb != d.accentColorArgb) {
+            set += AppearanceCategory.QUICK
+            set += AppearanceCategory.COLOR
+        }
+        if (a.colorVersions != d.colorVersions || a.surfaceColorArgb != d.surfaceColorArgb || a.sheetColorArgb != d.sheetColorArgb ||
+            a.recessColorArgb != d.recessColorArgb || a.secondaryTextColorArgb != d.secondaryTextColorArgb ||
+            a.buttonColorArgb != d.buttonColorArgb || a.playerColorArgb != d.playerColorArgb ||
+            a.glassColorArgb != d.glassColorArgb || a.borderColorArgb != d.borderColorArgb || a.chameleonCover != d.chameleonCover
+        ) set += AppearanceCategory.COLOR
+        if (a.headingFont != d.headingFont || a.headingWeightDelta != d.headingWeightDelta || a.headingTracking != d.headingTracking || a.headingCase != d.headingCase ||
+            a.bodyFont != d.bodyFont || a.bodyWeightDelta != d.bodyWeightDelta || a.bodyTracking != d.bodyTracking || a.bodyCase != d.bodyCase ||
+            a.numbersFont != d.numbersFont || a.numbersWeightDelta != d.numbersWeightDelta || a.numbersTracking != d.numbersTracking ||
+            a.lyricsFont != d.lyricsFont || a.lyricsSizeSp != d.lyricsSizeSp
+        ) set += AppearanceCategory.FONT
+        if (a.homeCoverBg != d.homeCoverBg || a.bgScope != d.bgScope || a.bgStyle != d.bgStyle || a.bgImagePath != d.bgImagePath) set += AppearanceCategory.BACKGROUND
+        if (a.auraStyle != d.auraStyle || a.auraIntensity != d.auraIntensity || a.auraColorArgb != d.auraColorArgb) set += AppearanceCategory.AURA
+        if (a.cornerPreset != d.cornerPreset || a.cornerRadiusDp != d.cornerRadiusDp || a.coverCornerStyle != d.coverCornerStyle ||
+            a.coverRadiusDp != d.coverRadiusDp || a.shadowEnabled != d.shadowEnabled || a.dividerStyle != d.dividerStyle ||
+            a.listBlockStyle != d.listBlockStyle || a.glassBlurDp != d.glassBlurDp || a.edgeHighlight != d.edgeHighlight
+        ) set += AppearanceCategory.SHAPE
+        if (a.textScale != d.textScale || a.density != d.density || a.rowHeightScale != d.rowHeightScale ||
+            a.listCoverSizeDp != d.listCoverSizeDp || a.iconSizeScale != d.iconSizeScale ||
+            a.animationsEnabled != d.animationsEnabled || a.animationSpeed != d.animationSpeed
+        ) set += AppearanceCategory.SIZES
+        if (a.homeSectionsOrder != d.homeSectionsOrder || a.homeSectionsHidden != d.homeSectionsHidden ||
+            a.homeHeroStyle != d.homeHeroStyle || a.homeHeroInside != d.homeHeroInside || a.homeShowGreeting != d.homeShowGreeting
+        ) set += AppearanceCategory.HOME
+        if (a.libTabsOrder != d.libTabsOrder || a.libTabsHidden != d.libTabsHidden || a.libDefaultTab != d.libDefaultTab ||
+            a.libViewMode != d.libViewMode || a.libCardSize != d.libCardSize || a.libSort != d.libSort ||
+            a.libHeaderStyle != d.libHeaderStyle || a.rowShowCover != d.rowShowCover || a.rowShowIndex != d.rowShowIndex ||
+            a.rowShowDuration != d.rowShowDuration || a.rowShowSource != d.rowShowSource
+        ) set += AppearanceCategory.LIBRARY
+        if (a.miniShape != d.miniShape || a.miniBg != d.miniBg || a.miniProgress != d.miniProgress ||
+            a.miniCoverStyle != d.miniCoverStyle || a.miniButtonsOrder != d.miniButtonsOrder || a.miniButtonsHidden != d.miniButtonsHidden
+        ) set += AppearanceCategory.MINI_PLAYER
+        if (a.playerCoverScale != d.playerCoverScale || a.playerCoverFrame != d.playerCoverFrame ||
+            a.playerCoverDecor != d.playerCoverDecor || a.playerCoverRadiusDp != d.playerCoverRadiusDp ||
+            a.playerBackdrop != d.playerBackdrop || a.playerLayout != d.playerLayout ||
+            a.playerProgressStyle != d.playerProgressStyle || a.playerTitleFont != d.playerTitleFont
+        ) set += AppearanceCategory.PLAYER
+        if (a.lyricsAlign != d.lyricsAlign || a.lyricsHighlight != d.lyricsHighlight || a.lyricsBg != d.lyricsBg) set += AppearanceCategory.LYRICS
+        if (a.navTabsOrder != d.navTabsOrder || a.navLabels != d.navLabels || a.navCapsule != d.navCapsule ||
+            a.navIndicator != d.navIndicator || a.navBg != d.navBg
+        ) set += AppearanceCategory.NAV
+        if (a.widgetStyle != d.widgetStyle || a.appIconStyle != d.appIconStyle || a.widgetBgStyle != d.widgetBgStyle) set += AppearanceCategory.DESKTOP
+        if (a.surfaceMaterial != d.surfaceMaterial || a.lightStrength != d.lightStrength || a.lightTint != d.lightTint) set += AppearanceCategory.MATERIAL
+        if (a.iconPack != d.iconPack || a.livingIcons != d.livingIcons || a.homeTabIcon != 0 || a.searchTabIcon != 0 || a.libraryTabIcon != 0 || a.profileTabIcon != 0) set += AppearanceCategory.ICONS
+        if (a.buttonStyle != d.buttonStyle || a.switchStyle != d.switchStyle || a.chipStyle != d.chipStyle ||
+            a.sliderThumb != d.sliderThumb || a.fieldStyle != d.fieldStyle || a.sheetPosition != d.sheetPosition ||
+            a.loaderStyle != d.loaderStyle
+        ) set += AppearanceCategory.COMPONENTS
+        if (a.motionTransition != d.motionTransition || a.motionLike != d.motionLike || a.hapticStyle != d.hapticStyle ||
+            a.soundStyle != d.soundStyle || a.parallaxDepth != d.parallaxDepth || a.coverMaskShape != d.coverMaskShape ||
+            a.trackChangeCover != d.trackChangeCover
+        ) set += AppearanceCategory.MOTION
+        if (a.patternKind != d.patternKind || a.playerBlocksOrder != d.playerBlocksOrder || a.rowSplitStyle != d.rowSplitStyle ||
+            a.framePreset != d.framePreset || a.numberFormat != d.numberFormat || a.durationFormat != d.durationFormat ||
+            a.oneHanded != d.oneHanded || a.leftHanded != d.leftHanded || a.customLabelHome.isNotEmpty()
+        ) set += AppearanceCategory.LAYOUT
+        if (a.textureKind != d.textureKind) set += AppearanceCategory.TEXTURES
+        if (a.volumeDepth != d.volumeDepth || a.edgeStyle != d.edgeStyle) set += AppearanceCategory.VOLUME
+        if (a.pressResponse != d.pressResponse || a.pressSplash != d.pressSplash) set += AppearanceCategory.PRESS
+        if (a.decorLayersRaw.isNotBlank()) set += AppearanceCategory.DECOR
+        if (a.particlesKind != d.particlesKind) set += AppearanceCategory.PARTICLES
+        if (a.toneStrength > 0f || a.vignetteStrength > 0f || a.hazeStrength > 0f || a.fogStrength > 0f || a.raysStrength > 0f || a.skyEffect != d.skyEffect) set += AppearanceCategory.AIR
+        if (a.horizonKind != d.horizonKind) set += AppearanceCategory.HORIZON
+        if (a.screenTransition != d.screenTransition || a.screenTransitionSpeed != d.screenTransitionSpeed) set += AppearanceCategory.TRANSITIONS
+        if (a.playlistHeaderFrame != d.playlistHeaderFrame || a.playlistHeaderBg != d.playlistHeaderBg || a.playlistHeaderDecor != d.playlistHeaderDecor) set += AppearanceCategory.HEADERS
+        if (a.scopeHome != d.scopeHome || a.scopeLibrary != d.scopeLibrary || a.scopeSearch != d.scopeSearch ||
+            a.scopeProfile != d.scopeProfile || a.scopePlaylist != d.scopePlaylist || a.scopePlayer != d.scopePlayer
+        ) set += AppearanceCategory.SCOPE
+        return set
+    }
 
-    fun copyGalleryImage(context: Context, uri: Uri): String? = runCatching {
-        val dir = File(context.filesDir, "appearance").apply { mkdirs() }
-        val target = File(dir, "bg_${System.currentTimeMillis()}.jpg")
-        context.contentResolver.openInputStream(uri)?.use { input ->
-            target.outputStream().use { output -> input.copyTo(output) }
+    suspend fun save(context: Context, appearance: GeneAppearance) {
+        context.dataStore.edit { prefs ->
+            prefs[GeneAppearanceJsonKey] = encode(appearance)
+        }
+    }
+
+    fun decodeSavedThemes(raw: String?): List<SavedAppearanceTheme> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val o = arr.optJSONObject(i) ?: continue
+                    val id = o.optString("id").ifBlank { continue }
+                    val name = o.optString("name").ifBlank { "Моя тема" }
+                    val sub = o.optString("subtitle", "")
+                    val appRaw = o.optString("appearance", "")
+                    add(SavedAppearanceTheme(id = id, name = name, subtitle = sub, appearance = decode(appRaw), isBuiltIn = false))
+                }
+            }
+        }.getOrElse { emptyList() }
+    }
+
+    fun encodeSavedThemes(list: List<SavedAppearanceTheme>): String = JSONArray().apply {
+        list.filter { !it.isBuiltIn }.forEach { t ->
+            put(JSONObject().apply {
+                put("id", t.id)
+                put("name", t.name)
+                put("subtitle", t.subtitle)
+                put("appearance", encode(t.appearance))
+            })
+        }
+    }.toString()
+
+    suspend fun saveUserTheme(context: Context, name: String, appearance: GeneAppearance, existing: List<SavedAppearanceTheme>) {
+        val next = existing.filter { !it.isBuiltIn } + SavedAppearanceTheme(
+            id = "user_${System.currentTimeMillis()}",
+            name = name.trim().ifBlank { "Моя тема ${existing.size + 1}" },
+            subtitle = "Сохранена вручную",
+            appearance = appearance,
+            isBuiltIn = false,
+        )
+        context.dataStore.edit { it[SavedThemesJsonKey] = encodeSavedThemes(next) }
+    }
+
+    suspend fun deleteUserTheme(context: Context, id: String, existing: List<SavedAppearanceTheme>) {
+        val next = existing.filter { !it.isBuiltIn && it.id != id }
+        context.dataStore.edit { it[SavedThemesJsonKey] = encodeSavedThemes(next) }
+    }
+
+    fun copyPickedImage(context: Context, uri: Uri, tag: String): String? = runCatching {
+        val dir = File(context.filesDir, "gene_appearance_images").apply { mkdirs() }
+        val out = File(dir, "${tag}_${System.currentTimeMillis()}.jpg")
+        context.contentResolver.openInputStream(uri)?.use { inp ->
+            out.outputStream().use { inp.copyTo(it) }
         } ?: return null
-        dir.listFiles()?.forEach { if (it != target && it.name.startsWith("bg_")) it.delete() }
-        target.absolutePath
+        out.absolutePath
     }.getOrNull()
 
-    suspend fun save(context: Context, config: AppearanceConfig) {
-        val encoded = encode(config)
-        context.dataStore.edit { prefs ->
-            prefs[GeneAppearanceJsonKey] = encoded
-            // Mirror core properties into GeneMusic's native preference keys so every screen updates immediately
-            prefs[DarkModeKey] = when (config.themeMode) {
-                "DARK" -> DarkMode.ON.name
-                "LIGHT" -> DarkMode.OFF.name
-                else -> DarkMode.AUTO.name
-            }
-            prefs[AppFontKey] = if (config.fontPreset == "CLAUDE") AppFont.CLAUDE.name else AppFont.INTER.name
-            prefs[ThumbnailCornerRadiusKey] = config.coverRadiusDp.toFloat()
-            prefs[GeneBackdropKey] = runCatching { GeneBackdrop.valueOf(config.playerBackdrop) }
-                .getOrDefault(GeneBackdrop.TINT).name
-            prefs[GeneSeekBarStyleKey] = runCatching { SeekBarStyle.valueOf(config.playerSeekStyle) }
-                .getOrDefault(SeekBarStyle.DEFAULT).name
-            prefs[PlayButtonShapeKey] = runCatching { PlayButtonShape.valueOf(config.playerPlayShape) }
-                .getOrDefault(PlayButtonShape.CIRCLE).name
-            prefs[PlayerTitleAlignKey] = runCatching { PlayerTitleAlign.valueOf(config.playerTitleAlign) }
-                .getOrDefault(PlayerTitleAlign.START).name
-            prefs[HomeStyleKey] = when (config.homeHeroStyle) {
-                "FULLSCREEN", "FULL" -> HomeStyle.MOCHYY.name
-                "COMPACT" -> HomeStyle.LISTEN_NOW.name
-                else -> HomeStyle.HOP_IN.name
-            }
-        }
+    fun resolvedBg(a: GeneAppearance, dark: Boolean): Color =
+        if (a.bgColorArgb != 0) Color(a.bgColorArgb) else if (dark) Color(0xFF0A0A0D) else Color(0xFFF6F6FA)
+
+    fun resolvedSurface(a: GeneAppearance, dark: Boolean): Color =
+        if (a.surfaceColorArgb != 0) Color(a.surfaceColorArgb) else if (dark) Color(0xFF17171C) else Color(0xFFEAEAF0)
+
+    fun resolvedSheet(a: GeneAppearance, dark: Boolean): Color =
+        if (a.sheetColorArgb != 0) Color(a.sheetColorArgb) else if (dark) Color(0xFF1C1C22) else Color(0xFFFFFFFF)
+
+    fun resolvedRecess(a: GeneAppearance, dark: Boolean): Color =
+        if (a.recessColorArgb != 0) Color(a.recessColorArgb) else if (dark) Color(0xFF111116) else Color(0xFFE2E2EA)
+
+    fun resolvedText(a: GeneAppearance, dark: Boolean): Color =
+        if (a.textColorArgb != 0) Color(a.textColorArgb) else if (dark) Color.White else Color(0xFF121216)
+
+    fun resolvedSecondaryText(a: GeneAppearance, dark: Boolean): Color =
+        if (a.secondaryTextColorArgb != 0) Color(a.secondaryTextColorArgb) else resolvedText(a, dark).copy(alpha = 0.62f)
+
+    fun resolvedAccent(a: GeneAppearance, dark: Boolean, artworkSeed: Color? = null): Color = when {
+        a.accentColorArgb != 0 -> Color(a.accentColorArgb)
+        a.chameleonCover && artworkSeed != null -> artworkSeed
+        dark -> Color(0xFF4C8DFF)
+        else -> Color(0xFF1E64F0)
     }
 
-    fun isModified(config: AppearanceConfig, category: EditorCategory): Boolean {
-        val d = AppearanceConfig.Default
-        return when (category) {
-            EditorCategory.QUICK -> config.themeMode != d.themeMode || config.bgColorArgb != d.bgColorArgb ||
-                config.textColorArgb != d.textColorArgb || config.accentColorArgb != d.accentColorArgb ||
-                config.fontPreset != d.fontPreset
-            EditorCategory.COLOR -> config.themeMode != d.themeMode || config.bgColorArgb != d.bgColorArgb ||
-                config.surfaceColorArgb != d.surfaceColorArgb || config.textColorArgb != d.textColorArgb ||
-                config.accentColorArgb != d.accentColorArgb || config.chameleonCover != d.chameleonCover
-            EditorCategory.FONT -> config.fontPreset != d.fontPreset || config.headingWeight != d.headingWeight ||
-                config.textWeight != d.textWeight || config.letterSpacingPercent != d.letterSpacingPercent ||
-                config.uppercaseHeadings != d.uppercaseHeadings
-            EditorCategory.BACKGROUND -> config.bgStyle != d.bgStyle || config.bgImagePath != d.bgImagePath ||
-                config.bgBlur != d.bgBlur || config.bgDim != d.bgDim
-            EditorCategory.AURA -> config.auraEnabled != d.auraEnabled || config.auraIntensity != d.auraIntensity ||
-                config.auraColorArgb != d.auraColorArgb
-            EditorCategory.SHAPE -> config.coverRadiusDp != d.coverRadiusDp || config.cardRadiusDp != d.cardRadiusDp ||
-                config.buttonRadiusDp != d.buttonRadiusDp || config.shadowStrength != d.shadowStrength ||
-                config.dividerStyle != d.dividerStyle
-            EditorCategory.SIZES -> config.textScalePercent != d.textScalePercent ||
-                config.densityPercent != d.densityPercent || config.rowHeightPercent != d.rowHeightPercent
-            EditorCategory.HOME -> config.homeHeroStyle != d.homeHeroStyle || config.showGreeting != d.showGreeting
-            EditorCategory.LIBRARY -> config.libraryLayout != d.libraryLayout || config.libraryCardSize != d.libraryCardSize
-            EditorCategory.MINI_PLAYER -> config.miniPlayerShape != d.miniPlayerShape ||
-                config.miniPlayerBg != d.miniPlayerBg || config.miniPlayerProgress != d.miniPlayerProgress ||
-                config.miniPlayerSwipeSkip != d.miniPlayerSwipeSkip
-            EditorCategory.PLAYER -> config.playerBackdrop != d.playerBackdrop ||
-                config.playerCoverScale != d.playerCoverScale || config.playerCoverFrame != d.playerCoverFrame ||
-                config.playerCoverFrameWidth != d.playerCoverFrameWidth || config.playerCoverDecor != d.playerCoverDecor ||
-                config.playerTitleAlign != d.playerTitleAlign || config.playerSeekStyle != d.playerSeekStyle ||
-                config.playerPlayShape != d.playerPlayShape
-            EditorCategory.LYRICS -> config.lyricsSizeSp != d.lyricsSizeSp || config.lyricsWeight != d.lyricsWeight ||
-                config.lyricsTracking != d.lyricsTracking || config.lyricsGlow != d.lyricsGlow
-            EditorCategory.NAVIGATION -> config.navShowLabels != d.navShowLabels ||
-                config.navCapsuleStyle != d.navCapsuleStyle
-            EditorCategory.MATERIAL -> config.surfaceMaterial != d.surfaceMaterial
-            EditorCategory.COMPONENTS -> config.sliderThumb != d.sliderThumb ||
-                config.sliderThicknessDp != d.sliderThicknessDp
-            EditorCategory.MOTION -> config.transitionStyle != d.transitionStyle ||
-                config.hapticStyle != d.hapticStyle || config.hapticStrength != d.hapticStrength ||
-                config.seekHapticTicks != d.seekHapticTicks || config.livingFont != d.livingFont
-            EditorCategory.PRESS -> config.pressEffect != d.pressEffect || config.pressStrength != d.pressStrength
-            EditorCategory.ATMOSPHERE -> config.vignetteStrength != d.vignetteStrength ||
-                config.hazeStrength != d.hazeStrength || config.fogStrength != d.fogStrength ||
-                config.particlesKind != d.particlesKind || config.particlesDensity != d.particlesDensity ||
-                config.patternKind != d.patternKind || config.patternDensity != d.patternDensity ||
-                config.horizonGlow != d.horizonGlow
+    fun resolvedBorder(a: GeneAppearance, dark: Boolean): Color =
+        if (a.borderColorArgb != 0) Color(a.borderColorArgb)
+        else if (dark) Color.White.copy(alpha = (0.08f + a.edgeHighlight * 0.35f).coerceIn(0f, 0.7f))
+        else Color.Black.copy(alpha = (0.08f + a.edgeHighlight * 0.25f).coerceIn(0f, 0.5f))
+
+    fun contrastRatio(c1: Color, c2: Color): Float {
+        fun lum(c: Color): Double {
+            fun ch(v: Float): Double = if (v <= 0.03928f) v / 12.92 else Math.pow(((v + 0.055) / 1.055), 2.4)
+            return 0.2126 * ch(c.red) + 0.7152 * ch(c.green) + 0.0722 * ch(c.blue)
         }
-    }
-
-    fun resetCategory(config: AppearanceConfig, category: EditorCategory): AppearanceConfig {
-        val d = AppearanceConfig.Default
-        return when (category) {
-            EditorCategory.QUICK -> config.copy(
-                themeMode = d.themeMode, bgColorArgb = d.bgColorArgb,
-                textColorArgb = d.textColorArgb, accentColorArgb = d.accentColorArgb, fontPreset = d.fontPreset,
-            )
-            EditorCategory.COLOR -> config.copy(
-                themeMode = d.themeMode, bgColorArgb = d.bgColorArgb, surfaceColorArgb = d.surfaceColorArgb,
-                textColorArgb = d.textColorArgb, accentColorArgb = d.accentColorArgb, chameleonCover = d.chameleonCover,
-            )
-            EditorCategory.FONT -> config.copy(
-                fontPreset = d.fontPreset, headingWeight = d.headingWeight, textWeight = d.textWeight,
-                letterSpacingPercent = d.letterSpacingPercent, uppercaseHeadings = d.uppercaseHeadings,
-            )
-            EditorCategory.BACKGROUND -> config.copy(
-                bgStyle = d.bgStyle, bgImagePath = d.bgImagePath, bgBlur = d.bgBlur, bgDim = d.bgDim,
-            )
-            EditorCategory.AURA -> config.copy(
-                auraEnabled = d.auraEnabled, auraIntensity = d.auraIntensity, auraColorArgb = d.auraColorArgb,
-            )
-            EditorCategory.SHAPE -> config.copy(
-                coverRadiusDp = d.coverRadiusDp, cardRadiusDp = d.cardRadiusDp, buttonRadiusDp = d.buttonRadiusDp,
-                shadowStrength = d.shadowStrength, dividerStyle = d.dividerStyle,
-            )
-            EditorCategory.SIZES -> config.copy(
-                textScalePercent = d.textScalePercent, densityPercent = d.densityPercent, rowHeightPercent = d.rowHeightPercent,
-            )
-            EditorCategory.HOME -> config.copy(homeHeroStyle = d.homeHeroStyle, showGreeting = d.showGreeting)
-            EditorCategory.LIBRARY -> config.copy(libraryLayout = d.libraryLayout, libraryCardSize = d.libraryCardSize)
-            EditorCategory.MINI_PLAYER -> config.copy(
-                miniPlayerShape = d.miniPlayerShape, miniPlayerBg = d.miniPlayerBg,
-                miniPlayerProgress = d.miniPlayerProgress, miniPlayerSwipeSkip = d.miniPlayerSwipeSkip,
-            )
-            EditorCategory.PLAYER -> config.copy(
-                playerBackdrop = d.playerBackdrop, playerCoverScale = d.playerCoverScale,
-                playerCoverFrame = d.playerCoverFrame, playerCoverFrameWidth = d.playerCoverFrameWidth,
-                playerCoverDecor = d.playerCoverDecor, playerTitleAlign = d.playerTitleAlign,
-                playerSeekStyle = d.playerSeekStyle, playerPlayShape = d.playerPlayShape,
-            )
-            EditorCategory.LYRICS -> config.copy(
-                lyricsSizeSp = d.lyricsSizeSp, lyricsWeight = d.lyricsWeight,
-                lyricsTracking = d.lyricsTracking, lyricsGlow = d.lyricsGlow,
-            )
-            EditorCategory.NAVIGATION -> config.copy(
-                navShowLabels = d.navShowLabels, navCapsuleStyle = d.navCapsuleStyle,
-            )
-            EditorCategory.MATERIAL -> config.copy(surfaceMaterial = d.surfaceMaterial)
-            EditorCategory.COMPONENTS -> config.copy(sliderThumb = d.sliderThumb, sliderThicknessDp = d.sliderThicknessDp)
-            EditorCategory.MOTION -> config.copy(
-                transitionStyle = d.transitionStyle, hapticStyle = d.hapticStyle,
-                hapticStrength = d.hapticStrength, seekHapticTicks = d.seekHapticTicks, livingFont = d.livingFont,
-            )
-            EditorCategory.PRESS -> config.copy(pressEffect = d.pressEffect, pressStrength = d.pressStrength)
-            EditorCategory.ATMOSPHERE -> config.copy(
-                vignetteStrength = d.vignetteStrength, hazeStrength = d.hazeStrength, fogStrength = d.fogStrength,
-                particlesKind = d.particlesKind, particlesDensity = d.particlesDensity,
-                patternKind = d.patternKind, patternDensity = d.patternDensity, horizonGlow = d.horizonGlow,
-            )
-        }
-    }
-
-    /** WCAG contrast ratio between two colours */
-    fun contrastRatio(a: Color, b: Color): Float {
-        val l1 = a.luminance()
-        val l2 = b.luminance()
-        return (max(l1, l2) + 0.05f) / (min(l1, l2) + 0.05f)
-    }
-
-    fun resolvedBackground(config: AppearanceConfig, dark: Boolean): Color =
-        if (config.bgColorArgb != 0) Color(config.bgColorArgb)
-        else if (dark) Color(0xFF0A0A0C) else Color(0xFFF6F6F9)
-
-    fun resolvedSurface(config: AppearanceConfig, dark: Boolean): Color =
-        if (config.surfaceColorArgb != 0) Color(config.surfaceColorArgb)
-        else if (dark) Color(0xFF1A1A1E) else Color(0xFFFFFFFF)
-
-    fun resolvedText(config: AppearanceConfig, dark: Boolean): Color =
-        if (config.textColorArgb != 0) Color(config.textColorArgb)
-        else if (dark) Color.White else Color(0xFF111113)
-
-    fun resolvedAccent(config: AppearanceConfig, dark: Boolean, artworkSeed: Color = Color(0xFFFF6A3D)): Color =
-        when {
-            config.chameleonCover -> artworkSeed
-            config.accentColorArgb != 0 -> Color(config.accentColorArgb)
-            else -> if (dark) Color(0xFFE0E0E0) else Color(0xFF18181B)
-        }
-
-    fun fixLowContrast(config: AppearanceConfig, dark: Boolean): AppearanceConfig {
-        val bg = resolvedBackground(config, dark)
-        val bestText = if (bg.luminance() < 0.45f) Color.White.toArgb() else Color(0xFF111113).toArgb()
-        return config.copy(textColorArgb = bestText)
+        val l1 = lum(c1)
+        val l2 = lum(c2)
+        val hi = maxOf(l1, l2)
+        val lo = minOf(l1, l2)
+        return ((hi + 0.05) / (lo + 0.05)).toFloat()
     }
 }
 
 @Composable
-fun rememberSavedAppearance(): AppearanceConfig {
-    val (raw) = rememberPreference(GeneAppearanceJsonKey, defaultValue = "")
-    return remember(raw) { AppearanceStore.decode(raw) }
+fun rememberSavedAppearance(): GeneAppearance {
+    val context = LocalContext.current
+    val flow = remember(context) {
+        context.dataStore.data.map { prefs -> AppearanceStore.decode(prefs[GeneAppearanceJsonKey]) }
+    }
+    val state by flow.collectAsState(initial = GeneAppearance())
+    return state
 }
 
 @Composable
-fun ProvideGeneAppearance(config: AppearanceConfig, content: @Composable () -> Unit) {
-    CompositionLocalProvider(LocalGeneAppearance provides config, content = content)
+fun rememberSavedUserThemes(): List<SavedAppearanceTheme> {
+    val context = LocalContext.current
+    val flow = remember(context) {
+        context.dataStore.data.map { prefs -> AppearanceStore.decodeSavedThemes(prefs[SavedThemesJsonKey]) }
+    }
+    val state by flow.collectAsState(initial = emptyList())
+    return state
+}
+
+@Composable
+fun ProvideGeneAppearance(
+    appearance: GeneAppearance,
+    content: @Composable () -> Unit,
+) {
+    CompositionLocalProvider(LocalGeneAppearance provides appearance, content = content)
 }

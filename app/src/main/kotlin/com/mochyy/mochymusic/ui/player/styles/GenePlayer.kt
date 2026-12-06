@@ -288,21 +288,18 @@ internal fun GenePlayerStyle(actions: StyleActions, modifier: Modifier, preview:
                     .fillMaxWidth()
                     .weight(1f),
             ) {
-                val coverFraction = appearance.playerCoverScale.coerceIn(0.54f, 0.86f)
+                val coverFraction = appearance.playerCoverScale.coerceIn(0.54f, 0.88f)
                 val side = minOf(maxWidth * coverFraction, maxHeight)
-                val coverShape = RoundedCornerShape(appearance.coverRadiusDp.coerceIn(0, 36).dp)
-                val accentColor = com.mochyy.mochymusic.ui.appearance.AppearanceStore.resolvedAccent(appearance, dark = true, artworkSeed = seed)
-                val frameMod = when (appearance.playerCoverFrame) {
-                    "THIN" -> Modifier.border(appearance.playerCoverFrameWidth.dp, Color.White.copy(alpha = 0.45f), coverShape)
-                    "GLOW" -> Modifier.border((appearance.playerCoverFrameWidth + 1).dp, accentColor.copy(alpha = 0.85f), coverShape)
-                    "DOUBLE" -> Modifier.border(appearance.playerCoverFrameWidth.dp, Color.White.copy(alpha = 0.7f), coverShape).padding(4.dp)
-                    else -> Modifier
+                val coverShape = if (appearance.coverMaskShape != "RECT") {
+                    com.mochyy.mochymusic.ui.appearance.maskShapeFor(appearance.coverMaskShape, appearance.playerCoverRadiusDp)
+                } else {
+                    RoundedCornerShape(appearance.playerCoverRadiusDp.coerceIn(0, 40).dp)
                 }
+                val accentColor = com.mochyy.mochymusic.ui.appearance.AppearanceStore.resolvedAccent(appearance, dark = true, artworkSeed = seed)
                 var dragged by remember { mutableFloatStateOf(0f) }
                 Box(
                     modifier = Modifier
                         .size(side)
-                        .then(frameMod)
                         .clip(coverShape)
                         .background(Color.White.copy(alpha = 0.08f))
                         .pointerInput(preview) {
@@ -331,6 +328,9 @@ internal fun GenePlayerStyle(actions: StyleActions, modifier: Modifier, preview:
                     com.mochyy.mochymusic.ui.appearance.CoverDecorationOverlay(
                         decor = appearance.playerCoverDecor,
                         accent = accentColor,
+                        frame = appearance.playerCoverFrame,
+                        frameWidthDp = appearance.playerCoverFrameWidth,
+                        radiusDp = appearance.playerCoverRadiusDp,
                     )
                 }
             }
