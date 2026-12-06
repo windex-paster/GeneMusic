@@ -267,4 +267,6 @@
     <string name="home_sub_top_charts">Самые популярные треки прямо сейчас</string>
     <string name="home_charts_retry">Повторить</string>
     <string name="home_charts_empty">Чарты сейчас недоступны</string>
+    <string name="settings_appearance_editor">Редактор оформления</string>
+    <string name="settings_appearance_editor_sub">Живой редактор цветов, шрифтов, плеера и атмосферы</string>
 </resources>

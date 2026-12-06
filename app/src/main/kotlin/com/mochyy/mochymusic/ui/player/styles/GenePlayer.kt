@@ -13,6 +13,7 @@ import androidx.annotation.StringRes
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -184,6 +185,7 @@ internal fun GenePlayerStyle(actions: StyleActions, modifier: Modifier, preview:
     val downloadUtil = LocalDownloadUtil.current
     val track = rememberStyleTrack()
     val seed = LocalArtworkColor.current
+    val appearance = com.mochyy.mochymusic.ui.appearance.LocalGeneAppearance.current
     val backdrop by rememberEnumPreference(GeneBackdropKey, GeneBackdrop.TINT)
     val align by rememberEnumPreference(PlayerTitleAlignKey, PlayerTitleAlign.START)
     val seekStyle by rememberEnumPreference(GeneSeekBarStyleKey, SeekBarStyle.DEFAULT)
@@ -286,15 +288,22 @@ internal fun GenePlayerStyle(actions: StyleActions, modifier: Modifier, preview:
                     .fillMaxWidth()
                     .weight(1f),
             ) {
-                val side = minOf(maxWidth * 0.68f, maxHeight)
+                val coverFraction = appearance.playerCoverScale.coerceIn(0.54f, 0.86f)
+                val side = minOf(maxWidth * coverFraction, maxHeight)
+                val coverShape = RoundedCornerShape(appearance.coverRadiusDp.coerceIn(0, 36).dp)
+                val accentColor = com.mochyy.mochymusic.ui.appearance.AppearanceStore.resolvedAccent(appearance, dark = true, artworkSeed = seed)
+                val frameMod = when (appearance.playerCoverFrame) {
+                    "THIN" -> Modifier.border(appearance.playerCoverFrameWidth.dp, Color.White.copy(alpha = 0.45f), coverShape)
+                    "GLOW" -> Modifier.border((appearance.playerCoverFrameWidth + 1).dp, accentColor.copy(alpha = 0.85f), coverShape)
+                    "DOUBLE" -> Modifier.border(appearance.playerCoverFrameWidth.dp, Color.White.copy(alpha = 0.7f), coverShape).padding(4.dp)
+                    else -> Modifier
+                }
                 var dragged by remember { mutableFloatStateOf(0f) }
-                AsyncImage(
-                    model = track.artwork,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
+                Box(
                     modifier = Modifier
                         .size(side)
-                        .clip(RoundedCornerShape(28.dp))
+                        .then(frameMod)
+                        .clip(coverShape)
                         .background(Color.White.copy(alpha = 0.08f))
                         .pointerInput(preview) {
                             if (preview) return@pointerInput
@@ -312,7 +321,18 @@ internal fun GenePlayerStyle(actions: StyleActions, modifier: Modifier, preview:
                                 },
                             )
                         },
-                )
+                ) {
+                    AsyncImage(
+                        model = track.artwork,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                    com.mochyy.mochymusic.ui.appearance.CoverDecorationOverlay(
+                        decor = appearance.playerCoverDecor,
+                        accent = accentColor,
+                    )
+                }
             }
 
             // ---- single-line marquee title aligned straight with the two buttons, clickable artist below

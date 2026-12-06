@@ -562,8 +562,14 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+        val appearance = com.mochyy.mochymusic.ui.appearance.rememberSavedAppearance()
         val useDarkTheme = com.mochyy.mochymusic.ui.theme.rememberUseDarkTheme()
-        androidx.compose.runtime.SideEffect { com.mochyy.mochymusic.ui.theme.AppPalette.dark = useDarkTheme }
+        androidx.compose.runtime.SideEffect {
+            com.mochyy.mochymusic.ui.theme.AppPalette.dark = useDarkTheme
+            com.mochyy.mochymusic.ui.theme.AppPalette.customBg = appearance.bgColorArgb.takeIf { it != 0 }?.let(::Color)
+            com.mochyy.mochymusic.ui.theme.AppPalette.customInk = appearance.textColorArgb.takeIf { it != 0 }?.let(::Color)
+            com.mochyy.mochymusic.ui.theme.AppPalette.customSurface = appearance.surfaceColorArgb.takeIf { it != 0 }?.let(::Color)
+        }
 
         LaunchedEffect(useDarkTheme) {
             setSystemBarAppearance(useDarkTheme)
@@ -631,6 +637,7 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+        com.mochyy.mochymusic.ui.appearance.ProvideGeneAppearance(appearance) {
         MochyTheme(
             darkTheme = useDarkTheme,
             pureBlack = pureBlack,
@@ -1362,6 +1369,13 @@ class MainActivity : ComponentActivity() {
                     }
 
                     // action feedback ("Added to Queue", "Undo"...) drops in over the sheets too
+                    if (currentRoute != com.mochyy.mochymusic.ui.appearance.AppearanceEditorRoute) {
+                        com.mochyy.mochymusic.ui.appearance.AppearanceAtmosphereOverlay(
+                            config = appearance,
+                            accent = com.mochyy.mochymusic.ui.appearance.AppearanceStore.resolvedAccent(appearance, useDarkTheme, themeColor),
+                        )
+                    }
+
                     com.mochyy.mochymusic.ui.component.TopToastHost()
 
                     // "share song" from any menu opens here, over the app and the player
@@ -1402,6 +1416,7 @@ class MainActivity : ComponentActivity() {
 
                 }
             }
+        }
         }
     }
 

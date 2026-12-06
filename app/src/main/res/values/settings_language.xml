@@ -259,4 +259,6 @@
     <string name="home_sub_top_charts">Most popular tracks right now</string>
     <string name="home_charts_retry">Retry</string>
     <string name="home_charts_empty">Charts are unavailable right now</string>
+    <string name="settings_appearance_editor">Appearance studio</string>
+    <string name="settings_appearance_editor_sub">Live editor for colours, fonts, player and atmosphere</string>
 </resources>

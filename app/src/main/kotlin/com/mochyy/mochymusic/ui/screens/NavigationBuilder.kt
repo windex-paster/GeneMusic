@@ -540,6 +540,10 @@ fun NavGraphBuilder.navigationBuilder(
         com.mochyy.mochymusic.ui.screens.gesture.CustomisationScreen(navController = navController)
     }
 
+    composable(com.mochyy.mochymusic.ui.appearance.AppearanceEditorRoute) {
+        com.mochyy.mochymusic.ui.appearance.AppearanceEditorScreen(navController = navController)
+    }
+
     composable("audio_lab") {
         com.mochyy.mochymusic.ui.screens.audiolab.AudioLabScreen(navController = navController)
     }

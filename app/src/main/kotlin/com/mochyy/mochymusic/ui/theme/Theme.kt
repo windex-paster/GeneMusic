@@ -99,12 +99,23 @@ fun MochyTheme(
         }
     }
 
-    val colorScheme = remember(baseColorScheme, pureBlack, darkTheme) {
-        if (darkTheme && pureBlack) {
-            baseColorScheme.pureBlack(true)
-        } else {
-            baseColorScheme
-        }
+    val appearance = com.mochyy.mochymusic.ui.appearance.LocalGeneAppearance.current
+    val colorScheme = remember(baseColorScheme, pureBlack, darkTheme, appearance) {
+        val base = if (darkTheme && pureBlack) baseColorScheme.pureBlack(true) else baseColorScheme
+        val customBg = appearance.bgColorArgb.takeIf { it != 0 }?.let(::Color)
+        val customSurface = appearance.surfaceColorArgb.takeIf { it != 0 }?.let(::Color)
+        val customText = appearance.textColorArgb.takeIf { it != 0 }?.let(::Color)
+        val customAccent = appearance.accentColorArgb.takeIf { it != 0 }?.let(::Color)
+        base.copy(
+            background = customBg ?: base.background,
+            surface = customBg ?: base.surface,
+            surfaceVariant = customSurface ?: base.surfaceVariant,
+            onBackground = customText ?: base.onBackground,
+            onSurface = customText ?: base.onSurface,
+            onSurfaceVariant = customText ?: base.onSurfaceVariant,
+            primary = customAccent ?: base.primary,
+            onPrimary = customAccent?.let { if (it.luminance() > 0.55f) Color.Black else Color.White } ?: base.onPrimary,
+        )
     }
 
     val (appFont) = com.mochyy.mochymusic.utils.rememberEnumPreference(

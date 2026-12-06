@@ -18,18 +18,21 @@ import androidx.compose.ui.graphics.Color
  */
 object AppPalette {
     var dark by mutableStateOf(true)
+    var customBg by mutableStateOf<Color?>(null)
+    var customInk by mutableStateOf<Color?>(null)
+    var customSurface by mutableStateOf<Color?>(null)
 
     /** text and icons on the page */
-    val ink: Color get() = if (dark) Color.White else Color(0xFF111113)
+    val ink: Color get() = customInk ?: if (dark) Color.White else Color(0xFF111113)
 
     /** the page itself */
-    val page: Color get() = if (dark) Color.Black else Color.White
+    val page: Color get() = customBg ?: if (dark) Color.Black else Color.White
 
     /** grey secondary text, the same on both */
-    val muted: Color get() = if (dark) Color(0xFF8E8E93) else Color(0xFF6E6E73)
+    val muted: Color get() = customInk?.copy(alpha = 0.6f) ?: if (dark) Color(0xFF8E8E93) else Color(0xFF6E6E73)
 
     /** a card on the page (settings groups) */
-    val bubble: Color get() = if (dark) Color(0xFF1C1C1E) else Color(0xFFF2F2F5)
+    val bubble: Color get() = customSurface ?: if (dark) Color(0xFF1C1C1E) else Color(0xFFF2F2F5)
 
     /** a card that's lit (the page open beside the list) */
     val bubbleLit: Color get() = if (dark) Color(0xFF3A3A3E) else Color(0xFFDCDCE2)

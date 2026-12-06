@@ -551,7 +551,14 @@ internal fun SettingsSections(
         SettingsGroup {
             ThemeCard(inGroup = true)
             Box(Modifier.fillMaxWidth().height(0.5.dp).background(com.mochyy.mochymusic.ui.theme.AppPalette.ink.copy(alpha = 0.1f)))
-            SettingsLinkRow(stringResource(R.string.settings_customisation_category), stringResource(R.string.mset_customisation_sub), R.drawable.palette, selected == "customisation_settings", { open("customisation_settings") })
+            SettingsLinkRow(
+                stringResource(R.string.settings_appearance_editor),
+                stringResource(R.string.settings_appearance_editor_sub),
+                R.drawable.palette,
+                selected == com.mochyy.mochymusic.ui.appearance.AppearanceEditorRoute,
+                { open(com.mochyy.mochymusic.ui.appearance.AppearanceEditorRoute) },
+            )
+            SettingsLinkRow(stringResource(R.string.settings_customisation_category), stringResource(R.string.mset_customisation_sub), R.drawable.tune, selected == "customisation_settings", { open("customisation_settings") })
             SettingsLinkRow(stringResource(R.string.settings_now_playing), stringResource(R.string.mset_now_playing_sub), R.drawable.lyrics, selected == NowPlayingSettingsRoute, { open(NowPlayingSettingsRoute) })
             SettingsLinkRow(stringResource(R.string.settings_app_behaviour), stringResource(R.string.mset_behaviour_sub), R.drawable.language, selected == "general_settings", { open("general_settings") }, last = true)
         }

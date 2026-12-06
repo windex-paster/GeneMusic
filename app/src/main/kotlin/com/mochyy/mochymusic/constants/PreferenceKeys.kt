@@ -132,6 +132,7 @@ val ProxyTypeKey = stringPreferencesKey("proxyType")
 val ProxyUsernameKey = stringPreferencesKey("proxyUsername")
 val ProxyPasswordKey = stringPreferencesKey("proxyPassword")
 val GeneTunnelKey = stringPreferencesKey("geneTunnelKey")
+val GeneAppearanceJsonKey = stringPreferencesKey("geneAppearanceJson")
 val YtmSyncKey = booleanPreferencesKey("ytmSync")
 val SelectedYtmPlaylistsKey = stringPreferencesKey("selectedYtmPlaylists")
 
