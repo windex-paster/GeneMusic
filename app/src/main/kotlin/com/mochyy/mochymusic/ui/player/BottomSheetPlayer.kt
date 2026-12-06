@@ -268,6 +268,20 @@ private fun PlayerSheet(
     val morph = remember { CardMorphState() }
     val showLyrics by remember { derivedStateOf { transition.page == PlayerPage.LYRICS } }
     val showQueue by remember { derivedStateOf { transition.page == PlayerPage.QUEUE } }
+
+    LaunchedEffect(showLyrics) {
+        com.mochyy.mochymusic.ui.appearance.AppearanceEditorController.lyricsPageOpen = showLyrics
+    }
+    val editorLyricsTick = com.mochyy.mochymusic.ui.appearance.AppearanceEditorController.lyricsRequestTick
+    LaunchedEffect(editorLyricsTick) {
+        val req = com.mochyy.mochymusic.ui.appearance.AppearanceEditorController.requestedLyricsState ?: return@LaunchedEffect
+        if (req) {
+            if (transition.page != PlayerPage.LYRICS) transition.open(PlayerPage.LYRICS)
+        } else {
+            if (transition.page != PlayerPage.NONE) transition.close()
+        }
+        com.mochyy.mochymusic.ui.appearance.AppearanceEditorController.requestedLyricsState = null
+    }
     // a wide window on its side: the flagships lay the cover beside the controls (FlagshipLandscape)
     val landscapeWindow = com.mochyy.mochymusic.ui.utils.isLandscapeWindow()
     likeBurst.slotProvider = {

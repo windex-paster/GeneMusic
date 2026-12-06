@@ -110,14 +110,21 @@ fun AppearanceEditorHost(
     val categoryListState = rememberLazyListState()
 
     // Sync activeScreen indicator with real app state while open
-    LaunchedEffect(isOpen, currentRoute, playerBottomSheetState.isExpanded, AppearanceEditorController.showShowcaseOverlay) {
+    LaunchedEffect(
+        isOpen,
+        currentRoute,
+        playerBottomSheetState.isExpanded,
+        AppearanceEditorController.lyricsPageOpen,
+        AppearanceEditorController.showShowcaseOverlay,
+    ) {
         if (!isOpen) return@LaunchedEffect
         activeScreen = when {
             AppearanceEditorController.showShowcaseOverlay -> PreviewScreen.SHOWCASE
+            playerBottomSheetState.isExpanded && AppearanceEditorController.lyricsPageOpen -> PreviewScreen.LYRICS
             playerBottomSheetState.isExpanded -> PreviewScreen.PLAYER
             currentRoute == Screens.Search.route || currentRoute?.startsWith("search") == true -> PreviewScreen.SEARCH
             currentRoute == Screens.Library.route -> PreviewScreen.LIBRARY
-            currentRoute == "auto_playlist/liked" -> PreviewScreen.LIKED
+            currentRoute?.startsWith("auto_playlist") == true -> PreviewScreen.LIKED
             currentRoute == Screens.Settings.route || currentRoute?.contains("settings") == true -> PreviewScreen.PROFILE
             else -> PreviewScreen.HOME
         }
@@ -177,13 +184,13 @@ fun AppearanceEditorHost(
                 navController.navigate(Screens.Settings.route) { launchSingleTop = true }
             }
             PreviewScreen.PLAYER -> {
-                scope.launch { context.dataStore.edit { it[ShowLyricsKey] = false } }
+                AppearanceEditorController.requestPlayerLyrics(false)
                 if (!playerBottomSheetState.isDismissed) {
                     playerBottomSheetState.expandSoft()
                 }
             }
             PreviewScreen.LYRICS -> {
-                scope.launch { context.dataStore.edit { it[ShowLyricsKey] = true } }
+                AppearanceEditorController.requestPlayerLyrics(true)
                 if (!playerBottomSheetState.isDismissed) {
                     playerBottomSheetState.expandSoft()
                 }

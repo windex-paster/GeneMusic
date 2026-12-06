@@ -408,10 +408,19 @@ enum class AppearanceCategory(
 }
 
 object AppearanceEditorController {
-    var isOpen by androidx.compose.runtime.mutableStateOf(false)
-    var previewDarkOverride by androidx.compose.runtime.mutableStateOf<Boolean?>(null)
-    var liveDraft by androidx.compose.runtime.mutableStateOf<GeneAppearance?>(null)
-    var showShowcaseOverlay by androidx.compose.runtime.mutableStateOf(false)
+    var isOpen by mutableStateOf(false)
+    var previewDarkOverride by mutableStateOf<Boolean?>(null)
+    var liveDraft by mutableStateOf<GeneAppearance?>(null)
+    var showShowcaseOverlay by mutableStateOf(false)
+    var lyricsPageOpen by mutableStateOf(false)
+    var requestedLyricsState by mutableStateOf<Boolean?>(null)
+    var lyricsRequestTick by mutableStateOf(0)
+
+    fun requestPlayerLyrics(openLyrics: Boolean) {
+        lyricsPageOpen = openLyrics
+        requestedLyricsState = openLyrics
+        lyricsRequestTick += 1
+    }
 
     fun open() {
         isOpen = true
@@ -422,6 +431,7 @@ object AppearanceEditorController {
         previewDarkOverride = null
         liveDraft = null
         showShowcaseOverlay = false
+        requestedLyricsState = null
     }
 }
 
