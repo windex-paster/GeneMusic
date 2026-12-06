@@ -735,11 +735,8 @@ fun HomeScreen(
     val forgottenFavoritesLazyGridState = rememberTrackGridState()
     val homeStyle by rememberEnumPreference(HomeStyleKey, defaultValue = HomeStyle.MOCHYY)
     val waveEntries by waveViewModel.entries.collectAsState()
-    // the wave sits at the very top only when an enabled service has one and home is in a compact style
-    val showWave = remember(launchHold, waveEntries) {
-        if (launchHold) false
-        else waveViewModel.module()?.let { it.waveSpec != null && waveViewModel.isOn(it) } == true
-    }
+    // the halftone particle cloud always heads Home; wave controls inside WaveCard show only when Yandex Music is on
+    val showWave = !launchHold
     val waveOnTop = showWave && homeStyle != HomeStyle.MOCHYY
     val showTopCharts = remember(launchHold, waveEntries) {
         if (launchHold) false

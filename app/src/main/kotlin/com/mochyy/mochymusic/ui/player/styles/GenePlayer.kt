@@ -12,6 +12,7 @@ import android.content.Context
 import androidx.annotation.StringRes
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -92,6 +93,7 @@ import com.mochyy.mochymusic.ui.component.RemoteFocus
 import com.mochyy.mochymusic.ui.component.SeekBarStyle
 import com.mochyy.mochymusic.ui.component.SeekBarTrack
 import com.mochyy.mochymusic.ui.player.share.song.SongShare
+import com.mochyy.mochymusic.ui.screens.search.searchRoute
 import com.mochyy.mochymusic.utils.makeTimeString
 import com.mochyy.mochymusic.utils.rememberEnumPreference
 import com.mochyy.mochymusic.utils.rememberPreference
@@ -146,7 +148,7 @@ private fun geneIcon(button: GeneButton, on: Boolean): Int = when (button) {
 }
 
 // the places, in the order they're saved
-private val Places = listOf("like", "second", "t0", "t1", "t3", "t4", "b0", "b1", "b2", "b3", "b4")
+private val Places = listOf("like", "second", "t0", "t1", "t3", "t4", "b0", "b1", "b5", "b2", "b3", "b4")
 
 private val DefaultPlaces = mapOf(
     "like" to GeneButton.LIKE,
@@ -157,6 +159,7 @@ private val DefaultPlaces = mapOf(
     "t4" to GeneButton.ADD_TO_PLAYLIST,
     "b0" to GeneButton.EQUALIZER,
     "b1" to GeneButton.DEVICES,
+    "b5" to GeneButton.SLEEP_TIMER,
     "b2" to GeneButton.LYRICS,
     "b3" to GeneButton.DOWNLOAD,
     "b4" to GeneButton.QUEUE,
@@ -192,10 +195,12 @@ internal fun GenePlayerStyle(actions: StyleActions, modifier: Modifier, preview:
     val noBool = remember { MutableStateFlow(false) }
     val noInt = remember { MutableStateFlow(0) }
     val noText = remember { MutableStateFlow<String?>(null) }
+    val noMeta = remember { MutableStateFlow<com.mochyy.mochymusic.models.MediaMetadata?>(null) }
     val playing by (connection?.isPlaying ?: noBool).collectAsState()
     val shuffle by (connection?.shuffleModeEnabled ?: noBool).collectAsState()
     val repeat by (connection?.repeatMode ?: noInt).collectAsState()
     val queueTitle by (connection?.queueTitle ?: noText).collectAsState()
+    val mediaMetadata by (connection?.mediaMetadata ?: noMeta).collectAsState()
     val song by remember(connection) { connection?.currentSong ?: kotlinx.coroutines.flow.flowOf(null) }.collectAsState(initial = null)
     val liked = song?.song?.liked == true
 
@@ -255,13 +260,20 @@ internal fun GenePlayerStyle(actions: StyleActions, modifier: Modifier, preview:
                 .navigationBarsPadding()
                 .padding(horizontal = 24.dp),
         ) {
-            // ---- the top: down, where it's playing from, the menu
+            // ---- the top: down, playlist/queue title centered on the exact same line, menu
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().height(64.dp)) {
                 GeneTopIcon(R.drawable.expand_more, { if (!preview) actions.onClose() })
-                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
+                Box(contentAlignment = Alignment.Center, modifier = Modifier.weight(1f).padding(horizontal = 8.dp)) {
                     if (!queueTitle.isNullOrBlank()) {
-                        Text(stringResource(R.string.gene_playing_from), fontSize = 14.sp, color = Color.White.copy(alpha = 0.6f), maxLines = 1)
-                        Text(queueTitle.orEmpty(), fontSize = 17.sp, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            queueTitle.orEmpty(),
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = Color.White,
+                            textAlign = TextAlign.Center,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
                 }
                 GeneTopIcon(R.drawable.more_horiz, { if (!preview) actions.onOtherMenu() })
@@ -303,57 +315,84 @@ internal fun GenePlayerStyle(actions: StyleActions, modifier: Modifier, preview:
                 )
             }
 
-            // ---- the title and the two buttons beside it
-            Row(verticalAlignment = Alignment.Top, modifier = Modifier.fillMaxWidth()) {
-                Column(
-                    horizontalAlignment = when (align) {
-                        PlayerTitleAlign.START -> Alignment.Start
-                        PlayerTitleAlign.CENTER -> Alignment.CenterHorizontally
-                        PlayerTitleAlign.END -> Alignment.End
-                    },
-                    modifier = Modifier.weight(1f).padding(end = 12.dp),
+            // ---- single-line marquee title aligned straight with the two buttons, clickable artist below
+            val textAlign = when (align) {
+                PlayerTitleAlign.START -> TextAlign.Start
+                PlayerTitleAlign.CENTER -> TextAlign.Center
+                PlayerTitleAlign.END -> TextAlign.End
+            }
+            val artistId = mediaMetadata?.artists?.firstOrNull { !it.id.isNullOrBlank() }?.id
+                ?: song?.artists?.firstOrNull { it.id.isNotBlank() }?.id
+            val primaryArtistName = mediaMetadata?.artists?.firstOrNull()?.name?.takeIf { it.isNotBlank() }
+                ?: track.artist.substringBefore(',').trim()
+            val canOpenArtist = !preview && (artistId != null || primaryArtistName.isNotBlank())
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
-                    val textAlign = when (align) {
-                        PlayerTitleAlign.START -> TextAlign.Start
-                        PlayerTitleAlign.CENTER -> TextAlign.Center
-                        PlayerTitleAlign.END -> TextAlign.End
-                    }
                     Text(
                         track.title,
-                        fontSize = 34.sp,
-                        lineHeight = 38.sp,
+                        fontSize = 28.sp,
+                        lineHeight = 32.sp,
                         fontWeight = FontWeight.Bold,
                         color = Color.White,
                         textAlign = textAlign,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        listOf(track.artist, track.album).filter { it.isNotBlank() }.joinToString(" — "),
-                        fontSize = 18.sp,
-                        color = Color.White.copy(alpha = 0.65f),
-                        textAlign = textAlign,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.fillMaxWidth(),
+                        softWrap = false,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 12.dp)
+                            .basicMarquee(iterations = Int.MAX_VALUE),
                     )
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    listOf("like", "second").forEach { place ->
-                        val button = places[place]
-                        GenePlaceButton(
-                            button = button,
-                            on = isOn(button),
-                            box = 58.dp,
-                            icon = 26.dp,
-                            framed = true,
-                            onTap = { if (button != null) press(button) else hold(place) },
-                            onHold = { hold(place) },
-                        )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        listOf("like", "second").forEach { place ->
+                            val button = places[place]
+                            GenePlaceButton(
+                                button = button,
+                                on = isOn(button),
+                                box = 52.dp,
+                                icon = 24.dp,
+                                framed = true,
+                                onTap = { if (button != null) press(button) else hold(place) },
+                                onHold = { hold(place) },
+                            )
+                        }
                     }
                 }
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    listOf(track.artist, track.album).filter { it.isNotBlank() }.joinToString(" — "),
+                    fontSize = 18.sp,
+                    color = Color.White.copy(alpha = 0.65f),
+                    textAlign = textAlign,
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(8.dp))
+                        .then(
+                            if (canOpenArtist) {
+                                Modifier.clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = RemoteFocus,
+                                ) {
+                                    if (artistId != null) {
+                                        actions.onOpenArtist(artistId)
+                                    } else if (primaryArtistName.isNotBlank()) {
+                                        actions.onOpenRoute(searchRoute(primaryArtistName))
+                                    }
+                                }
+                            } else {
+                                Modifier
+                            },
+                        )
+                        .padding(vertical = 2.dp)
+                        .basicMarquee(iterations = Int.MAX_VALUE),
+                )
             }
 
             // ---- the seek bar and its times
@@ -412,11 +451,15 @@ internal fun GenePlayerStyle(actions: StyleActions, modifier: Modifier, preview:
                 GeneTransportPlace("t4", places, 28.dp, 34.dp, ::isOn, ::press, ::hold)
             }
 
-            // ---- two small groups along the bottom
+            // ---- two symmetric groups along the bottom (3 + 3 evenly aligned)
             Spacer(Modifier.height(12.dp))
-            Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
-                GeneBottomGroup(listOf("b0", "b1"), places, ::isOn, ::press, ::hold)
-                GeneBottomGroup(listOf("b2", "b3", "b4"), places, ::isOn, ::press, ::hold)
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+            ) {
+                GeneBottomGroup(listOf("b0", "b1", "b5"), places, ::isOn, ::press, ::hold, modifier = Modifier.weight(1f))
+                GeneBottomGroup(listOf("b2", "b3", "b4"), places, ::isOn, ::press, ::hold, modifier = Modifier.weight(1f))
             }
         }
 
@@ -477,18 +520,23 @@ private fun GeneBottomGroup(
     isOn: (GeneButton?) -> Boolean,
     press: (GeneButton) -> Unit,
     hold: (String) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.clip(RoundedCornerShape(28.dp)).background(Color.White.copy(alpha = 0.12f)).padding(horizontal = 6.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.SpaceEvenly,
+        modifier = modifier
+            .clip(RoundedCornerShape(28.dp))
+            .background(Color.White.copy(alpha = 0.12f))
+            .padding(horizontal = 4.dp, vertical = 6.dp),
     ) {
         group.forEach { place ->
             val button = places[place]
             GenePlaceButton(
                 button = button,
                 on = isOn(button),
-                box = 52.dp,
-                icon = 26.dp,
+                box = 48.dp,
+                icon = 24.dp,
                 framed = false,
                 onTap = { if (button != null) press(button) else hold(place) },
                 onHold = { hold(place) },

@@ -76,16 +76,14 @@ internal fun encodeWave(settings: Map<String, String>): String = settings.entrie
  */
 @Composable
 fun WaveCard(topSpace: Dp = 0.dp, viewModel: WaveViewModel = hiltViewModel()) {
-    val module = viewModel.module() ?: return
-    val spec = module.waveSpec ?: return
-    val playerConnection = LocalPlayerConnection.current ?: return
-    // hide the wave completely when the service itself is switched off in the modules
+    val module = viewModel.module()
+    val spec = module?.waveSpec
+    val playerConnection = LocalPlayerConnection.current
     val entries by viewModel.entries.collectAsState()
-    val on = remember(entries, module) { viewModel.isOn(module) }
-    if (!on) return
+    val on = remember(entries, module) { module != null && spec != null && viewModel.isOn(module) }
     val scope = rememberCoroutineScope()
     var saved by rememberPreference(SettingsKey, defaultValue = "")
-    val settings = spec.defaults + decodeWave(saved)
+    val settings = remember(spec, saved) { (spec?.defaults ?: emptyMap()) + decodeWave(saved) }
     var sheet by remember { mutableStateOf(false) }
     var loading by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf<String?>(null) }
@@ -93,20 +91,23 @@ fun WaveCard(topSpace: Dp = 0.dp, viewModel: WaveViewModel = hiltViewModel()) {
     val vpnBlocked = stringResource(R.string.wave_vpn_blocked)
 
     fun start() {
+        val activeModule = module ?: return
+        val activeSpec = spec ?: return
+        val conn = playerConnection ?: return
         if (loading) return
         loading = true
         problem = null
         scope.launch {
             // a module asks its service with blocking calls: off the main thread, where Android forbids the network
-            val first = runCatching { withContext(Dispatchers.IO) { module.waveTracks(settings) } }
+            val first = runCatching { withContext(Dispatchers.IO) { activeModule.waveTracks(settings) } }
             loading = false
             first.onSuccess { hits ->
                 if (hits.isEmpty()) {
-                    problem = "Nothing came back from ${spec.label}"
+                    problem = "Nothing came back from ${activeSpec.label}"
                 } else {
-                    playerConnection.playQueue(WaveQueue(module, settings, hits, spec.label))
+                    conn.playQueue(WaveQueue(activeModule, settings, hits, activeSpec.label))
                 }
-            }.onFailure { problem = if (it.message?.contains("(451)") == true) vpnBlocked else it.message ?: "${spec.label} didn't answer" }
+            }.onFailure { problem = if (it.message?.contains("(451)") == true) vpnBlocked else it.message ?: "${activeSpec.label} didn't answer" }
         }
     }
 
@@ -116,7 +117,7 @@ fun WaveCard(topSpace: Dp = 0.dp, viewModel: WaveViewModel = hiltViewModel()) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = topSpace, bottom = 18.dp),
+            .padding(top = topSpace, bottom = if (on) 18.dp else 6.dp),
     ) {
         WaveCloud(
             ink = ink,
@@ -125,31 +126,31 @@ fun WaveCard(topSpace: Dp = 0.dp, viewModel: WaveViewModel = hiltViewModel()) {
                 .height(240.dp)
                 .padding(horizontal = 24.dp),
         )
-        Row(
-            verticalAlignment = Alignment.Bottom,
-            modifier = Modifier.padding(start = HomeContentInset - 4.dp, end = 20.dp),
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    stringResource(R.string.wave_title),
-                    fontSize = 52.sp,
-                    lineHeight = 54.sp,
-                    fontWeight = FontWeight.Black,
-                    letterSpacing = (-1.5).sp,
-                    color = ink,
-                    maxLines = 1,
-                    softWrap = false,
-                )
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    if (on) stringResource(R.string.wave_tagline) else stringResource(R.string.wave_module_off, module.info.name),
-                    fontSize = 18.sp,
-                    lineHeight = 22.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = ink.copy(alpha = 0.55f),
-                )
-            }
-            if (on) {
+        if (on) {
+            Row(
+                verticalAlignment = Alignment.Bottom,
+                modifier = Modifier.padding(start = HomeContentInset - 4.dp, end = 20.dp),
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        stringResource(R.string.wave_title),
+                        fontSize = 52.sp,
+                        lineHeight = 54.sp,
+                        fontWeight = FontWeight.Black,
+                        letterSpacing = (-1.5).sp,
+                        color = ink,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        stringResource(R.string.wave_tagline),
+                        fontSize = 18.sp,
+                        lineHeight = 22.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = ink.copy(alpha = 0.55f),
+                    )
+                }
                 Spacer(Modifier.width(12.dp))
                 // the wave's settings sit right above play, so the title keeps the whole width beside them
                 Column(
@@ -182,14 +183,14 @@ fun WaveCard(topSpace: Dp = 0.dp, viewModel: WaveViewModel = hiltViewModel()) {
                     }
                 }
             }
-        }
-        problem?.takeIf { on }?.let {
-            Spacer(Modifier.height(12.dp))
-            Text(it, fontSize = 13.sp, color = Color(0xFFFF8A80), modifier = Modifier.padding(horizontal = HomeContentInset - 4.dp))
+            problem?.let {
+                Spacer(Modifier.height(12.dp))
+                Text(it, fontSize = 13.sp, color = Color(0xFFFF8A80), modifier = Modifier.padding(horizontal = HomeContentInset - 4.dp))
+            }
         }
     }
 
-    if (sheet && on) {
+    if (sheet && on && spec != null) {
         WaveSheet(
             spec = spec,
             settings = settings,
