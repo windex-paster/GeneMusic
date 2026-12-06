@@ -3,6 +3,7 @@
 package com.mochyy.mochymusic.utils
 
 import androidx.datastore.preferences.core.Preferences
+import com.mochyy.mochymusic.constants.GeneTunnelKey
 import com.mochyy.mochymusic.constants.ProxyAllKey
 import com.mochyy.mochymusic.constants.ProxyEnabledKey
 import com.mochyy.mochymusic.constants.ProxyPasswordKey
@@ -38,6 +39,7 @@ data class ProxyConfig(
     // false keeps it to youtube, true sends the whole app through it
     val everything: Boolean = true,
     val useBuiltInTunnel: Boolean = false,
+    val tunnelSecret: String = "",
 ) {
     val hasLogin: Boolean get() = username.isNotEmpty() || password.isNotEmpty()
 }
@@ -133,9 +135,10 @@ object AppProxy {
             privateIpv4.containsMatchIn(h)
     }
 
-    /** built-in encrypted tunnel config when configured at build time */
-    fun builtInTunnelConfig(everything: Boolean = true): ProxyConfig? {
-        if (!GeneTunnelProxy.isConfigured) return null
+    /** built-in encrypted tunnel config when server endpoint is built in and the user entered a key */
+    fun builtInTunnelConfig(secret: String, everything: Boolean = true): ProxyConfig? {
+        val cleaned = secret.trim().take(GeneTunnelProxy.MAX_KEY_LENGTH)
+        if (!GeneTunnelProxy.isServerConfigured || cleaned.isEmpty()) return null
         return ProxyConfig(
             type = Proxy.Type.HTTP,
             address = InetSocketAddress.createUnresolved("127.0.0.1", 0),
@@ -143,10 +146,11 @@ object AppProxy {
             password = "",
             everything = everything,
             useBuiltInTunnel = true,
+            tunnelSecret = cleaned,
         )
     }
 
-    /** what the settings say, with or without the switch on, falling back to the built-in tunnel when configured */
+    /** what the settings say, with or without the switch on, falling back to the built-in tunnel when a key is entered */
     fun configFrom(settings: Preferences, requireEnabled: Boolean = true): ProxyConfig? {
         val everything = settings[ProxyAllKey] ?: true
         val customAddress = parseAddress(settings[ProxyUrlKey].orEmpty())
@@ -160,9 +164,10 @@ object AppProxy {
                 everything = everything,
             )
         }
-        if (GeneTunnelProxy.isConfigured) {
+        val key = settings[GeneTunnelKey].orEmpty().trim().take(GeneTunnelProxy.MAX_KEY_LENGTH)
+        if (GeneTunnelProxy.isServerConfigured && key.isNotEmpty()) {
             if (requireEnabled && settings[ProxyEnabledKey] == false) return null
-            return builtInTunnelConfig(everything)
+            return builtInTunnelConfig(key, everything)
         }
         return null
     }
@@ -174,8 +179,10 @@ object AppProxy {
         val effectiveProxy = if (config?.useBuiltInTunnel == true) {
             YouTube.proxyAuth = null
             useSocksLogin(null)
+            GeneTunnelProxy.setSecret(config.tunnelSecret)
             GeneTunnelProxy.ensureStarted()?.let { Proxy(Proxy.Type.HTTP, it) }
         } else {
+            GeneTunnelProxy.setSecret("")
             GeneTunnelProxy.stop()
             YouTube.proxyAuth = config?.takeIf { it.type == Proxy.Type.HTTP && it.hasLogin }
                 ?.let { Credentials.basic(it.username, it.password) }
@@ -211,6 +218,7 @@ object AppProxy {
     suspend fun check(config: ProxyConfig): Result<Long> = withContext(Dispatchers.IO) {
         runCatching {
             val targetProxy = if (config.useBuiltInTunnel) {
+                GeneTunnelProxy.setSecret(config.tunnelSecret)
                 val localAddr = GeneTunnelProxy.ensureStarted()
                     ?: throw IOException("Built-in tunnel unavailable")
                 useSocksLogin(null)
@@ -253,6 +261,7 @@ object AppProxy {
     /** asks each service in [sites] through the proxy at once, so it shows which ones get through and which don't */
     suspend fun checkSites(config: ProxyConfig): List<SiteCheck> = withContext(Dispatchers.IO) {
         val targetProxy = if (config.useBuiltInTunnel) {
+            GeneTunnelProxy.setSecret(config.tunnelSecret)
             val localAddr = GeneTunnelProxy.ensureStarted()
             useSocksLogin(null)
             localAddr?.let { Proxy(Proxy.Type.HTTP, it) }

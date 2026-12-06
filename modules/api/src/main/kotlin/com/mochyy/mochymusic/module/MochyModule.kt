@@ -421,6 +421,12 @@ interface BrowsableSourceModule : SourceModule {
     /** the kinds of things besides songs this service's search can find; empty when it only has songs */
     val entryKinds: List<EntryKind> get() = emptyList()
 
+    /** chart tabs this service offers for Home's "Top charts" shelf; empty when it has no charts */
+    val chartTabs: List<WaveOption> get() = emptyList()
+
+    /** chart tracks for the chosen [chartId] (one of [chartTabs]); empty when none */
+    suspend fun chartTracks(chartId: String, limit: Int = 30): List<SearchHit> = emptyList()
+
     /** artists, albums or playlists matching [query] */
     suspend fun searchEntries(query: String, kind: EntryKind, limit: Int = 20): List<SourceEntry> = emptyList()
 

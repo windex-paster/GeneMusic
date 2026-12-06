@@ -54,6 +54,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import com.mochyy.mochymusic.R
+import com.mochyy.mochymusic.constants.GeneTunnelKey
 import com.mochyy.mochymusic.constants.ProxyAllKey
 import com.mochyy.mochymusic.constants.ProxyEnabledKey
 import com.mochyy.mochymusic.constants.ProxyPasswordKey
@@ -83,7 +84,7 @@ import java.net.UnknownHostException
 // the route the app behaviour row opens
 const val ProxySettingsRoute = "proxy_settings"
 
-private enum class ProxyDialog { Address, Type, Login }
+private enum class ProxyDialog { Address, Type, Login, TunnelKey }
 
 private sealed interface ProxyCheck {
     data object Idle : ProxyCheck
@@ -95,7 +96,8 @@ private sealed interface ProxyCheck {
 // settings > app behaviour > proxy: youtube through another server, for blocked networks and countries youtube music skips
 @Composable
 fun ProxySettingsScreen(navController: NavController) {
-    var enabled by rememberPreference(ProxyEnabledKey, defaultValue = GeneTunnelProxy.isConfigured)
+    var tunnelKey by rememberPreference(GeneTunnelKey, defaultValue = "")
+    var enabled by rememberPreference(ProxyEnabledKey, defaultValue = GeneTunnelProxy.isServerConfigured && tunnelKey.isNotBlank())
     var address by rememberPreference(ProxyUrlKey, defaultValue = "")
     var typeName by rememberPreference(ProxyTypeKey, defaultValue = Proxy.Type.HTTP.name)
     var username by rememberPreference(ProxyUsernameKey, defaultValue = "")
@@ -103,9 +105,9 @@ fun ProxySettingsScreen(navController: NavController) {
     var everything by rememberPreference(ProxyAllKey, defaultValue = true)
 
     val type = typeName.toEnum(defaultValue = Proxy.Type.HTTP)
-    val config = remember(type, address, username, password, everything) {
+    val config = remember(type, address, username, password, everything, tunnelKey) {
         AppProxy.parseAddress(address)?.let { ProxyConfig(type, it, username, password, everything) }
-            ?: AppProxy.builtInTunnelConfig(everything)
+            ?: AppProxy.builtInTunnelConfig(tunnelKey, everything)
     }
     var dialog by remember { mutableStateOf<ProxyDialog?>(null) }
     var check by remember { mutableStateOf<ProxyCheck>(ProxyCheck.Idle) }
@@ -155,7 +157,20 @@ fun ProxySettingsScreen(navController: NavController) {
         // one tap for a VPN app's own local proxy (v2rayNG, Hiddify, NekoBox...): the VPN stays for Mochy only
         SettingsGroup(
             style = SettingsGroupStyle.Grouped,
-            items = listOf(
+            items = listOfNotNull(
+                if (GeneTunnelProxy.isServerConfigured) {
+                    SettingsItem(
+                        title = { Text(stringResource(R.string.proxy_tunnel_key)) },
+                        descriptionText = if (tunnelKey.isNotBlank()) {
+                            stringResource(R.string.proxy_tunnel_key_set, tunnelKey.length)
+                        } else {
+                            stringResource(R.string.proxy_tunnel_key_not_set)
+                        },
+                        icon = painterResource(R.drawable.key),
+                        iconShape = CircleShape,
+                        onClick = { dialog = ProxyDialog.TunnelKey },
+                    )
+                } else null,
                 SettingsItem(
                     title = { Text(stringResource(R.string.proxy_local_vpn)) },
                     descriptionText = stringResource(R.string.proxy_local_vpn_desc),
@@ -338,7 +353,7 @@ fun ProxySettingsScreen(navController: NavController) {
                     text.trim().startsWith("socks", ignoreCase = true) -> typeName = Proxy.Type.SOCKS.name
                     text.trim().startsWith("http", ignoreCase = true) -> typeName = Proxy.Type.HTTP.name
                 }
-                if (address.isEmpty() && !GeneTunnelProxy.isConfigured) enabled = false
+                if (address.isEmpty() && (!GeneTunnelProxy.isServerConfigured || tunnelKey.isBlank())) enabled = false
             },
             onDismiss = { dialog = null },
         )
@@ -356,6 +371,21 @@ fun ProxySettingsScreen(navController: NavController) {
             onDone = { newUsername, newPassword ->
                 username = newUsername.trim()
                 password = newPassword
+                dialog = null
+            },
+            onDismiss = { dialog = null },
+        )
+        ProxyDialog.TunnelKey -> TunnelKeyDialog(
+            current = tunnelKey,
+            onDone = { newKey ->
+                val cleaned = newKey.trim().take(GeneTunnelProxy.MAX_KEY_LENGTH)
+                tunnelKey = cleaned
+                if (cleaned.isNotEmpty()) {
+                    address = ""
+                    enabled = true
+                } else if (address.isEmpty()) {
+                    enabled = false
+                }
                 dialog = null
             },
             onDismiss = { dialog = null },
@@ -435,6 +465,35 @@ private fun LoginDialog(
             label = { Text(stringResource(R.string.proxy_password)) },
             visualTransformation = PasswordVisualTransformation(),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
+@Composable
+private fun TunnelKeyDialog(
+    current: String,
+    onDone: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var value by remember { mutableStateOf(current) }
+    DefaultDialog(
+        onDismiss = onDismiss,
+        horizontalAlignment = Alignment.Start,
+        title = { Text(stringResource(R.string.proxy_tunnel_key)) },
+        buttons = {
+            TextButton(onClick = { onDone("") }) { Text(stringResource(R.string.proxy_login_clear)) }
+            TextButton(onClick = onDismiss) { Text(stringResource(android.R.string.cancel)) }
+            TextButton(onClick = { onDone(value) }) { Text(stringResource(android.R.string.ok)) }
+        },
+    ) {
+        OutlinedTextField(
+            value = value,
+            onValueChange = { value = it.filterNot(Char::isWhitespace).take(GeneTunnelProxy.MAX_KEY_LENGTH) },
+            singleLine = true,
+            label = { Text(stringResource(R.string.proxy_tunnel_key_hint)) },
+            supportingText = { Text("${value.length}/${GeneTunnelProxy.MAX_KEY_LENGTH}") },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Done),
             modifier = Modifier.fillMaxWidth(),
         )
     }

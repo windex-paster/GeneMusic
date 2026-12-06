@@ -259,6 +259,93 @@ class YandexMusicModule : BrowsableSourceModule, ModuleFields, com.mochyy.mochym
 
     override val entryKinds = listOf(EntryKind.Artist, EntryKind.Album, EntryKind.Playlist)
 
+    // ---- charts -------------------------------------------------------------------------------
+
+    override val chartTabs = listOf(
+        WaveOption("russia", "Россия"),
+        WaveOption("world", "Мир"),
+    )
+
+    override suspend fun chartTracks(chartId: String, limit: Int): List<SearchHit> {
+        val option = chartId.trim().lowercase().ifEmpty { "russia" }
+        val candidates = if (option == "russia") {
+            listOf(
+                "$Api/landing3/chart/russia",
+                "$Api/landing3/chart",
+                "$Api/landing3?blocks=chart",
+            )
+        } else {
+            listOf(
+                "$Api/landing3/chart/${enc(option)}",
+                "$Api/landing3/chart",
+            )
+        }
+        var lastError: ModuleUnavailable? = null
+        for (url in candidates) {
+            try {
+                val body = apiGetPublicOrAuth("the chart") { url }
+                val hits = parseChart(body, limit)
+                if (hits.isNotEmpty()) return hits
+            } catch (e: ModuleUnavailable) {
+                if (refusal != null || e.message?.contains("(451)") == true) throw e
+                lastError = e
+            }
+        }
+        if (lastError != null) throw lastError
+        return emptyList()
+    }
+
+    internal fun parseChart(body: String, limit: Int = 30): List<SearchHit> {
+        val root = runCatching { json.parseToJsonElement(body).jsonObject }.getOrNull() ?: return emptyList()
+        val result = root["result"] as? JsonObject ?: root
+
+        val directRows = (result["chart"] as? JsonObject)?.get("tracks") as? JsonArray
+            ?: result["tracks"] as? JsonArray
+        if (directRows != null && directRows.isNotEmpty()) {
+            val rows = directRows.mapNotNull { it as? JsonObject }
+            val fullHits = rows.mapNotNull { row ->
+                val trackObj = row["track"] as? JsonObject ?: row
+                hitOf(trackObj)
+            }.distinctBy { it.id }
+            if (fullHits.isNotEmpty()) return fullHits.take(limit)
+
+            // short form: only track ids — fetch details in one call
+            val ids = rows.mapNotNull { r ->
+                val tid = r.str("id") ?: r.long("id")?.toString() ?: return@mapNotNull null
+                val album = r.str("albumId") ?: r.long("albumId")?.toString()
+                if (album != null) "$tid:$album" else tid
+            }.take(limit)
+            if (ids.isNotEmpty()) {
+                val details = runCatching {
+                    apiGetPublicOrAuth("the chart's songs") { "$Api/tracks?track-ids=${enc(ids.joinToString(","))}" }
+                }.getOrNull()
+                if (details != null) {
+                    val byId = runCatching {
+                        json.parseToJsonElement(details).jsonObject["result"]?.jsonArray.orEmpty()
+                            .mapNotNull { (it as? JsonObject)?.let(::hitOf) }
+                    }.getOrDefault(emptyList())
+                    val order = ids.withIndex().associate { (i, id) -> id.substringBefore(':') to i }
+                    return byId.sortedBy { order[it.id.substringBefore(':')] ?: Int.MAX_VALUE }.take(limit)
+                }
+            }
+        }
+
+        // landing3?blocks=chart layout: result.blocks[*].entities[*].data.track (or .track)
+        val blocks = result["blocks"] as? JsonArray ?: return emptyList()
+        for (blockEl in blocks) {
+            val block = blockEl as? JsonObject ?: continue
+            val entities = block["entities"] as? JsonArray ?: continue
+            val hits = entities.mapNotNull { el ->
+                val obj = el as? JsonObject ?: return@mapNotNull null
+                val data = obj["data"] as? JsonObject
+                val trackObj = (data?.get("track") as? JsonObject) ?: (obj["track"] as? JsonObject) ?: data
+                trackObj?.let(::hitOf)
+            }.distinctBy { it.id }
+            if (hits.isNotEmpty()) return hits.take(limit)
+        }
+        return emptyList()
+    }
+
     override suspend fun searchEntries(query: String, kind: EntryKind, limit: Int): List<SourceEntry> {
         val q = query.trim()
         if (q.isEmpty()) return emptyList()
@@ -648,6 +735,25 @@ class YandexMusicModule : BrowsableSourceModule, ModuleFields, com.mochyy.mochym
     }
 
     // ---- talking to yandex --------------------------------------------------------------------
+
+    private fun apiGetPublicOrAuth(what: String, urlFor: () -> String): String {
+        val t = token
+        val headers = if (t != null) {
+            headersFor(t, desktop = false)
+        } else {
+            mapOf(
+                "accept" to "application/json",
+                "user-agent" to "Yandex-Music-API",
+                "x-yandex-music-client" to "YandexMusicAndroid/24023621",
+            )
+        }
+        val response = try {
+            host.http(HttpRequest(urlFor(), headers = headers))
+        } catch (e: Exception) {
+            throw ModuleUnavailable("Yandex didn't answer for $what (${e.javaClass.simpleName})")
+        }
+        return answer(what, response)
+    }
 
     private fun apiGet(what: String, desktop: Boolean = false, urlFor: () -> String): String {
         val t = token ?: throw ModuleUnavailable("Put your Yandex Music token in this module's settings")

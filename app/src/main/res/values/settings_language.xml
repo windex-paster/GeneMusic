@@ -251,4 +251,12 @@
     <string name="settings_floating_lyrics">Floating lyrics</string>
     <string name="settings_floating_lyrics_desc">Keep the line being sung in a little bubble over other apps</string>
     <string name="settings_floating_lyrics_detail">Tap the cover for play and pause, or hold it to open Gene. Drag it and it snaps to the nearest edge. Drop it on Close to hide it until you\'re back in Gene, or on Don\'t show again to turn it off.</string>
+    <string name="proxy_tunnel_key">GeneTunnel key</string>
+    <string name="proxy_tunnel_key_not_set">Enter access key (up to 16 characters)</string>
+    <string name="proxy_tunnel_key_set">Key set (%1$d/16)</string>
+    <string name="proxy_tunnel_key_hint">Access key (max 16 chars)</string>
+    <string name="home_top_charts">Top charts</string>
+    <string name="home_sub_top_charts">Most popular tracks right now</string>
+    <string name="home_charts_retry">Retry</string>
+    <string name="home_charts_empty">Charts are unavailable right now</string>
 </resources>

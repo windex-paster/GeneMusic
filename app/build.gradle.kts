@@ -141,13 +141,11 @@ extensions.configure<ApplicationExtension> {
         buildConfigField("String", "DROPBOX_APP_KEY", "\"$dropboxAppKey\"")
         buildConfigField("String", "ONEDRIVE_CLIENT_ID", "\"$oneDriveClientId\"")
 
-        // Built-in encrypted tunnel server (populated from local.properties locally or GitHub Secrets on CI)
+        // Built-in encrypted tunnel server endpoint (key is entered by the user inside the app, never baked into the APK)
         val geneTunnelHost = (localProperties.getProperty("GENE_TUNNEL_HOST") ?: System.getenv("GENE_TUNNEL_HOST") ?: "").trim()
         val geneTunnelPort = (localProperties.getProperty("GENE_TUNNEL_PORT") ?: System.getenv("GENE_TUNNEL_PORT") ?: "0").trim().toIntOrNull() ?: 0
-        val geneTunnelSecret = (localProperties.getProperty("GENE_TUNNEL_SECRET") ?: System.getenv("GENE_TUNNEL_SECRET") ?: "").trim()
         buildConfigField("String", "GENE_TUNNEL_HOST", "\"$geneTunnelHost\"")
         buildConfigField("int", "GENE_TUNNEL_PORT", "$geneTunnelPort")
-        buildConfigField("String", "GENE_TUNNEL_SECRET", "\"$geneTunnelSecret\"")
 
 //add nightly build label support
         val isNightly = project.hasProperty("nightly") && project.property("nightly") == "true"

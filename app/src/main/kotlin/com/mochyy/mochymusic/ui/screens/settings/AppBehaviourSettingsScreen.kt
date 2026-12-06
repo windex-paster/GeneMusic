@@ -39,6 +39,7 @@ import com.mochyy.mochymusic.constants.PreferredLyricsProvider
 import com.mochyy.mochymusic.constants.PreferredLyricsProviderKey
 import com.mochyy.mochymusic.constants.OfflineModeKey
 import com.mochyy.mochymusic.constants.PauseSearchHistoryKey
+import com.mochyy.mochymusic.constants.GeneTunnelKey
 import com.mochyy.mochymusic.constants.ProxyEnabledKey
 import com.mochyy.mochymusic.constants.ProxyUrlKey
 import com.mochyy.mochymusic.constants.SYSTEM_DEFAULT
@@ -189,7 +190,8 @@ private fun networkItems(navController: NavController): List<SettingsItem> {
     val (offlineMode, onOfflineModeChange) = rememberPreference(OfflineModeKey, defaultValue = false)
     val (dataSaver, onDataSaverChange) = rememberPreference(DataSaverKey, defaultValue = false)
     val (dataSaverMobileOnly, onDataSaverMobileOnlyChange) = rememberPreference(DataSaverMobileOnlyKey, defaultValue = true)
-    val (proxyOn) = rememberPreference(ProxyEnabledKey, defaultValue = GeneTunnelProxy.isConfigured)
+    val (tunnelKey) = rememberPreference(GeneTunnelKey, defaultValue = "")
+    val (proxyOn) = rememberPreference(ProxyEnabledKey, defaultValue = GeneTunnelProxy.isServerConfigured && tunnelKey.isNotBlank())
     val (proxyAddress) = rememberPreference(ProxyUrlKey, defaultValue = "")
     return listOf(
         switchItem(
@@ -224,7 +226,7 @@ private fun networkItems(navController: NavController): List<SettingsItem> {
             title = stringResource(R.string.proxy),
             description = when {
                 proxyOn && AppProxy.parseAddress(proxyAddress) != null -> stringResource(R.string.proxy_status_on, proxyAddress)
-                proxyOn && GeneTunnelProxy.isConfigured -> stringResource(R.string.proxy_status_on, "GeneTunnel")
+                proxyOn && GeneTunnelProxy.isServerConfigured && tunnelKey.isNotBlank() -> stringResource(R.string.proxy_status_on, "GeneTunnel")
                 else -> stringResource(R.string.proxy_status_off)
             },
             icon = painterResource(R.drawable.wifi_proxy),

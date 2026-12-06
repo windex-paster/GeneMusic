@@ -29,24 +29,32 @@ import javax.crypto.spec.SecretKeySpec
  * headers nor target TLS SNI (youtube.com / googlevideo.com) appear in plaintext on the wire.
  */
 object GeneTunnelProxy {
+    const val MAX_KEY_LENGTH = 16
     private const val MAX_FRAME_LEN = 16384
     private const val CONNECT_TIMEOUT_MS = 15_000
     private const val SOCKET_TIMEOUT_MS = 90_000
     private const val MAX_HEADER_BYTES = 16 * 1024
 
-    val isConfigured: Boolean
+    val isServerConfigured: Boolean
         get() = BuildConfig.GENE_TUNNEL_HOST.isNotBlank() &&
-            BuildConfig.GENE_TUNNEL_PORT in 1..65535 &&
-            BuildConfig.GENE_TUNNEL_SECRET.isNotBlank()
+            BuildConfig.GENE_TUNNEL_PORT in 1..65535
 
     fun isTunnelHost(host: String): Boolean =
-        isConfigured && host.trim('[', ']').equals(BuildConfig.GENE_TUNNEL_HOST, ignoreCase = true)
+        isServerConfigured && host.trim('[', ']').equals(BuildConfig.GENE_TUNNEL_HOST, ignoreCase = true)
 
     private val lock = Any()
     private val random = SecureRandom()
-    private val masterKey: ByteArray by lazy {
-        MessageDigest.getInstance("SHA-256")
-            .digest(BuildConfig.GENE_TUNNEL_SECRET.toByteArray(Charsets.UTF_8))
+
+    @Volatile
+    private var currentMasterKey: ByteArray? = null
+
+    fun setSecret(secret: String) {
+        val cleaned = secret.trim().take(MAX_KEY_LENGTH)
+        currentMasterKey = if (cleaned.isEmpty()) {
+            null
+        } else {
+            MessageDigest.getInstance("SHA-256").digest(cleaned.toByteArray(Charsets.UTF_8))
+        }
     }
 
     private val executor = Executors.newCachedThreadPool { runnable ->
@@ -66,7 +74,7 @@ object GeneTunnelProxy {
     }
 
     fun ensureStarted(): InetSocketAddress? {
-        if (!isConfigured) return null
+        if (!isServerConfigured || currentMasterKey == null) return null
         currentAddress()?.let { return it }
         synchronized(lock) {
             currentAddress()?.let { return it }
@@ -207,6 +215,7 @@ object GeneTunnelProxy {
     }
 
     private fun openTunnel(targetAuthority: String): TunnelSession {
+        val masterKey = currentMasterKey ?: throw IOException("GeneTunnel key is not set")
         val remoteHost = BuildConfig.GENE_TUNNEL_HOST
         val remotePort = BuildConfig.GENE_TUNNEL_PORT
         // Proxy.NO_PROXY avoids recursing into AppProxy's process-wide default ProxySelector

@@ -259,4 +259,12 @@
     <string name="nw_widget_cover_default_desc">Квадрат с обложкой во весь размер, треком и кнопкой play</string>
     <string name="nw_widget_player_glass_desc">Матовый квадрат с треком и кнопками: назад, play, вперёд и лайк</string>
     <string name="nw_widget_player_default_desc">Тёмный квадрат с треком и кнопками: назад, play, вперёд и лайк</string>
+    <string name="proxy_tunnel_key">Ключ GeneTunnel</string>
+    <string name="proxy_tunnel_key_not_set">Введите ключ доступа (до 16 символов)</string>
+    <string name="proxy_tunnel_key_set">Ключ установлен (%1$d/16)</string>
+    <string name="proxy_tunnel_key_hint">Ключ доступа (до 16 символов)</string>
+    <string name="home_top_charts">В топе чартов</string>
+    <string name="home_sub_top_charts">Самые популярные треки прямо сейчас</string>
+    <string name="home_charts_retry">Повторить</string>
+    <string name="home_charts_empty">Чарты сейчас недоступны</string>
 </resources>

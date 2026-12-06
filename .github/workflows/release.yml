@@ -52,7 +52,6 @@ jobs:
           DISCORD_CLIENT_ID: ${{ secrets.DISCORD_CLIENT_ID }}
           GENE_TUNNEL_HOST: ${{ secrets.GENE_TUNNEL_HOST }}
           GENE_TUNNEL_PORT: ${{ secrets.GENE_TUNNEL_PORT }}
-          GENE_TUNNEL_SECRET: ${{ secrets.GENE_TUNNEL_SECRET }}
         run: ./gradlew assembleUniversalGmsFork --no-configuration-cache --console=plain --warning-mode summary
 
       - name: Publish the release
