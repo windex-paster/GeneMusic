@@ -366,39 +366,49 @@ fun AppearanceEditorHost(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    RailTapSlot(enabled = undoStack.isNotEmpty()) {
-                        if (undoStack.isNotEmpty()) {
-                            redoStack.add(draft)
-                            draft = undoStack.removeAt(undoStack.lastIndex)
-                            AppearanceEditorController.liveDraft = draft
-                        }
-                    } {
+                    RailTapSlot(
+                        enabled = undoStack.isNotEmpty(),
+                        onClick = {
+                            if (undoStack.isNotEmpty()) {
+                                redoStack.add(draft)
+                                draft = undoStack.removeAt(undoStack.lastIndex)
+                                AppearanceEditorController.liveDraft = draft
+                            }
+                        },
+                    ) {
                         EditorUndoIcon(if (undoStack.isNotEmpty()) Color.White else Color(0xFF66666A), 21.dp)
                     }
-                    RailTapSlot(enabled = redoStack.isNotEmpty()) {
-                        if (redoStack.isNotEmpty()) {
-                            undoStack.add(draft)
-                            draft = redoStack.removeAt(redoStack.lastIndex)
-                            AppearanceEditorController.liveDraft = draft
-                        }
-                    } {
+                    RailTapSlot(
+                        enabled = redoStack.isNotEmpty(),
+                        onClick = {
+                            if (redoStack.isNotEmpty()) {
+                                undoStack.add(draft)
+                                draft = redoStack.removeAt(redoStack.lastIndex)
+                                AppearanceEditorController.liveDraft = draft
+                            }
+                        },
+                    ) {
                         EditorRedoIcon(if (redoStack.isNotEmpty()) Color.White else Color(0xFF66666A), 21.dp)
                     }
 
                     Box(Modifier.width(20.dp).height(1.dp).background(EditorRailDivider))
 
-                    RailTapSlot(enabled = true) {
-                        val cur = AppearanceEditorController.previewDarkOverride ?: isDarkNow
-                        AppearanceEditorController.previewDarkOverride = !cur
-                    } {
+                    RailTapSlot(
+                        enabled = true,
+                        onClick = {
+                            val cur = AppearanceEditorController.previewDarkOverride ?: isDarkNow
+                            AppearanceEditorController.previewDarkOverride = !cur
+                        },
+                    ) {
                         EditorContrastIcon(Color.White, 21.dp)
                     }
 
                     Box(Modifier.width(20.dp).height(1.dp).background(EditorRailDivider))
 
-                    RailTapSlot(enabled = draft != GeneAppearance()) {
-                        showResetDialog = true
-                    } {
+                    RailTapSlot(
+                        enabled = draft != GeneAppearance(),
+                        onClick = { showResetDialog = true },
+                    ) {
                         EditorResetIcon(if (draft != GeneAppearance()) Color.White else Color(0xFF66666A), 21.dp)
                     }
                 }
