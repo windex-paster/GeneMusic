@@ -77,7 +77,7 @@ fun edgeShapeFor(appearance: GeneAppearance, radiusDp: Int = appearance.cornerRa
 fun maskShapeFor(maskKind: String, radiusDp: Int = 14): Shape = when (maskKind) {
     "CIRCLE" -> CircleShape
     "PILL" -> RoundedCornerShape(50)
-    "DROP" -> RoundedCornerShape(topStart = 50, topEnd = 50, bottomEnd = 50, bottomStart = 12)
+    "DROP" -> RoundedCornerShape(topStartPercent = 50, topEndPercent = 50, bottomEndPercent = 50, bottomStartPercent = 12)
     "HEXAGON" -> GenericShape { size, _ ->
         val cx = size.width / 2f
         val cy = size.height / 2f
