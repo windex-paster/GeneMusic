@@ -37,6 +37,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ThumbDown
+import androidx.compose.material.icons.filled.ThumbUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -205,6 +208,15 @@ internal fun GenePlayerStyle(actions: StyleActions, modifier: Modifier, preview:
     val mediaMetadata by (connection?.mediaMetadata ?: noMeta).collectAsState()
     val song by remember(connection) { connection?.currentSong ?: kotlinx.coroutines.flow.flowOf(null) }.collectAsState(initial = null)
     val liked = song?.song?.liked == true
+    val currentMediaId = mediaMetadata?.id ?: song?.id.orEmpty()
+    var dislikedIds by remember { mutableStateOf(emptySet<String>()) }
+    val disliked = currentMediaId.isNotEmpty() && currentMediaId in dislikedIds
+    val streamFacts by remember(connection, currentMediaId) {
+        if (connection != null && currentMediaId.isNotEmpty()) connection.streamFacts(currentMediaId)
+        else kotlinx.coroutines.flow.flowOf(null)
+    }.collectAsState(initial = null)
+    val formatBadge = com.mochyy.mochymusic.ui.player.streamBadgeText(streamFacts, showSampleRate = false)
+        ?: if (preview) "OPUS" else null
 
     var position by remember { mutableLongStateOf(0L) }
     var duration by remember { mutableLongStateOf(0L) }
@@ -220,7 +232,13 @@ internal fun GenePlayerStyle(actions: StyleActions, modifier: Modifier, preview:
     val fraction = if (scrub >= 0f) scrub else if (duration > 0) (position.toFloat() / duration).coerceIn(0f, 1f) else 0f
 
     fun press(button: GeneButton) {
-        if (!preview) runGeneButton(button, connection, actions, downloadUtil, context)
+        if (preview) return
+        if (button == GeneButton.DISLIKE && currentMediaId.isNotEmpty()) {
+            dislikedIds = if (currentMediaId in dislikedIds) dislikedIds - currentMediaId else dislikedIds + currentMediaId
+        } else if (button == GeneButton.LIKE && currentMediaId.isNotEmpty()) {
+            dislikedIds = dislikedIds - currentMediaId
+        }
+        runGeneButton(button, connection, actions, downloadUtil, context)
     }
     fun hold(place: String) {
         if (!preview) picking = place
@@ -229,6 +247,7 @@ internal fun GenePlayerStyle(actions: StyleActions, modifier: Modifier, preview:
         GeneButton.SHUFFLE -> shuffle
         GeneButton.REPEAT -> repeat != 0
         GeneButton.LIKE -> liked
+        GeneButton.DISLIKE -> disliked
         else -> false
     }
 
@@ -383,36 +402,59 @@ internal fun GenePlayerStyle(actions: StyleActions, modifier: Modifier, preview:
                         }
                     }
                 }
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    listOf(track.artist, track.album).filter { it.isNotBlank() }.joinToString(" — "),
-                    fontSize = 18.sp,
-                    color = Color.White.copy(alpha = 0.65f),
-                    textAlign = textAlign,
-                    maxLines = 1,
-                    softWrap = false,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(8.dp))
-                        .then(
-                            if (canOpenArtist) {
-                                Modifier.clickable(
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        listOf(track.artist, track.album).filter { it.isNotBlank() }.joinToString(" — "),
+                        fontSize = 18.sp,
+                        color = Color.White.copy(alpha = 0.65f),
+                        textAlign = textAlign,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 12.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .then(
+                                if (canOpenArtist) {
+                                    Modifier.clickable(
+                                        interactionSource = remember { MutableInteractionSource() },
+                                        indication = RemoteFocus,
+                                    ) {
+                                        if (artistId != null) {
+                                            actions.onOpenArtist(artistId)
+                                        } else if (primaryArtistName.isNotBlank()) {
+                                            actions.onOpenRoute(searchRoute(primaryArtistName))
+                                        }
+                                    }
+                                } else {
+                                    Modifier
+                                },
+                            )
+                            .padding(vertical = 2.dp)
+                            .basicMarquee(iterations = Int.MAX_VALUE),
+                    )
+                    if (!formatBadge.isNullOrBlank()) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .width(114.dp)
+                                .clickable(
                                     interactionSource = remember { MutableInteractionSource() },
                                     indication = RemoteFocus,
                                 ) {
-                                    if (artistId != null) {
-                                        actions.onOpenArtist(artistId)
-                                    } else if (primaryArtistName.isNotBlank()) {
-                                        actions.onOpenRoute(searchRoute(primaryArtistName))
+                                    if (!preview) {
+                                        (actions.onStreamInfo ?: { actions.onOpenSheet?.invoke(SheetKind.StreamInfo) })()
                                     }
-                                }
-                            } else {
-                                Modifier
-                            },
-                        )
-                        .padding(vertical = 2.dp)
-                        .basicMarquee(iterations = Int.MAX_VALUE),
-                )
+                                },
+                        ) {
+                            com.mochyy.mochymusic.ui.player.StreamFormatBadge(text = formatBadge)
+                        }
+                    }
+                }
             }
 
             // ---- the seek bar and its times
@@ -452,9 +494,10 @@ internal fun GenePlayerStyle(actions: StyleActions, modifier: Modifier, preview:
                     animateWave = playing,
                 )
             }
+            val displayedPosition = if (scrub >= 0f && duration > 0L) (duration * scrub).toLong() else position
             Row(modifier = Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(makeTimeString(position), fontSize = 16.sp, color = Color.White.copy(alpha = 0.6f))
-                Text("-" + makeTimeString((duration - position).coerceAtLeast(0L)), fontSize = 16.sp, color = Color.White.copy(alpha = 0.6f))
+                Text(makeTimeString(displayedPosition), fontSize = 16.sp, color = Color.White.copy(alpha = 0.6f))
+                Text("-" + makeTimeString((duration - displayedPosition).coerceAtLeast(0L)), fontSize = 16.sp, color = Color.White.copy(alpha = 0.6f))
             }
 
             // ---- the transport: four places around the play button
@@ -588,12 +631,26 @@ private fun GenePlaceButton(
             },
     ) {
         if (button != null) {
-            Icon(
-                painterResource(geneIcon(button, on)),
-                contentDescription = stringResource(button.label),
-                tint = if (button == GeneButton.LIKE && on) Color.White else Color.White.copy(alpha = if (on || button !in Toggles) 1f else 0.6f),
-                modifier = Modifier.size(icon * scale),
-            )
+            when {
+                button == GeneButton.LIKE && on -> Icon(
+                    imageVector = Icons.Filled.ThumbUp,
+                    contentDescription = stringResource(button.label),
+                    tint = Color.White,
+                    modifier = Modifier.size(icon * scale),
+                )
+                button == GeneButton.DISLIKE && on -> Icon(
+                    imageVector = Icons.Filled.ThumbDown,
+                    contentDescription = stringResource(button.label),
+                    tint = Color.White,
+                    modifier = Modifier.size(icon * scale),
+                )
+                else -> Icon(
+                    painterResource(geneIcon(button, on)),
+                    contentDescription = stringResource(button.label),
+                    tint = Color.White.copy(alpha = if (on || button !in Toggles) 1f else 0.6f),
+                    modifier = Modifier.size(icon * scale),
+                )
+            }
         } else {
             Icon(painterResource(R.drawable.add_circle), null, tint = Color.White.copy(alpha = 0.3f), modifier = Modifier.size(icon))
         }
@@ -601,7 +658,7 @@ private fun GenePlaceButton(
 }
 
 // the buttons that read dim until they're switched on
-private val Toggles = setOf(GeneButton.SHUFFLE, GeneButton.REPEAT, GeneButton.LIKE)
+private val Toggles = setOf(GeneButton.SHUFFLE, GeneButton.REPEAT, GeneButton.LIKE, GeneButton.DISLIKE)
 
 @Composable
 private fun GenePlayButton(playing: Boolean, shape: PlayButtonShape, onClick: () -> Unit) {

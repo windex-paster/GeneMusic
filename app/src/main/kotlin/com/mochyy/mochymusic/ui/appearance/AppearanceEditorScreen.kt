@@ -10,7 +10,9 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -53,6 +55,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
@@ -106,6 +109,7 @@ fun AppearanceEditorHost(
     var showAllSettings by remember { mutableStateOf(false) }
     var showResetDialog by remember { mutableStateOf(false) }
     var showExitSheet by remember { mutableStateOf(false) }
+    var comparingOriginal by remember { mutableStateOf(false) }
 
     val categoryListState = rememberLazyListState()
 
@@ -400,14 +404,37 @@ fun AppearanceEditorHost(
 
                     Box(Modifier.width(20.dp).height(1.dp).background(EditorRailDivider))
 
-                    RailTapSlot(
-                        enabled = true,
-                        onClick = {
-                            val cur = AppearanceEditorController.previewDarkOverride ?: isDarkNow
-                            AppearanceEditorController.previewDarkOverride = !cur
-                        },
+                    // Hold-to-compare button: holding temporarily shows state BEFORE edits
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(CircleShape)
+                            .background(if (comparingOriginal) Color.White else Color.Transparent)
+                            .pointerInput(savedAppearance, draft, isDirty) {
+                                detectTapGestures(
+                                    onPress = {
+                                        if (!isDirty) return@detectTapGestures
+                                        comparingOriginal = true
+                                        AppearanceEditorController.liveDraft = savedAppearance
+                                        try {
+                                            tryAwaitRelease()
+                                        } finally {
+                                            comparingOriginal = false
+                                            AppearanceEditorController.liveDraft = draft
+                                        }
+                                    },
+                                )
+                            },
+                        contentAlignment = Alignment.Center,
                     ) {
-                        EditorContrastIcon(Color.White, 21.dp)
+                        EditorContrastIcon(
+                            tint = when {
+                                comparingOriginal -> Color.Black
+                                isDirty -> Color.White
+                                else -> Color(0xFF66666A)
+                            },
+                            size = 21.dp,
+                        )
                     }
 
                     Box(Modifier.width(20.dp).height(1.dp).background(EditorRailDivider))
@@ -607,6 +634,63 @@ fun AppearanceEditorHost(
                         AppearanceEditorController.close()
                     },
                 )
+            }
+
+            // Hold-to-compare indicator pill over viewport
+            if (comparingOriginal) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = topChromeH + 10.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(Color(0xD9000000))
+                        .padding(horizontal = 14.dp, vertical = 6.dp),
+                ) {
+                    Text("До изменений", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                }
+            }
+
+            // Blocking "in the next update" plaque (locks all editor interactions until next update)
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color(0xB8000000))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                    ) {},
+                contentAlignment = Alignment.Center,
+            ) {
+                Column(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(Color(0xFF1A1A1E))
+                        .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(24.dp))
+                        .padding(horizontal = 32.dp, vertical = 24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    Text(
+                        text = "in the next update",
+                        color = Color.White,
+                        fontSize = 19.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(Color.White.copy(alpha = 0.12f))
+                            .clickable { AppearanceEditorController.close() }
+                            .padding(horizontal = 20.dp, vertical = 8.dp),
+                    ) {
+                        Text(
+                            text = "Закрыть",
+                            color = Color.White.copy(alpha = 0.85f),
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.Medium,
+                        )
+                    }
+                }
             }
         }
     }
