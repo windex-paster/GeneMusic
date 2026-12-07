@@ -419,9 +419,6 @@ private fun runControl(
         ButtonKind.Menu -> context.openMenu()
         ButtonKind.Customise -> context.openCustomise()
         ButtonKind.Close -> context.actions.onClose()
-        ButtonKind.TrackInfo -> context.actions.onTrackInfo?.invoke()
-        ButtonKind.Pages -> context.actions.onPages?.invoke()
-        // the player's own editor page, or its customise sheet when it has no page
         ButtonKind.Editor -> context.style.player.editor?.let { context.actions.onOpenRoute(modulePageRoute(context.skin.moduleId, it)) } ?: context.openCustomise()
         ButtonKind.Equalizer -> context.actions.onEqualizer?.invoke() ?: context.actions.onOpenRoute("equalizer")
         ButtonKind.AudioLab -> context.actions.onOpenRoute("audio_lab")
@@ -529,8 +526,7 @@ internal fun iconForButton(kind: ButtonKind, on: Boolean = false): Int = when (k
     ButtonKind.SleepTimer -> R.drawable.sleep_timer
     ButtonKind.Output, ButtonKind.Devices -> R.drawable.cast_connected
     ButtonKind.Speed -> R.drawable.speed
-    ButtonKind.SongDetails, ButtonKind.StreamInfo, ButtonKind.TrackInfo -> R.drawable.info
-    ButtonKind.Pages -> R.drawable.queue_music
+    ButtonKind.SongDetails, ButtonKind.StreamInfo -> R.drawable.info
     ButtonKind.AddToPlaylist, ButtonKind.CreatePlaylist -> R.drawable.playlist_add
     ButtonKind.LyricsProvider, ButtonKind.LyricsOffset -> R.drawable.lyrics
     ButtonKind.LyricsTranslation -> R.drawable.translate
