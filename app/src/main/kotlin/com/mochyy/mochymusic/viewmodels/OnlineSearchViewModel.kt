@@ -137,7 +137,7 @@ constructor(
             filter.collect { filter ->
                 if (filter == null) {
                     if (summaryPage == null) {
-                        YouTube
+                        CatalogBackend
                             .searchSummary(query)
                             .onSuccess {
                                 val hideExplicit = context.dataStore.get(HideExplicitKey, false)
@@ -153,7 +153,7 @@ constructor(
                     }
                 } else {
                     if (viewStateMap[filter.value] == null) {
-                        YouTube
+                        CatalogBackend
                             .search(query, filter)
                             .onSuccess { result ->
                                 val hideExplicit = context.dataStore.get(HideExplicitKey, false)
