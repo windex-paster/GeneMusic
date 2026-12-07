@@ -186,11 +186,17 @@ fun SearchScreen(
                 focusManager.clearFocus()
                 active = false
                 when (val parsed = MediaUrlParser.parse(text)) {
-                    is MediaUrlParser.ParsedUrl.Video ->
+                    is MediaUrlParser.ParsedUrl.Track ->
                         playerConnection?.playQueue(YouTubeQueue.radio(parsed.id))
 
                     is MediaUrlParser.ParsedUrl.Artist ->
                         navController.navigate("artist/${parsed.id}")
+
+                    is MediaUrlParser.ParsedUrl.Album ->
+                        navController.navigate("album/${parsed.id}")
+
+                    is MediaUrlParser.ParsedUrl.Playlist ->
+                        navController.navigate("online_playlist/${parsed.id}")
 
                     null -> {
                         SearchSourceHandoff.set(pickedSource)

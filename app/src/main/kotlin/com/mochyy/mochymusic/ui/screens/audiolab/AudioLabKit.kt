@@ -156,7 +156,7 @@ fun LabStage(
 @Composable
 fun LabToggleRow(
     title: String,
-    subtitle: String?,
+    subtitle: String? = null,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,

@@ -94,6 +94,7 @@ val PlayerSwipeDownAnywhereKey = booleanPreferencesKey("playerSwipeDownAnywhere"
 // pulling the mini player up carries the player on the finger and lets it go at the finger's speed; off, any pull up opens it on its own spring
 val PlayerSwipeUpFollowsKey = booleanPreferencesKey("playerSwipeUpFollows")
 val DeveloperModeKey = booleanPreferencesKey("developerMode")
+val HideSettingsDescriptionsKey = booleanPreferencesKey("hideSettingsDescriptions")
 
 enum class SliderStyle {
     DEFAULT,

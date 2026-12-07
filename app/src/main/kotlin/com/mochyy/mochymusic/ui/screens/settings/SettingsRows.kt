@@ -79,7 +79,7 @@ internal fun ValueTitle(title: String, value: String) {
 internal fun switchItem(
     key: String,
     title: String,
-    description: String,
+    description: String? = null,
     icon: Painter,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
