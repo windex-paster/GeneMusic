@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -45,6 +44,7 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
@@ -72,6 +72,7 @@ import com.mochyy.mochymusic.ui.player.styles.PoseSum
 import com.mochyy.mochymusic.ui.player.styles.ScaledContent
 import com.mochyy.mochymusic.ui.screens.Screens
 import com.mochyy.mochymusic.ui.screens.settings.modules.modulePageRoute
+import com.mochyy.mochymusic.ui.theme.RoundedCornerShape
 
 /** one tab as the bar draws it: what it opens, and the mochy tab behind it when it's one of those */
 private class BarSlot(val tab: SkinBarTab, val screen: Screens?)
@@ -146,7 +147,7 @@ internal fun ModuleNavBar(
                     if (bar.outline) drawChromeOutline(Offset.Zero, size, cornerRadius = bar.corner?.toPx()?.times(factor) ?: (size.height / 2f))
                 },
         ) {
-            if (bar.glass) FrostedChromeGlass(state = glassState, pureBlack = pureBlack, accentWash = accentWash, modifier = Modifier.fillMaxSize(), pill = glassPill, fallbackBlur = true, light = !com.mochyy.mochymusic.ui.theme.AppPalette.dark)
+            if (bar.glass) FrostedChromeGlass(state = glassState, pureBlack = pureBlack, accentWash = accentWash, modifier = Modifier.fillMaxSize(), pill = glassPill, fallbackBlur = true, obscured = obscured)
             if (bar.fill.isNotEmpty()) Box(Modifier.fillMaxSize().background(barBrush(bar, accent, active.values)))
             if (active.program != null) {
                 BarShader(active, pill, slots.size, accent, pureBlack, obscured)
@@ -168,6 +169,7 @@ internal fun ModuleNavBar(
                             active = active,
                             lit = index == selectedIndex,
                             accent = accent,
+                            obscured = obscured,
                             onTap = { onTab(index) },
                             onDoubleTap = onSearchDoubleTap.takeIf { slot.screen == Screens.Search },
                         )
@@ -186,6 +188,7 @@ private fun RowScope.BarTabView(
     active: ActiveBar,
     lit: Boolean,
     accent: Color,
+    obscured: () -> Boolean,
     onTap: () -> Unit,
     onDoubleTap: (() -> Unit)?,
 ) {
@@ -195,16 +198,17 @@ private fun RowScope.BarTabView(
     val litness = animateFloatAsState(if (lit) 1f else 0f, tween(200), label = "module_tab_lit")
     val press = rememberOneShot(bar.press, trigger = null)
     val select = rememberOneShot(bar.select, trigger = lit.takeIf { it })
-    val idle = rememberLoop(bar.idle, running = lit)
+    val idle = rememberLoop(bar.idle, running = lit, obscured = obscured)
     val pose = remember { PoseSum() }
-    val unlit = bar.color?.onChrome(accent, active.values) ?: com.mochyy.mochymusic.ui.theme.AppPalette.ink.copy(alpha = UnlitAlpha)
-    val shown = bar.active?.onChrome(accent, active.values) ?: com.mochyy.mochymusic.ui.theme.AppPalette.ink
+    val unlit = bar.color?.onChrome(accent, active.values) ?: Color.White.copy(alpha = UnlitAlpha)
+    val shown = bar.active?.onChrome(accent, active.values) ?: Color.White
     val label = slot.tab.label ?: slot.screen?.let { stringResource(it.titleId) }
     val showLabel = label != null && (bar.labels == BarLabels.Always || (bar.labels == BarLabels.Selected && lit))
     Box(
         modifier = Modifier
             .weight(1f)
             .fillMaxHeight()
+            .then(if (bar.idle != null && lit) Modifier.damageBoundary() else Modifier)
             .pressBounce(interaction, pressedScale = 0.85f)
             .clickable(interactionSource = interaction, indication = RemoteFocus) {
                 press.play()
@@ -295,20 +299,33 @@ private fun Modifier.barIndicator(bar: SkinBar, pill: NavPillState, tabCount: In
     val indicator = bar.indicator
     if (indicator.kind == IndicatorKind.None) return@drawBehind
     val rect = pill.rect(size, tabCount, this) ?: return@drawBehind
-    val color = indicator.color?.onChrome(accent, values) ?: if (indicator.kind == IndicatorKind.Pill) (if (com.mochyy.mochymusic.ui.theme.AppPalette.dark) ChromeHighlightColor else Color.Black.copy(alpha = 0.08f)) else com.mochyy.mochymusic.ui.theme.AppPalette.ink
+    val color = indicator.color?.onChrome(accent, values) ?: if (indicator.kind == IndicatorKind.Pill) ChromeHighlightColor else Color.White
     val shown = pill.shown.value
     val lift = pill.lift.value
     when (indicator.kind) {
         IndicatorKind.Pill -> {
             val grow = lift * 3.dp.toPx()
             val corner = indicator.corner?.toPx() ?: (rect.height / 2f + grow)
-            drawRoundRect(
-                color = color.copy(alpha = (color.alpha * (1f + 0.7f * lift)).coerceAtMost(1f)),
-                topLeft = Offset(rect.left - grow, rect.top - grow),
-                size = Size(rect.width + grow * 2f, rect.height + grow * 2f),
-                cornerRadius = CornerRadius(corner),
-                alpha = shown,
-            )
+            val stroke = indicator.stroke?.toPx()
+            if (stroke != null) {
+                // an outline kept inside its box, so the bar's clip can't shave half the line off
+                drawRoundRect(
+                    color = color,
+                    topLeft = Offset(rect.left - grow + stroke / 2f, rect.top - grow + stroke / 2f),
+                    size = Size(rect.width + grow * 2f - stroke, rect.height + grow * 2f - stroke),
+                    cornerRadius = CornerRadius(corner),
+                    style = Stroke(stroke),
+                    alpha = shown,
+                )
+            } else {
+                drawRoundRect(
+                    color = color.copy(alpha = (color.alpha * (1f + 0.7f * lift)).coerceAtMost(1f)),
+                    topLeft = Offset(rect.left - grow, rect.top - grow),
+                    size = Size(rect.width + grow * 2f, rect.height + grow * 2f),
+                    cornerRadius = CornerRadius(corner),
+                    alpha = shown,
+                )
+            }
         }
         IndicatorKind.Dot -> drawCircle(color, radius = 2.5.dp.toPx() * (1f + 0.4f * lift), center = Offset(rect.center.x, rect.bottom - 2.dp.toPx()), alpha = shown)
         IndicatorKind.Line -> {

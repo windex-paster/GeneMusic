@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -48,7 +47,6 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
@@ -63,6 +61,7 @@ import androidx.compose.ui.zIndex
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import com.mochyy.mochymusic.ui.theme.RoundedCornerShape
 import com.mochyy.mochymusic.ui.utils.stableStatusBars
 import com.mochyy.mochymusic.ui.component.RemoteFocus
 import com.mochyy.mochymusic.ui.component.LocalSheetHandleRoom
@@ -73,8 +72,8 @@ import com.mochyy.mochymusic.ui.component.rememberSheetGrabberBend
 import com.mochyy.mochymusic.ui.component.underSheetHandle
 import com.mochyy.mochymusic.modules.skin.ActiveSkin
 
-val MenuSurface = Color(0xFF0B0B0C)
-val MenuRowSurface = Color(0xFF161619)
+val MenuSurface: Color get() = com.mochyy.mochymusic.ui.theme.LookTheme.cardFill(Color(0xFF0B0B0C))
+val MenuRowSurface: Color get() = com.mochyy.mochymusic.ui.theme.LookTheme.cardFill(Color(0xFF161619))
 
 /** resolved sheet surface/row/dim/corner colours from an active look module, clamped so sheets always stay readable */
 @Composable
@@ -110,11 +109,7 @@ private const val FlingThreshold = 700f
 /** A covered sheet shrinks to this scale (about its top edge)... */
 private const val RecedeScale = 0.9f
 
-/**
- * ...and rises until this much of its top edge shows above the sheet in front. Larger than
- * PopupSheet's 24dp because this sheet's handle bar sits lower (6dp under the middle of a 38dp row) -
- * this leaves the same ~8dp of strip above the front sheet's edge under the bar.
- */
+// rises until this much of its top edge shows above the sheet in front, larger than the popup sheet's 24dp becuase this sheet's handle bar sits lower, leaving the same 8dp of strip above the front sheet's edge
 private val PeekHeight = 32.dp
 
 /** Space kept between the status bar and the highest a sheet (or its peek strip) can reach. */
@@ -127,31 +122,12 @@ private val ArrowAfterPull = 8.dp
 // set where a sheet floats as a card in the middle instead of rising from the bottom edge (the full video mode, turned sideways)
 val LocalMenuSheetFloating = staticCompositionLocalOf { false }
 
-// a sheet drawn as frosted glass over the player instead of solid black (the stream info from a glass skin)
-val LocalMenuSheetGlass = staticCompositionLocalOf { false }
-
-/** the fill of a card on a sheet: the usual gray, or a pale film on glass */
-@Composable
-fun menuRowSurface(): Color = if (LocalMenuSheetGlass.current) Color.White.copy(alpha = 0.09f) else MenuRowSurface
-
 // a floating sheet's gap to the edges, its widest, and its corners
 private val FloatingMargin = 18.dp
 private val FloatingMaxWidth = 360.dp
 private val FloatingCorner = 28.dp
 
-/**
- * The player's sheets opened from one another - the action menu, then "Change device output",
- * playback speed, sleep timer or a lyrics tool on top of it, then the language picker on top of
- * the translation sheet. Same stacking as `ui/component/PopupSheet.kt`, matched to the same
- * reference mock: a covered sheet scales to [RecedeScale] and rises so only a [PeekHeight] strip
- * of it (its handle) shows above the sheet in front, the sheet in front opens at least as tall as
- * the visible part of the one it covers (1:1, so the covered content never shows), and sheets
- * further back fade out. Everything is derived at draw time from the front sheet's own live
- * offset, so the sheet behind follows its entrance, exit and drags exactly.
- *
- * Provide one with [LocalMenuSheetStack] around every [MenuSheetSurface] that can open another;
- * a surface with no stack provided just behaves as a standalone sheet.
- */
+// the player's sheets opened from one another, with the same stacking as the popup sheet, a covered sheet scales down and rises so only a peek strip of its handle shows above the sheet in front, sheets further back fade out and everything follows the front sheet's live offset, provide one around every surface that can open another
 @Stable
 class MenuSheetStack internal constructor(internal val scope: CoroutineScope) {
     internal val entries = mutableStateListOf<MenuSheetEntry>()
@@ -165,12 +141,7 @@ fun rememberMenuSheetStack(): MenuSheetStack {
 
 val LocalMenuSheetStack = staticCompositionLocalOf<MenuSheetStack?> { null }
 
-/**
- * Closes the [MenuSheetSurface] this is read inside with its normal exit animation, then calls
- * its `onDismiss`. Buttons inside a sheet's content that finish its job ("Save", "Set timer",
- * picking an entry) should call this rather than the `onDismiss` they were handed: that one
- * removes the sheet on the spot, skipping the slide-out, and the sheet behind it with it.
- */
+// closes the menu sheet this is read inside with its normal exit animation then calls ondismiss, buttons that finish a sheet's job should call this because ondismiss removes the sheet on the spot and skips the slide out
 val LocalMenuSheetClose = staticCompositionLocalOf<() -> Unit> {
     error("LocalMenuSheetClose read outside a MenuSheetSurface")
 }
@@ -195,11 +166,7 @@ internal class MenuSheetEntry {
     /** Top edge if nothing were in front of it. */
     fun layoutTop(): Float = parentHeightPx - sheetHeightPx + offsetPx.coerceAtMost(parentHeightPx)
 
-    /**
-     * Top edge as an anchor for the sheet behind: never lower than the resting detent, so while
-     * this sheet slides in or out the sheet behind interpolates toward a fixed point (by
-     * [presence]) instead of chasing it down to the bottom of the screen.
-     */
+    // top edge as an anchor for the sheet behind, never lower than the resting detent so the sheet behind moves toward a fixed point instead of chasing this one down to the bottom of the screen
     fun anchorTop(): Float = parentHeightPx - sheetHeightPx + minOf(offsetPx, restingOffsetPx)
 }
 
@@ -235,7 +202,6 @@ fun MenuSheetSurface(
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
     val stack = LocalMenuSheetStack.current
-    val glassSheet = LocalMenuSheetGlass.current
     val peekPx = with(density) { PeekHeight.toPx() }
     // a floating card is as tall as what's in it and scrolls inside itself; it never grows to a taller detent
     val forcedFloating = LocalMenuSheetFloating.current
@@ -253,9 +219,7 @@ fun MenuSheetSurface(
     val entry = remember { MenuSheetEntry() }
     val closeSheet: () -> Unit = remember { { forceCloseRef.value() } }
 
-    // Captured once, when this sheet opens: how much of the sheet it's covering is visible. This
-    // sheet then opens at least that tall (1:1), which is what keeps the covered sheet's content
-    // hidden behind it - only its peeking strip shows.
+    // captured once wehn this sheet opens, how much of the covered sheet is visible, so this sheet opens at least that tall and the covered content stays hidden behind it with only its peeking strip showing
     val coveredVisiblePx = remember {
         val entries = stack?.entries?.filter { !it.ghost }.orEmpty()
         val covered = entries.lastOrNull()
@@ -276,9 +240,7 @@ fun MenuSheetSurface(
             if (entry.presence <= 0.001f) {
                 stack.entries.remove(entry)
             } else {
-                // Removed without its exit (the caller dropped it from composition directly).
-                // The sheet itself is already gone, but let the one behind come forward smoothly
-                // rather than snapping.
+                // removed without its exit because the caller dropped it from composition, the sheet is already gone but the one behind comes forward smoothly rather than snapping
                 entry.ghost = true
                 stack.scope.launch {
                     animate(
@@ -305,9 +267,7 @@ fun MenuSheetSurface(
             .onGloballyPositioned { parentTopInWindowPx = it.positionInWindow().y },
     ) {
         val parentHeightPx = constraints.maxHeight.toFloat()
-        // No sheet edge ever goes above the status bar. A sheet covering another stops a peek strip
-        // lower still, so the one behind can rise to peek above it and stay below the status bar.
-        // a floating card sits in a frame of its own with no status bar, just its margin all round
+        // no sheet edge goes above the status bar, a sheet covering another stops a peek strip lower still so the one behind can peek above it, and a floating card has no status bar and just its margin all round
         val belowStatusBarPx = (statusBarBottomPx - parentTopInWindowPx).coerceAtLeast(0f)
         val safeTopPx = when {
             forcedFloating -> floatingMarginPx
@@ -356,17 +316,7 @@ fun MenuSheetSurface(
         LaunchedEffect(Unit) {
             if (offsetPx.floatValue != Float.MAX_VALUE) return@LaunchedEffect
 
-            // Do not start the entrance until the sheet has actually been measured AND drawn once.
-            //
-            // This is the whole reason opening the menu felt slow. Everything a menu costs —
-            // composing a dozen-plus rows, inflating a vector drawable for each one, the artwork
-            // request, reading the audio device — landed on the very frame the animation began,
-            // so the opening frames were starved and the slide stuttered before it settled. None
-            // of that work got cheaper here; it just no longer happens *during* the animation.
-            //
-            // offsetPx starts at Float.MAX_VALUE, which parks the sheet far off-screen, so this
-            // warm-up frame is invisible: the expensive first layout and draw happen out of sight,
-            // and the animation then runs against a composition that is already warm.
+            // don't start the entrance until the sheet has been measured and drawn once, that's why opening the menu felt slow, composing a dozen rows, inflating icons and loading artwork all landed on the animation's first frame, so the sheet parks off screen at first and the expensive layout and draw happen out of sight
             snapshotFlow { measuredHeightPx.floatValue }.first { it > 0f }
             withFrameNanos { }
 
@@ -401,11 +351,11 @@ fun MenuSheetSurface(
         val sheetBaseColor = resolvedSheetSurface()
         val sheetRecedeColor = resolvedSheetRowSurface()
         val sheetDim = activeSheet?.sheet?.dim ?: 0.6f
-        val sheetStroke = activeSheet?.sheet?.stroke
+        val sheetStroke = activeSheet?.sheet?.stroke ?: com.mochyy.mochymusic.ui.theme.LookTheme.outline.takeIf { it > 0.dp }
         val sheetStrokeColor = activeSheet?.sheet?.strokeColor?.onChrome(
             androidx.compose.material3.MaterialTheme.colorScheme.primary,
             activeSheet.values,
-        ) ?: Color.White.copy(alpha = 0.16f)
+        ) ?: com.mochyy.mochymusic.ui.theme.LookTheme.line ?: Color.White.copy(alpha = 0.16f)
 
         // the sheet's colour, stepping up to the row gray as it recedes; the fade behind its bar matches it
         val surfaceColor: () -> Color = remember(stack, entry, sheetBaseColor, sheetRecedeColor) {
@@ -446,9 +396,7 @@ fun MenuSheetSurface(
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {
-                    // Covering another sheet: the backdrop is already dimmed by the sheet at the
-                    // bottom of the stack. Dimming again here would black out the strip of the
-                    // covered sheet that's meant to peek above this one.
+                    // covering another sheet, the backdrop is already dimmed by the sheet at the bottom of the stack and dimming again would black out the strip meant to peek above this one
                     alpha = if (isCovering) 0f else revealFraction()
                 }
                 .background(Color.Black.copy(alpha = sheetDim))
@@ -550,9 +498,7 @@ fun MenuSheetSurface(
                         Modifier.height(with(density) { fullHeightPx.toDp() })
                     }
                 )
-                // Reported for both kinds of sheet, not just wrapHeight ones. A wrapHeight sheet
-                // needs the value to know how far to travel; a fixed-height sheet needs it purely
-                // as the signal that layout has happened, which is what the entrance waits on.
+                // reported for both kinds of sheet, a wrap height sheet needs it to know how far to travel and a fixed height sheet needs it as the signal that layout has happened, which the entrance waits on
                 .onSizeChanged {
                     measuredHeightPx.floatValue = it.height.toFloat()
                     entry.sheetHeightPx = it.height.toFloat()
@@ -570,29 +516,31 @@ fun MenuSheetSurface(
                             depth = entries.depthAbove(index)
                         }
                     }
-                    translationY = offsetPx.floatValue + shift
-                    if (depth > 0f) {
-                        val scale = 1f - (1f - RecedeScale) * depth.coerceAtMost(2f)
+                    val depthAlpha = if (depth > 0f) 1f - (depth - 1f).coerceIn(0f, 1f) else 1f
+                    val scale = if (depth > 0f) 1f - (1f - RecedeScale) * depth.coerceAtMost(2f) else 1f
+                    if (com.mochyy.mochymusic.ui.theme.LookTheme.flickerMotion && !pulling && offsetPx.floatValue > restingOffsetPx + 1f) {
+                        val vis = revealFraction().coerceIn(0f, 1f)
+                        val q = com.mochyy.mochymusic.ui.theme.stepProgress(vis, 300)
+                        translationY = restingOffsetPx + shift
+                        translationX = com.mochyy.mochymusic.ui.theme.glitchJitterDp(q).dp.toPx()
                         scaleX = scale
-                        scaleY = scale
-                        transformOrigin = TransformOrigin(0.5f, 0f)
-                        alpha = 1f - (depth - 1f).coerceIn(0f, 1f)
+                        scaleY = scale * com.mochyy.mochymusic.ui.theme.glitchScaleY(q)
+                        alpha = depthAlpha * com.mochyy.mochymusic.ui.theme.flickerOf(q)
+                    } else {
+                        translationY = offsetPx.floatValue + shift
+                        if (depth > 0f) {
+                            scaleX = scale
+                            scaleY = scale
+                            transformOrigin = TransformOrigin(0.5f, 0f)
+                            alpha = depthAlpha
+                        }
                     }
                     shape = sheetShape
                     clip = true
                 }
                 .drawBehind {
-                    // Steps up to the row gray as it recedes, so the strip peeking above the
-                    // sheet in front reads as its own layer instead of melting into it.
-                    if (glassSheet) {
-                        drawRect(
-                            Brush.verticalGradient(listOf(Color(0xB8262C3C), Color(0xD10D0F16))),
-                        )
-                        // a lit rim along the top edge, like the glass panel's
-                        drawRect(Color.White.copy(alpha = 0.22f), size = androidx.compose.ui.geometry.Size(size.width, 1.5f))
-                    } else {
-                        drawRect(surfaceColor())
-                    }
+                    // steps up to the row gray as it recedes so the strip peeking above the sheet in front reads as its own layer instead of melting into it
+                    drawRect(surfaceColor())
                 }
                 .then(if (sheetStroke != null) Modifier.border(sheetStroke, sheetStrokeColor, sheetShape) else Modifier)
         ) {

@@ -8,8 +8,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.WindowInsets
@@ -44,10 +42,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.size
 import com.mochyy.mochymusic.LocalGlassState
+import com.mochyy.mochymusic.ui.theme.RoundedCornerShape
+import com.mochyy.mochymusic.ui.theme.squarable
 
 @Immutable
 private data class NavItemState(
@@ -55,23 +54,7 @@ private data class NavItemState(
     val iconRes: Int
 )
 
-/**
- * Navigates to a top-level tab exactly the way the navigation bar does.
- *
- * Anything that jumps to a tab from inside another tab MUST use this rather than a plain
- * `navigate(route)`, and the reason is subtle enough to be worth spelling out.
- *
- * A plain `navigate("settings")` from the profile menu pushes Settings on top of the *Home* tab's
- * stack, because that is where you were standing. Tapping Home in the bar then runs
- * `popUpTo(startDestination) { saveState = true }`, which sweeps that pushed Settings entry into
- * the state saved *for Home* — and `restoreState = true` on the very same call immediately puts it
- * back. The result is that tapping Home lands you on Settings, which is precisely the bug this
- * fixes, and it looks like the bar is ignoring you when in fact it is faithfully restoring a stack
- * that Settings should never have been part of.
- *
- * Going through here instead means a tab is always entered *as* a tab, so it never becomes a child
- * of whichever tab happened to be on screen when you left.
- */
+// navigates to a top level tab exactly the way the navigation bar does, anything jumping to a tab from inside another tab must use this because a plain navigate pushes the page onto the tab you were on and tapping home then restores it, landing you on settings
 fun NavController.navigateToTab(route: String) {
     navigate(route) {
         popUpTo(graph.findStartDestination().id) {
@@ -82,11 +65,7 @@ fun NavController.navigateToTab(route: String) {
     }
 }
 
-/**
- * a tap on a tab. another tab: switch to it, back on the page you left it on. the tab you're in:
- * from one of its pages, back to the tab's own page (as every tab bar does); already there, the
- * page scrolls to its top.
- */
+// a tap on a tab, another tab switches to it on the page you left it on, the tab you're in goes back to its own page from deeper pages, and already there the page scrolls to its top
 fun NavController.onTabTapped(screen: Screens, isSelectedTab: Boolean, scrollToTop: () -> Unit) {
     if (!isSelectedTab) {
         navigateToTab(screen.route)
@@ -129,7 +108,6 @@ private val RouteOwners: List<Pair<String, String>> = listOf(
     "import_tunemymusic" to "settings",
     "import_progress" to "settings",
     "youtube_sync" to "settings",
-    "youtube_login" to "settings",
     "account_import/" to "settings",
     "equalizer" to "settings",
 )
@@ -142,23 +120,12 @@ private fun owningTabRoute(currentRoute: String?, navigationItems: List<Screens>
         currentRoute == prefix || currentRoute.startsWith(prefix)
     }?.let { return it.second }
 
-    // Catch-all so RouteOwners does not have to stay exhaustive: every settings sub-screen is
-    // owned by the settings tab without anyone having to list it. Only a fallback now; the back
-    // stack decides the tab whenever it has a tab page in it (see owningTab).
+    // catch all so the route owners list doesn't have to stay exhaustive, every settings sub screen belongs to the settings tab, only a fallback since the back stack decides when it has a tab page in it
     if (currentRoute.endsWith("_settings") || currentRoute.startsWith("settings")) return "settings"
     return null
 }
 
-/**
- * the tab the page on screen belongs to: the nearest tab page under it in the back stack.
- *
- * the bar used to remember the last tab it could name from the current route alone, and keep it
- * for routes no tab claims (albums, playlists, artists). that went wrong two ways: switching back
- * to a tab restores the page you left it on, so coming back to the Library's album kept Home lit;
- * and the remembered value was dropped whenever the bar left the screen (the player's full view,
- * the recap), so it came back as Home. the back stack always knows: a tab is entered with
- * [navigateToTab], so every page sits above the tab page it was opened from.
- */
+// the tab the page on screen belongs to, the nearest tab page under it in the back stack, remembering the last tab from the route alone kept the wrong tab lit for pages no tab claims and reset to home wehn the bar left the screen
 fun owningTab(backStack: List<NavBackStackEntry>, navigationItems: List<Screens>): String {
     val tabRoutes = navigationItems.mapTo(HashSet()) { it.route }
     backStack.asReversed().firstOrNull { it.destination.route in tabRoutes }
@@ -169,11 +136,7 @@ fun owningTab(backStack: List<NavBackStackEntry>, navigationItems: List<Screens>
         ?: navigationItems.firstOrNull()?.route.orEmpty()
 }
 
-/**
- * which tab each page belongs to, kept by entry so a page that has already left the stack (the
- * one a tab switch saved away) can still be placed. the tab slide reads this: an album open in
- * the Library slides like the Library, not like a page no tab owns.
- */
+// which tab each page belongs to kept by entry so a page that already left the stack can stil be placed, the tab slide reads this so an album open in the library slides like the library
 class TabOwnership(private val navigationItems: List<Screens>) {
     private val tabRoutes = navigationItems.map { it.route }
     private val owners = HashMap<String, String>()
@@ -203,7 +166,7 @@ class TabOwnership(private val navigationItems: List<Screens>) {
 
 /** The bar itself, a stadium the mini player's 64dp matches. */
 internal val NavBarHeight = 64.dp
-internal val NavBarShape = RoundedCornerShape(50)
+internal val NavBarShape by squarable { RoundedCornerShape(50) }
 
 /** How bright an unlit tab's icon is. */
 private const val UnlitIconAlpha = 0.7f
@@ -244,29 +207,56 @@ fun AppNavigationBar(
         )
         return
     }
+    val glassState = LocalGlassState.current ?: remember { GlassState() }
+    val accentWash = rememberChromeAccentWash()
+    val selectedIndex = navigationItems.indexOfFirst { it.route == selectedTabRoute }
+    val tabCount = navigationItems.size
+    val pill = rememberNavPill(selectedIndex)
+    // a look's glass can draw its own edge and its own pill, and then mochy leaves its hairline, shadow or highlight out
+    val moduleGlass = rememberChromeModuleGlass()
+    val density = LocalDensity.current
+    val glassPill = remember(pill, tabCount, density) {
+        { bar: Size -> pill.forGlass(bar, with(density) { NavRowPadding.toPx() }, tabCount, density) }
+    }
+
     Box(modifier = modifier) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Horizontal))
-                .padding(vertical = 8.dp)
+                .padding(horizontal = 24.dp, vertical = 8.dp)
                 .align(Alignment.TopCenter)
-                .height(NavBarHeight),
-            contentAlignment = Alignment.Center,
+                .height(NavBarHeight)
+                .press3D(maxTilt = 4f, pressedScale = 0.985f)
+                .then(if (moduleGlass?.shadow == false) Modifier else Modifier.dropShadow(NavBarShape, ChromeShadow))
+                .clip(NavBarShape)
+                .drawWithContent {
+                    drawContent()
+                    if (moduleGlass?.outline != false) drawChromeOutline(Offset.Zero, size, cornerRadius = size.height / 2f)
+                }
         ) {
-            // the bar is a small flat card: no glass, no shadow, the lit tab sits on a square of its own
+            FrostedChromeGlass(
+                state = glassState,
+                pureBlack = pureBlack,
+                accentWash = accentWash,
+                modifier = Modifier.fillMaxSize(),
+                pill = glassPill,
+                obscured = obscured,
+            )
+
             Row(
                 modifier = Modifier
-                    .height(NavBarHeight)
-                    .clip(MinimalNavShape)
-                    .background(MinimalNavSurface)
-                    .padding(horizontal = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                    .fillMaxSize()
+                    .padding(horizontal = NavRowPadding)
+                    .navHighlight(pill, tabCount) { moduleGlass?.drawsPill != true }
+                    .navPillDrag(pill, tabCount, selectedIndex) { index ->
+                        navigationItems.getOrNull(index)?.let { onItemClick(it, index == selectedIndex) }
+                    },
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 navigationItems.forEach { screen ->
-                    // lit = the tab this page belongs to. what a tap on it does (scroll to the top
-                    // on the tab's own page, back to that page from deeper in) is the caller's call
-                    MinimalNavTab(
+                    // lit is the tab this page belongs to, what a tap on it does is the caller's call
+                    NavTab(
                         screen = screen,
                         isSelected = screen.route == selectedTabRoute,
                         onItemClick = onItemClick,
@@ -278,74 +268,7 @@ fun AppNavigationBar(
     }
 }
 
-private val MinimalNavShape = RoundedCornerShape(24.dp)
-private val MinimalNavTileShape = RoundedCornerShape(17.dp)
-private val MinimalNavSurface get() = com.mochyy.mochymusic.ui.theme.AppPalette.navSurface
-private val MinimalNavTileLit get() = com.mochyy.mochymusic.ui.theme.AppPalette.tile
-private val MinimalNavAccent get() = if (com.mochyy.mochymusic.ui.theme.AppPalette.dark) Color(0xFFA8C7FA) else Color(0xFF1A5FD0)
-private val MinimalNavIdle = Color(0xFF8E8E93)
-
-private fun minimalNavIcon(screen: Screens): Int = when (screen) {
-    Screens.Home -> com.mochyy.mochymusic.R.drawable.nav_tab_home
-    Screens.Search -> com.mochyy.mochymusic.R.drawable.nav_tab_search
-    Screens.Library -> com.mochyy.mochymusic.R.drawable.nav_tab_folder
-    Screens.Settings -> com.mochyy.mochymusic.R.drawable.nav_tab_settings
-}
-
-/** one tab of the flat bar: a flat icon, grey until its tab is lit, then light blue on a square of its own */
-@Composable
-private fun RowScope.MinimalNavTab(
-    screen: Screens,
-    isSelected: Boolean,
-    onItemClick: (Screens, Boolean) -> Unit,
-    onDoubleTap: (() -> Unit)?,
-) {
-    val viewConfiguration = LocalViewConfiguration.current
-    val interactionSource = remember { MutableInteractionSource() }
-    val lastTap = remember { longArrayOf(0L) }
-    val tile by androidx.compose.animation.animateColorAsState(if (isSelected) MinimalNavTileLit else Color.Transparent, tween(200), label = "nav_tile")
-    val tint by androidx.compose.animation.animateColorAsState(if (isSelected) MinimalNavAccent else MinimalNavIdle, tween(200), label = "nav_tint")
-
-    Box(
-        modifier = Modifier
-            .width(60.dp)
-            .fillMaxHeight()
-            .pressBounce(interactionSource, pressedScale = 0.88f)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = RemoteFocus,
-                onClick = {
-                    tabTapped(lastTap, viewConfiguration.doubleTapTimeoutMillis, onDoubleTap) {
-                        onItemClick(screen, isSelected)
-                    }
-                }
-            ),
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(
-            modifier = Modifier
-                .size(50.dp)
-                .clip(MinimalNavTileShape)
-                .background(tile),
-            contentAlignment = Alignment.Center,
-        ) {
-            val icon: @Composable () -> Unit = {
-                Icon(
-                    painter = androidx.compose.ui.res.painterResource(minimalNavIcon(screen)),
-                    contentDescription = stringResource(screen.titleId),
-                    tint = tint,
-                    modifier = Modifier.size(26.dp),
-                )
-            }
-            if (screen == Screens.Library) LibraryDownloadIcon { icon() } else icon()
-        }
-    }
-}
-
-/**
- * A tab's tap, or with [onDoubleTap] a second tap close behind the first: the first still goes to
- * the tab at once, the second does [onDoubleTap] instead. [lastTap] holds the time of the one before.
- */
+// a tab's tap, or with a double tap handler a second tap close behind the first, the first still goes to the tab at once and the second runs the double tap handler instead
 internal fun tabTapped(lastTap: LongArray, doubleTapTimeoutMillis: Long, onDoubleTap: (() -> Unit)?, onTap: () -> Unit) {
     val now = android.os.SystemClock.uptimeMillis()
     if (onDoubleTap != null && now - lastTap[0] < doubleTapTimeoutMillis) {
@@ -357,11 +280,7 @@ internal fun tabTapped(lastTap: LongArray, doubleTapTimeoutMillis: Long, onDoubl
     }
 }
 
-/**
- * One tab of the bar. Its icon swaps to the filled one and brightens as it lights up, and it
- * squishes under a press. [onDoubleTap] is for Search, where two taps open the search field.
- * The Library's icon turns into a download badge while songs download.
- */
+// one tab of the bar, its icon swaps to the filled one and brightens as it lights up and squishes under a press, double tap is for search wher two taps open the field, and the library icon becomes a download badge while songs download
 @Composable
 internal fun RowScope.NavTab(
     screen: Screens,
@@ -420,7 +339,7 @@ private fun TabIcons(
         Icon(
             painter = unlitIcon,
             contentDescription = stringResource(screen.titleId),
-            tint = com.mochyy.mochymusic.ui.theme.AppPalette.ink,
+            tint = Color.White,
             modifier = Modifier
                 .size(iconSize)
                 .graphicsLayer {
@@ -431,7 +350,7 @@ private fun TabIcons(
         Icon(
             painter = litIcon,
             contentDescription = null,
-            tint = com.mochyy.mochymusic.ui.theme.AppPalette.ink,
+            tint = Color.White,
             modifier = Modifier
                 .size(iconSize)
                 .graphicsLayer {

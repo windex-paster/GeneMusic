@@ -1,7 +1,4 @@
-// LibraryEntityListScreen.kt
-//
-// The generic A-Z list behind Songs, Artists, Playlists and each import source's songs. One
-// implementation for all of them: the only real differences are the subtitle and what a tap does.
+// the generic a to z lsit behind songs, artists, playlists and each import source's songs, one implementation for all of them since the only real differences are the subtitle and what a tap does
 
 package com.mochyy.mochymusic.ui.screens.library
 
@@ -70,8 +67,8 @@ fun <T> LibraryEntityListScreen(
     val nowPlaying by metadataFlow.collectAsState()
     val isPlaying by (playerConnection?.isEffectivelyPlaying ?: remember { MutableStateFlow(false) }).collectAsState()
 
-    // one run in the order the list came in: no letters between the rows and no rail beside them
-    val rows: List<IndexedRow<T>> = remember(items, query.text) {
+    // sectioned here rather than trusting the caller since an index rail against an unsorted list is meaningless and every caller wants it in index order anyway
+    val sections = remember(items, query.text) {
         val q = query.text.trim()
         val visible = if (q.isBlank()) {
             items
@@ -81,7 +78,25 @@ fun <T> LibraryEntityListScreen(
                 nameOf(it).contains(q, ignoreCase = true) || subtitleOf(it)?.contains(q, ignoreCase = true) == true
             }
         }
-        visible.map { IndexedRow.Entry(it) }
+        indexSections(visible, nameOf)
+    }
+
+    val rows = remember(sections) {
+        buildList<IndexedRow<T>> {
+            sections.forEach { (section, entries) ->
+                add(IndexedRow.Header(section))
+                entries.forEach { add(IndexedRow.Entry(it)) }
+            }
+        }
+    }
+
+    val sectionIndex = remember(rows) {
+        buildMap {
+            rows.forEachIndexed { index, row ->
+                // +1 for the leading rule item, so the rail scrolls to the right place.
+                if (row is IndexedRow.Header) put(row.section.key, index + 1)
+            }
+        }
     }
 
     androidx.compose.foundation.layout.Box(modifier = modifier.fillMaxSize()) {
@@ -140,5 +155,14 @@ fun <T> LibraryEntityListScreen(
             }
         }
 
+        if (sectionIndex.isNotEmpty()) {
+            LibraryIndexRail(
+                sections = sections.map { it.first },
+                onSectionSelected = { key ->
+                    sectionIndex[key]?.let(glide::glideTo)
+                },
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
     }
 }

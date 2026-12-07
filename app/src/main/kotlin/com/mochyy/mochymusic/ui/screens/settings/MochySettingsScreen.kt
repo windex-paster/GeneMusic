@@ -18,8 +18,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
-import com.mochyy.mochymusic.ui.screens.update.showUpdateSheet
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.asPaddingValues
@@ -30,13 +28,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -68,16 +65,18 @@ import com.mochyy.mochymusic.ui.screens.search.SearchField
 import com.mochyy.mochymusic.ui.screens.search.SearchGlassTopBar
 import com.mochyy.mochymusic.ui.screens.search.rememberScrollCollapseProgress
 import com.mochyy.mochymusic.ui.screens.search.searchTopBarHeight
+import com.mochyy.mochymusic.ui.theme.CircleShape
 import com.mochyy.mochymusic.ui.theme.InterFontFamily
+import com.mochyy.mochymusic.ui.theme.RoundedCornerShape
 import com.mochyy.mochymusic.utils.rememberPreference
 
-internal val BubbleColor get() = com.mochyy.mochymusic.ui.theme.AppPalette.bubble
-private val SelectedBubbleColor get() = com.mochyy.mochymusic.ui.theme.AppPalette.bubbleLit
+internal val BubbleColor = Color(0xFF1C1C1E)
+private val SelectedBubbleColor = Color(0xFF3A3A3E)
 
 // the header holds the mochy mark with the big "Settings" under it, taller than search's title-only header
 private val SettingsTitleBlockHeight = 88.dp
 private val SettingsMarkSize = 32.dp
-internal val IconBgColor get() = com.mochyy.mochymusic.ui.theme.AppPalette.iconBg
+internal val IconBgColor = Color(0xFF333338)
 
 @Composable
 fun MochySettingsScreen(navController: NavController, pane: SettingsPane? = null) {
@@ -110,12 +109,24 @@ fun MochySettingsScreen(navController: NavController, pane: SettingsPane? = null
     }
 
     val context = LocalContext.current
+    val steeredDevice by devices.remote.target.collectAsState()
+    val steeredSections = steeredDevice?.let { com.mochyy.mochymusic.ui.screens.devices.rememberSteeredSections(it) } ?: emptyList()
     // picked again each time the list opens, so a tip that was just followed stops showing
     val recommendations = remember(context) { pickRecommendations(context) }
-    val results = remember(query.text, context) { searchSettings(context, query.text) }
+    val results = remember(query.text, context, steeredDevice) {
+        if (steeredDevice != null) emptyList() else searchSettings(context, query.text)
+    }
+    val steeredResults = remember(query.text, steeredSections, steeredDevice) {
+        val q = query.text.trim()
+        if (steeredDevice == null || q.isEmpty()) emptyList()
+        else steeredSections.flatMap { section ->
+            section.items
+                .filter { it.title.contains(q, ignoreCase = true) || section.title.contains(q, ignoreCase = true) }
+                .map { section to it }
+        }
+    }
 
-    // Same latch-and-settle collapse as Library/Search: crossing the threshold always finishes
-    // the morph, even after the user stops scrolling mid-gesture.
+    // same latch and settle collapse as library and search, crossing the threshold always finishes the morph even after the user stops scrolling mid gesture
     val collapseProgress by rememberScrollCollapseProgress(scrollState)
 
     // Animated fade for content when search bar is tapped
@@ -134,12 +145,12 @@ fun MochySettingsScreen(navController: NavController, pane: SettingsPane? = null
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(if (customBg) Color.Transparent else com.mochyy.mochymusic.ui.theme.AppPalette.page),
+            .background(if (customBg) Color.Transparent else Color.Black),
     ) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .glassRoot(glassState, isActive = { !scrollState.isScrollInProgress && collapseProgress > 0f }),
+                .glassRoot(glassState, isActive = { collapseProgress > 0f }),
         ) {
         Column(
             modifier = Modifier
@@ -161,12 +172,69 @@ fun MochySettingsScreen(navController: NavController, pane: SettingsPane? = null
                         .padding(horizontal = 20.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    if (results.isEmpty()) {
+                    if (steeredDevice != null) {
+                        if (steeredResults.isEmpty()) {
+                            Text(
+                                text = stringResource(R.string.settings_nothing_matches, query.text),
+                                fontFamily = InterFontFamily,
+                                fontSize = 15.sp,
+                                color = Color.White.copy(alpha = 0.6f),
+                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 12.dp)
+                            )
+                        } else {
+                            steeredResults.forEach { (section, item) ->
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(20.dp))
+                                        .background(BubbleColor)
+                                        .clickable {
+                                            SettingsHighlight.pending = item.key
+                                            open(com.mochyy.mochymusic.ui.screens.devices.steeredSettingsRoute(section.id))
+                                        }
+                                        .padding(horizontal = 16.dp, vertical = 14.dp)
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(38.dp)
+                                                .clip(CircleShape)
+                                                .background(IconBgColor),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                painter = painterResource(section.iconRes),
+                                                contentDescription = null,
+                                                tint = Color.White,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                        Spacer(modifier = Modifier.width(11.dp))
+                                        Column {
+                                            Text(
+                                                text = item.title,
+                                                fontFamily = InterFontFamily,
+                                                fontWeight = FontWeight.SemiBold,
+                                                fontSize = 16.sp,
+                                                color = Color.White
+                                            )
+                                            Text(
+                                                text = section.title,
+                                                fontFamily = InterFontFamily,
+                                                fontSize = 12.sp,
+                                                color = Color.White.copy(alpha = 0.55f)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    } else if (results.isEmpty()) {
                         Text(
                             text = stringResource(R.string.settings_nothing_matches, query.text),
                             fontFamily = InterFontFamily,
                             fontSize = 15.sp,
-                            color = com.mochyy.mochymusic.ui.theme.AppPalette.ink.copy(alpha = 0.6f),
+                            color = Color.White.copy(alpha = 0.6f),
                             modifier = Modifier.padding(horizontal = 4.dp, vertical = 12.dp)
                         )
                     } else {
@@ -193,7 +261,7 @@ fun MochySettingsScreen(navController: NavController, pane: SettingsPane? = null
                                         Icon(
                                             painter = painterResource(R.drawable.settings),
                                             contentDescription = null,
-                                            tint = com.mochyy.mochymusic.ui.theme.AppPalette.ink,
+                                            tint = Color.White,
                                             modifier = Modifier.size(18.dp)
                                         )
                                     }
@@ -204,13 +272,13 @@ fun MochySettingsScreen(navController: NavController, pane: SettingsPane? = null
                                             fontFamily = InterFontFamily,
                                             fontWeight = FontWeight.SemiBold,
                                             fontSize = 16.sp,
-                                            color = com.mochyy.mochymusic.ui.theme.AppPalette.ink
+                                            color = Color.White
                                         )
                                         Text(
                                             text = (entry.pageRes ?: LocalizedSettingsPages[entry.page])?.let { stringResource(it) } ?: entry.page,
                                             fontFamily = InterFontFamily,
                                             fontSize = 12.sp,
-                                            color = com.mochyy.mochymusic.ui.theme.AppPalette.ink.copy(alpha = 0.55f)
+                                            color = Color.White.copy(alpha = 0.55f)
                                         )
                                     }
                                 }
@@ -227,6 +295,19 @@ fun MochySettingsScreen(navController: NavController, pane: SettingsPane? = null
                         .fillMaxWidth()
                         .graphicsLayer { alpha = contentAlpha }
                 ) {
+                    SteeringNote(devices)
+                    // while this phone steers a device, settings shows only the categories that device has too, in the phone's own category structure
+                    val steered = steeredDevice
+                    if (steered != null) {
+                        com.mochyy.mochymusic.ui.screens.devices.SteeredSettingsCategories(
+                            sections = steeredSections,
+                            selected = selected,
+                            open = open,
+                            onStop = devices.remote::stop,
+                            modifier = Modifier.padding(horizontal = 20.dp),
+                        )
+                        return@Column
+                    }
                     RecommendedCard(recommendations = recommendations, open = open)
 
                     // a build without the module feed (most forks) has no store to open
@@ -246,27 +327,112 @@ fun MochySettingsScreen(navController: NavController, pane: SettingsPane? = null
                             .fillMaxWidth()
                             .padding(horizontal = 20.dp)
                             .height(0.8.dp)
-                            .background(com.mochyy.mochymusic.ui.theme.AppPalette.ink.copy(alpha = 0.1f))
+                            .background(Color.White.copy(alpha = 0.1f))
                     )
 
                     Spacer(modifier = Modifier.height(18.dp))
 
-                    SettingsSections(navController, open, selected)
+                    // Separate Bubble Pills for Categories (No outlines, individually bubble-wrapped)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        // in the order of the design: sound first, then how the app acts and looks, then the rest
+                        CategoryBubble(
+                            title = stringResource(R.string.settings_audio_lab_category),
+                            iconRes = R.drawable.equalizer,
+                            selected = selected == "audio_lab",
+                            onClick = { open("audio_lab") }
+                        )
+
+                        CategoryBubble(
+                            title = stringResource(R.string.settings_playback_category),
+                            iconRes = R.drawable.play,
+                            selected = selected == PlaybackSettingsRoute,
+                            onClick = { open(PlaybackSettingsRoute) }
+                        )
+
+                        CategoryBubble(
+                            title = stringResource(R.string.settings_now_playing),
+                            iconRes = R.drawable.lyrics,
+                            selected = selected == NowPlayingSettingsRoute,
+                            onClick = { open(NowPlayingSettingsRoute) }
+                        )
+
+                        CategoryBubble(
+                            title = stringResource(R.string.settings_app_behaviour),
+                            iconRes = R.drawable.settings,
+                            selected = selected == "general_settings",
+                            onClick = { open("general_settings") }
+                        )
+
+                        CategoryBubble(
+                            title = stringResource(R.string.settings_appearance_editor),
+                            iconRes = R.drawable.palette,
+                            selected = false,
+                            onClick = { com.mochyy.mochymusic.ui.appearance.AppearanceEditorController.open() }
+                        )
+
+                        CategoryBubble(
+                            title = stringResource(R.string.settings_customisation_category),
+                            iconRes = R.drawable.palette,
+                            selected = selected == "customisation_settings",
+                            onClick = { open("customisation_settings") }
+                        )
+
+                        CategoryBubble(
+                            title = stringResource(R.string.storage),
+                            iconRes = R.drawable.storage,
+                            selected = selected == "storage_settings",
+                            onClick = { open("storage_settings") }
+                        )
+
+                        CategoryBubble(
+                            title = stringResource(R.string.security_settings),
+                            iconRes = R.drawable.security,
+                            selected = selected == SecuritySettingsRoute,
+                            onClick = { open(SecuritySettingsRoute) }
+                        )
+
+                        CategoryBubble(
+                            title = stringResource(R.string.integrations),
+                            iconRes = R.drawable.integration,
+                            selected = selected == IntegrationsRoute,
+                            onClick = { open(IntegrationsRoute) }
+                        )
+
+                        CategoryBubble(
+                            title = stringResource(R.string.devices_title),
+                            iconRes = R.drawable.cast_connected,
+                            selected = false,
+                            onClick = { open(com.mochyy.mochymusic.ui.screens.devices.DeviceIntegrationRoute) }
+                        )
+
+                        CategoryBubble(
+                            title = stringResource(R.string.settings_modules_category),
+                            iconRes = R.drawable.library_add,
+                            selected = selected == "modules",
+                            onClick = { open("modules") }
+                        )
+
+                        // pages the modules that are on bring to settings, right under modules
+                        com.mochyy.mochymusic.ui.screens.settings.modules.ModuleSettingsPages(open = open, selected = selected)
+                    }
                 }
             }
 
             val bottomInset = com.mochyy.mochymusic.LocalPlayerAwareWindowInsets.current.asPaddingValues()
             val bottomPadding = bottomInset.calculateBottomPadding()
-            val bottomSpacerHeight = bottomPadding + 24.dp
+            val bottomSpacerHeight = maxOf(340.dp, bottomPadding + 160.dp)
 
             // Headroom spacer for smooth scrolling past collapse threshold and bottom bar
             Spacer(modifier = Modifier.height(bottomSpacerHeight))
         }
         }
 
-        // Top bar: Mochy mark + "Settings" title slide away on scroll (progressive glass blur
-        // behind the gradient, matching Library/Search) while the search field glides up to sit
-        // beside the profile avatar.
+        // top bar, the mochy mark and settings title slide away on scroll with a progressive glass blur behind the gradient like library and search while the search field glides up to sit beside the profile avatar
         SearchGlassTopBar(
             glassState = glassState,
             progressProvider = { collapseProgress },
@@ -276,9 +442,9 @@ fun MochySettingsScreen(navController: NavController, pane: SettingsPane? = null
             titleContent = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Icon(
-                        painter = com.mochyy.mochymusic.ui.component.geneMarkPainter(),
-                        contentDescription = "Gene",
-                        tint = androidx.compose.ui.graphics.Color.Unspecified,
+                        painter = painterResource(R.drawable.ic_mochy_mark),
+                        contentDescription = "Mochy",
+                        tint = Color.White,
                         modifier = Modifier.size(SettingsMarkSize),
                     )
                     Text(
@@ -287,7 +453,7 @@ fun MochySettingsScreen(navController: NavController, pane: SettingsPane? = null
                         fontWeight = FontWeight.Bold,
                         fontSize = 34.sp,
                         lineHeight = 40.sp,
-                        color = com.mochyy.mochymusic.ui.theme.AppPalette.ink,
+                        color = Color.White,
                         maxLines = 1,
                     )
                 }
@@ -319,7 +485,7 @@ fun MochySettingsScreen(navController: NavController, pane: SettingsPane? = null
                         Icon(
                             painter = painterResource(R.drawable.close),
                             contentDescription = stringResource(R.string.settings_clear_search),
-                            tint = com.mochyy.mochymusic.ui.theme.AppPalette.ink.copy(alpha = 0.7f),
+                            tint = Color.White.copy(alpha = 0.7f),
                             modifier = Modifier
                                 .size(20.dp)
                                 .clip(CircleShape)
@@ -366,7 +532,7 @@ internal fun CategoryBubble(
                 Icon(
                     painter = painterResource(iconRes),
                     contentDescription = null,
-                    tint = com.mochyy.mochymusic.ui.theme.AppPalette.ink,
+                    tint = Color.White,
                     modifier = Modifier.size(20.dp)
                 )
             }
@@ -376,246 +542,23 @@ internal fun CategoryBubble(
                 fontFamily = InterFontFamily,
                 fontWeight = FontWeight.SemiBold,
                 fontSize = 17.sp,
-                color = com.mochyy.mochymusic.ui.theme.AppPalette.ink,
+                color = Color.White,
             )
         }
     }
 }
 
-
-/** a card holding a group of [SettingsRow]s, as one rounded block */
+// while this phone steers a device, the settings here win there too, so a line up top says so
 @Composable
-internal fun SettingsGroup(content: @Composable ColumnScope.() -> Unit) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
-            .background(BubbleColor),
-        content = content,
-    )
-}
-
-/**
- * One row of a [SettingsGroup]: a rounded-square [tile] colour with its white icon, the title, a
- * chevron at the end, and a hairline under it that starts at the title unless it is the [last] row.
- */
-@Composable
-internal fun SettingsRow(
-    title: String,
-    iconRes: Int,
-    tile: Color,
-    onClick: () -> Unit,
-    // lit while its page is open beside the list on a wide screen
-    selected: Boolean = false,
-    last: Boolean = false,
-) {
-    Column(modifier = Modifier.background(if (selected) SelectedBubbleColor else Color.Transparent)) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(58.dp)
-                .clickable(onClick = onClick)
-                .padding(horizontal = 16.dp),
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(34.dp)
-                    .clip(RoundedCornerShape(9.dp))
-                    .background(tile),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    painter = painterResource(iconRes),
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(20.dp)
-                )
-            }
-            Spacer(modifier = Modifier.width(14.dp))
-            Text(
-                text = title,
-                fontFamily = InterFontFamily,
-                fontWeight = FontWeight.Medium,
-                fontSize = 17.sp,
-                color = com.mochyy.mochymusic.ui.theme.AppPalette.ink,
-                modifier = Modifier.weight(1f),
-                maxLines = 1,
-            )
-            Icon(
-                painter = painterResource(R.drawable.chevron_right_px),
-                contentDescription = null,
-                tint = com.mochyy.mochymusic.ui.theme.AppPalette.ink.copy(alpha = 0.4f),
-                modifier = Modifier.size(20.dp)
-            )
-        }
-        if (!last) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 64.dp)
-                    .height(0.5.dp)
-                    .background(com.mochyy.mochymusic.ui.theme.AppPalette.ink.copy(alpha = 0.1f))
-            )
-        }
-    }
-}
-
-
-/** the small grey label over a card: "Playback and audio", "About the app" */
-@Composable
-internal fun SettingsLabel(text: String) {
+private fun SteeringNote(link: com.mochyy.mochymusic.ui.screens.devices.DevicesLink) {
+    val target by link.remote.target.collectAsState()
+    val steered = target ?: return
     Text(
-        text = text,
+        stringResource(R.string.remote_settings_follow, steered.name),
         fontFamily = InterFontFamily,
-        fontWeight = FontWeight.Medium,
         fontSize = 13.sp,
-        color = com.mochyy.mochymusic.ui.theme.AppPalette.muted,
-        modifier = Modifier.padding(start = 6.dp, top = 22.dp, bottom = 8.dp),
+        lineHeight = 18.sp,
+        color = Color.White.copy(alpha = 0.6f),
+        modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 14.dp),
     )
-}
-
-/** a row with a dark icon tile, the title, a grey line under it and a chevron; [last] drops the hairline */
-@Composable
-internal fun SettingsLinkRow(
-    title: String,
-    subtitle: String,
-    iconRes: Int,
-    selected: Boolean,
-    onClick: () -> Unit,
-    last: Boolean = false,
-) {
-    Column(modifier = Modifier.background(if (selected) SelectedBubbleColor else Color.Transparent)) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable(onClick = onClick)
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-        ) {
-            Box(
-                modifier = Modifier.size(38.dp).clip(RoundedCornerShape(11.dp)).background(com.mochyy.mochymusic.ui.theme.AppPalette.iconBg),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(painter = painterResource(iconRes), contentDescription = null, tint = com.mochyy.mochymusic.ui.theme.AppPalette.ink, modifier = Modifier.size(20.dp))
-            }
-            Spacer(Modifier.width(14.dp))
-            Column(Modifier.weight(1f)) {
-                Text(title, fontFamily = InterFontFamily, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, color = com.mochyy.mochymusic.ui.theme.AppPalette.ink, maxLines = 1)
-                Text(subtitle, fontFamily = InterFontFamily, fontSize = 13.sp, color = com.mochyy.mochymusic.ui.theme.AppPalette.muted, maxLines = 2)
-            }
-            Icon(
-                painter = painterResource(R.drawable.chevron_right_px),
-                contentDescription = null,
-                tint = com.mochyy.mochymusic.ui.theme.AppPalette.ink.copy(alpha = 0.4f),
-                modifier = Modifier.size(20.dp),
-            )
-        }
-        if (!last) {
-            Box(Modifier.fillMaxWidth().padding(start = 68.dp).height(0.5.dp).background(com.mochyy.mochymusic.ui.theme.AppPalette.ink.copy(alpha = 0.1f)))
-        }
-    }
-}
-
-/** a plain row with a title on the left and its value on the right, nothing to open */
-@Composable
-internal fun SettingsValueRow(title: String, value: String, last: Boolean = false) {
-    Column {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 16.dp),
-        ) {
-            Text(title, fontFamily = InterFontFamily, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, color = com.mochyy.mochymusic.ui.theme.AppPalette.ink, modifier = Modifier.weight(1f))
-            Text(value, fontFamily = InterFontFamily, fontSize = 15.sp, color = com.mochyy.mochymusic.ui.theme.AppPalette.muted, maxLines = 1)
-        }
-        if (!last) Box(Modifier.fillMaxWidth().padding(start = 16.dp).height(0.5.dp).background(com.mochyy.mochymusic.ui.theme.AppPalette.ink.copy(alpha = 0.1f)))
-    }
-}
-
-/** the settings sections (appearance, audio, services, about), used by the settings list and the profile page */
-@Composable
-internal fun SettingsSections(
-    navController: NavController,
-    open: (String) -> Unit,
-    selected: String? = null,
-    horizontalPadding: androidx.compose.ui.unit.Dp = 20.dp,
-) {
-    val sheets = com.mochyy.mochymusic.ui.component.LocalZoomOutOverlayState.current
-                    // laid out as in the design: small grey section labels over dark cards, each row a tile, a title and a line under it
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = horizontalPadding),
-    ) {
-        SettingsLabel(stringResource(R.string.mset_section_look))
-        SettingsGroup {
-            ThemeCard(inGroup = true)
-            Box(Modifier.fillMaxWidth().height(0.5.dp).background(com.mochyy.mochymusic.ui.theme.AppPalette.ink.copy(alpha = 0.1f)))
-            SettingsLinkRow(
-                stringResource(R.string.settings_appearance_editor),
-                stringResource(R.string.settings_appearance_editor_sub),
-                R.drawable.palette,
-                false,
-                { com.mochyy.mochymusic.ui.appearance.AppearanceEditorController.open() },
-            )
-            SettingsLinkRow(stringResource(R.string.settings_customisation_category), stringResource(R.string.mset_customisation_sub), R.drawable.tune, selected == "customisation_settings", { open("customisation_settings") })
-            SettingsLinkRow(stringResource(R.string.settings_now_playing), stringResource(R.string.mset_now_playing_sub), R.drawable.lyrics, selected == NowPlayingSettingsRoute, { open(NowPlayingSettingsRoute) })
-            SettingsLinkRow(stringResource(R.string.settings_app_behaviour), stringResource(R.string.mset_behaviour_sub), R.drawable.language, selected == "general_settings", { open("general_settings") }, last = true)
-        }
-
-        SettingsLabel(stringResource(R.string.mset_section_audio))
-        SettingsGroup {
-            SettingsLinkRow(stringResource(R.string.audio_quality), stringResource(R.string.mset_quality_sub), R.drawable.music_note, selected == "audio_quality", { open("audio_quality") })
-            SettingsLinkRow(stringResource(R.string.mset_equalizer), stringResource(R.string.mset_equalizer_sub), R.drawable.equalizer, selected == "equalizer", { open("equalizer") })
-            SettingsLinkRow(stringResource(R.string.settings_playback_category), stringResource(R.string.mset_playback_sub), R.drawable.speed, selected == PlaybackSettingsRoute, { open(PlaybackSettingsRoute) })
-            SettingsLinkRow(stringResource(R.string.settings_audio_lab_category), stringResource(R.string.mset_audio_lab_sub), R.drawable.tune, selected == "audio_lab", { open("audio_lab") }, last = true)
-        }
-
-        SettingsLabel(stringResource(R.string.mset_section_diagnostics))
-        SettingsGroup {
-            SettingsLinkRow(stringResource(R.string.mset_diagnostics), stringResource(R.string.mset_diagnostics_sub), R.drawable.bug_report, selected == "playback_diagnostics", { open("playback_diagnostics") }, last = true)
-        }
-
-        SettingsLabel(stringResource(R.string.mset_section_storage))
-        SettingsGroup {
-            SettingsLinkRow(stringResource(R.string.storage), stringResource(R.string.mset_storage_sub), R.drawable.storage, selected == "storage_settings", { open("storage_settings") }, last = true)
-        }
-
-        SettingsLabel(stringResource(R.string.mset_section_services))
-        SettingsGroup {
-            SettingsLinkRow(stringResource(R.string.integrations), stringResource(R.string.mset_integrations_sub), R.drawable.integration, selected == IntegrationsRoute, { open(IntegrationsRoute) })
-            SettingsLinkRow(stringResource(R.string.devices_title), stringResource(R.string.mset_devices_sub), R.drawable.cast_connected, false, { open(com.mochyy.mochymusic.ui.screens.devices.DeviceIntegrationRoute) })
-            SettingsLinkRow(stringResource(R.string.settings_modules_category), stringResource(R.string.mset_modules_sub), R.drawable.library_add, selected == "modules", { open("modules") }, last = true)
-        }
-
-        // pages the modules that are on bring to settings, right under modules
-        Spacer(Modifier.height(12.dp))
-        com.mochyy.mochymusic.ui.screens.settings.modules.ModuleSettingsPages(open = open, selected = selected)
-
-        SettingsLabel(stringResource(R.string.mset_section_about))
-        // the version sheet checks for a newer release as soon as it opens
-        SettingsGroup {
-            SettingsLinkRow(
-                title = stringResource(R.string.settings_check_update),
-                subtitle = stringResource(R.string.mset_update_sub),
-                iconRes = R.drawable.update,
-                selected = false,
-                onClick = {
-                    sheets.showUpdateSheet(
-                        com.mochyy.mochymusic.core.updater.UpdateState.Checking,
-                        onOpenDevSpace = { person -> navController.navigate("developer_space?person=$person") },
-                    )
-                },
-            )
-            val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
-            SettingsLinkRow(
-                title = stringResource(R.string.mset_telegram),
-                subtitle = stringResource(R.string.mset_telegram_sub),
-                iconRes = R.drawable.link,
-                selected = false,
-                onClick = { runCatching { uriHandler.openUri("http://t.me/genedevs") } },
-            )
-            SettingsValueRow(stringResource(R.string.mset_version), com.mochyy.mochymusic.BuildConfig.VERSION_NAME, last = true)
-        }
-    }
 }

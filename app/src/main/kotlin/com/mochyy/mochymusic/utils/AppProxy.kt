@@ -10,8 +10,8 @@ import com.mochyy.mochymusic.constants.ProxyPasswordKey
 import com.mochyy.mochymusic.constants.ProxyTypeKey
 import com.mochyy.mochymusic.constants.ProxyUrlKey
 import com.mochyy.mochymusic.constants.ProxyUsernameKey
+import com.mochyy.mochymusic.backend.CatalogBackend
 import com.mochyy.mochymusic.extensions.toEnum
-import com.music.innertube.YouTube
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -105,7 +105,10 @@ object AppProxy {
     // with no proxy of ours the phone's own proxy setting still counts, as it did before
     internal val selector = object : ProxySelector() {
         override fun select(uri: URI?): List<Proxy> =
-            viaProxy(uri) ?: system?.select(uri) ?: listOf(Proxy.NO_PROXY)
+            viaProxy(uri)
+                ?: CatalogBackend.proxy?.let { listOf(it) }
+                ?: system?.select(uri)
+                ?: listOf(Proxy.NO_PROXY)
 
         override fun connectFailed(uri: URI?, address: SocketAddress?, error: IOException?) = Unit
     }
@@ -177,20 +180,19 @@ object AppProxy {
         installed
         if (config == current) return false
         val effectiveProxy = if (config?.useBuiltInTunnel == true) {
-            YouTube.proxyAuth = null
+            CatalogBackend.proxyAuth = null
             useSocksLogin(null)
             GeneTunnelProxy.setSecret(config.tunnelSecret)
             GeneTunnelProxy.ensureStarted()?.let { Proxy(Proxy.Type.HTTP, it) }
         } else {
             GeneTunnelProxy.setSecret("")
             GeneTunnelProxy.stop()
-            YouTube.proxyAuth = config?.takeIf { it.type == Proxy.Type.HTTP && it.hasLogin }
+            CatalogBackend.proxyAuth = config?.takeIf { it.type == Proxy.Type.HTTP && it.hasLogin }
                 ?.let { Credentials.basic(it.username, it.password) }
             useSocksLogin(config)
             config?.let { Proxy(it.type, it.address) }
         }
-        // after the login: the youtube client rebuilds itself here and takes the login with it
-        YouTube.proxy = effectiveProxy
+        CatalogBackend.proxy = effectiveProxy
         current = config
         connectionPool.evictAll()
         return true
@@ -240,7 +242,7 @@ object AppProxy {
                 .readTimeout(15, TimeUnit.SECONDS)
                 .build()
             val started = System.nanoTime()
-            client.newCall(Request.Builder().url("https://www.youtube.com/generate_204").build()).execute().use { response ->
+            client.newCall(Request.Builder().url("https://connectivitycheck.gstatic.com/generate_204").build()).execute().use { response ->
                 if (!response.isSuccessful) throw ProxyRefusedException(response.code)
             }
             TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started)
@@ -270,8 +272,7 @@ object AppProxy {
             Proxy(config.type, config.address)
         }
         if (targetProxy == null) {
-            return@withContext sites.map { (name, _) -> SiteCheck(name, null, null, "tunnel unavailable") } +
-                SiteCheck("YouTube Music search", null, null, "tunnel unavailable")
+            return@withContext sites.map { (name, _) -> SiteCheck(name, null, null, "tunnel unavailable") }
         }
         val client = OkHttpClient.Builder()
             .proxy(targetProxy)
@@ -285,28 +286,7 @@ object AppProxy {
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(15, TimeUnit.SECONDS)
             .build()
-        // the real thing last: an actual YouTube Music search through the same path the app uses,
-        // since a bare page can load while a search (a POST with a body) hangs
-        val search = async {
-            val started = System.nanoTime()
-            if (current != config) {
-                SiteCheck("YouTube Music search", null, null, "proxy is off")
-            } else {
-                runCatching {
-                    kotlinx.coroutines.withTimeout(25_000) {
-                        YouTube.search("test", YouTube.SearchFilter.FILTER_SONG).getOrThrow()
-                    }
-                }.fold(
-                    onSuccess = { SiteCheck("YouTube Music search", TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started), 200, null) },
-                    onFailure = {
-                        val what = if (it is kotlinx.coroutines.TimeoutCancellationException) "no answer in 25 s"
-                        else (it.javaClass.simpleName + it.message?.let { m -> ": " + m.take(60) }.orEmpty())
-                        SiteCheck("YouTube Music search", null, null, what)
-                    },
-                )
-            }
-        }
-        val pages = sites.map { (name, url) ->
+        sites.map { (name, url) ->
             async {
                 val started = System.nanoTime()
                 runCatching {
@@ -316,12 +296,10 @@ object AppProxy {
                     onFailure = { SiteCheck(name, null, null, it.javaClass.simpleName.removeSuffix("Exception").ifBlank { "error" }) },
                 )
             }
-        }
-        pages.awaitAll() + search.await()
+        }.awaitAll()
     }
 
-    // socks has no header for a login, java asks this one global authenticator instead; strictly scope
-    // to PROXY challenges matching the configured SOCKS host/port so credentials never leak to HTTP 401 servers
+    // socks has no header for a login so java asks this one global authenticator instead, strictly scoped to proxy challenges matching the configured socks host and port so credentials never leak to http 401 servers
     private fun useSocksLogin(config: ProxyConfig?) {
         val login = config?.takeIf { it.type == Proxy.Type.SOCKS && it.hasLogin }
         Authenticator.setDefault(
@@ -355,7 +333,7 @@ class ProxyRefusedException(val code: Int) : IOException("HTTP $code")
 fun OkHttpClient.Builder.followAppProxy(): OkHttpClient.Builder =
     proxySelector(AppProxy.selector)
         .proxyAuthenticator { _, response ->
-            val auth = YouTube.proxyAuth
+            val auth = CatalogBackend.proxyAuth
             // already sent once and still refused, asking again would only loop
             if (auth == null || response.request.header(ProxyAuthHeader) != null) {
                 null
