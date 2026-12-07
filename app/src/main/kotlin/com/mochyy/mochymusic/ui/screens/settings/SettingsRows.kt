@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -25,7 +26,6 @@ import com.mochyy.mochymusic.ui.component.AppSwitch
 import com.mochyy.mochymusic.ui.component.SettingsGroup
 import com.mochyy.mochymusic.ui.component.SettingsGroupStyle
 import com.mochyy.mochymusic.ui.component.SettingsItem
-import com.mochyy.mochymusic.ui.theme.CircleShape
 import com.mochyy.mochymusic.ui.theme.InterFontFamily
 
 // a section's title (if it has one) and its grouped rows, left out whole when the search hides every row
@@ -36,13 +36,13 @@ internal fun SettingsSection(title: String?, items: List<SettingsItem>) {
         Text(
             text = title,
             fontFamily = InterFontFamily,
-            fontWeight = FontWeight.Bold,
-            fontSize = 15.sp,
-            color = Color.White,
-            modifier = Modifier.padding(bottom = 10.dp, start = 4.dp),
+            fontWeight = FontWeight.Medium,
+            fontSize = 13.sp,
+            color = com.mochyy.mochymusic.ui.theme.AppPalette.muted,
+            modifier = Modifier.padding(bottom = 8.dp, start = 6.dp),
         )
     }
-    SettingsGroup(style = SettingsGroupStyle.Grouped, items = items)
+    SettingsGroup(style = SettingsGroupStyle.Tiles, items = items)
     Spacer(Modifier.height(18.dp))
 }
 
@@ -51,7 +51,8 @@ internal fun List<SettingsItem>.matching(query: String): List<SettingsItem> {
     return filter {
         it.highlightKey?.contains(query, ignoreCase = true) == true ||
             it.searchText?.contains(query, ignoreCase = true) == true ||
-            it.descriptionText?.contains(query, ignoreCase = true) == true
+            it.descriptionText?.contains(query, ignoreCase = true) == true ||
+            it.detail?.contains(query, ignoreCase = true) == true
     }
 }
 
@@ -69,7 +70,7 @@ internal fun ValueTitle(title: String, value: String) {
             fontFamily = InterFontFamily,
             fontWeight = FontWeight.Bold,
             fontSize = 13.sp,
-            color = Color.White.copy(alpha = 0.70f),
+            color = com.mochyy.mochymusic.ui.theme.AppPalette.ink.copy(alpha = 0.70f),
         )
     }
 }
@@ -78,17 +79,19 @@ internal fun ValueTitle(title: String, value: String) {
 internal fun switchItem(
     key: String,
     title: String,
+    description: String,
     icon: Painter,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
+    detail: String? = null,
     subOptionOf: Boolean? = null,
     visible: Boolean = true,
-    description: String? = null,
 ) = SettingsItem(
     title = { Text(title) },
     highlightKey = key,
     searchText = title,
     descriptionText = description,
+    detail = detail,
     icon = icon,
     iconShape = CircleShape,
     isVisible = visible && subOptionOf != false,
@@ -99,12 +102,13 @@ internal fun switchItem(
     },
 )
 
-// a row that opens another page, with the little arrow on the right and the page's current value under the title
+// a row that opens another page, with the little arrow on the right
 internal fun linkItem(
     key: String,
     title: String,
-    icon: Painter,
+    description: String? = null,
     value: String? = null,
+    icon: Painter,
     onClick: () -> Unit,
     visible: Boolean = true,
     isSubOption: Boolean = false,
@@ -112,7 +116,7 @@ internal fun linkItem(
     title = { Text(title) },
     highlightKey = key,
     searchText = title,
-    descriptionText = value,
+    descriptionText = description ?: value,
     icon = icon,
     iconShape = CircleShape,
     isVisible = visible,
@@ -126,7 +130,7 @@ private fun NextArrow() {
     Icon(
         painter = painterResource(R.drawable.navigate_next),
         contentDescription = null,
-        tint = Color.White.copy(alpha = 0.5f),
+        tint = com.mochyy.mochymusic.ui.theme.AppPalette.ink.copy(alpha = 0.5f),
         modifier = Modifier.size(20.dp),
     )
 }

@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.ui.unit.Dp
-import com.mochyy.mochymusic.ui.theme.CircleShape
 import com.mochyy.mochymusic.ui.utils.stableStatusBars
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -31,6 +30,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -53,7 +53,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
@@ -81,9 +80,8 @@ import com.mochyy.mochymusic.R
 import com.mochyy.mochymusic.constants.PauseSearchHistoryKey
 import com.mochyy.mochymusic.constants.ProfilePicUriKey
 import com.mochyy.mochymusic.db.entities.SearchHistory
-import com.mochyy.mochymusic.extensions.toMediaItem
 import com.mochyy.mochymusic.models.toMediaMetadata
-import com.mochyy.mochymusic.playback.queues.ListQueue
+import com.mochyy.mochymusic.extensions.toMediaItem
 import com.mochyy.mochymusic.playback.queues.YouTubeQueue
 import com.mochyy.mochymusic.ui.component.GlassState
 import com.mochyy.mochymusic.ui.component.glassRoot
@@ -134,22 +132,23 @@ fun SearchScreen(
     val playerConnection = LocalPlayerConnection.current
     val pauseSearchHistory by rememberPreference(PauseSearchHistoryKey, defaultValue = false)
     val offlineMode by rememberPreference(com.mochyy.mochymusic.constants.OfflineModeKey, defaultValue = false)
-    val catalogAvailable by com.mochyy.mochymusic.backend.CatalogBackend.isAvailable.collectAsState()
-    val homeProviderPref by rememberPreference(com.mochyy.mochymusic.constants.HomeSearchProviderKey, defaultValue = "")
-    val legacySpotifyPref by rememberPreference(com.mochyy.mochymusic.constants.SpotifyClientModeKey, defaultValue = false)
-    val svcVersion by com.mochyy.mochymusic.backend.ServiceIntegrationBackend.stateVersion.collectAsState()
-    val activeServiceName = remember(homeProviderPref, legacySpotifyPref, svcVersion) {
-        val id = homeProviderPref.ifBlank { if (legacySpotifyPref) com.mochyy.mochymusic.module.ServiceIds.SPOTIFY else "" }
-        id.takeIf { it.isNotBlank() && com.mochyy.mochymusic.backend.ServiceIntegrationBackend.isSignedIn(it) }
-            ?.let { com.mochyy.mochymusic.backend.ServiceIntegrationBackend.module(it)?.info?.name }
-    }
-    val localOnlySearch = offlineMode || (!catalogAvailable && activeServiceName == null)
     val profilePicStr by rememberPreference(ProfilePicUriKey, defaultValue = "")
 
     var query by rememberSaveable(stateSaver = TextFieldValue.Saver) {
         mutableStateOf(TextFieldValue())
     }
     var active by rememberSaveable { mutableStateOf(false) }
+    // the place to search picked on this page's start (null is YouTube Music)
+    var homeSource by rememberSaveable { mutableStateOf<String?>(null) }
+    var sourceSheet by rememberSaveable { mutableStateOf(false) }
+    var shazamOpen by remember { mutableStateOf(false) }
+    var historyOpen by rememberSaveable { mutableStateOf(false) }
+    val homeViewModel: SearchHomeViewModel = hiltViewModel()
+    val homeSources by homeViewModel.sources.collectAsState()
+    val recentSongs by homeViewModel.recentSongs.collectAsState()
+    val homeHistory by homeViewModel.history.collectAsState()
+    // a place that got switched off falls back to YouTube Music
+    val pickedSource = homeSource?.takeIf { id -> homeSources.any { it.id == id } }
 
     val suggestionViewModel: OnlineSearchSuggestionViewModel = hiltViewModel()
     val suggestionState by suggestionViewModel.viewState.collectAsState()
@@ -177,30 +176,26 @@ fun SearchScreen(
         { maxOf(collapse.value, activeProgress.value) }
     }
 
-    val commit: (String) -> Unit = remember(navController, pauseSearchHistory, localOnlySearch) {
+    val commit: (String) -> Unit = remember(navController, pauseSearchHistory, offlineMode, pickedSource) {
         { raw ->
             val text = raw.trim()
-            if (localOnlySearch && text.isNotEmpty()) {
-                // local-only mode: library matches stay on screen with zero online queries
+            if (offlineMode && text.isNotEmpty()) {
+                // offline: the library results above are the whole search; stay on them
                 focusManager.clearFocus()
             } else if (text.isNotEmpty()) {
                 focusManager.clearFocus()
                 active = false
                 when (val parsed = MediaUrlParser.parse(text)) {
-                    is MediaUrlParser.ParsedUrl.Track ->
+                    is MediaUrlParser.ParsedUrl.Video ->
                         playerConnection?.playQueue(YouTubeQueue.radio(parsed.id))
 
                     is MediaUrlParser.ParsedUrl.Artist ->
                         navController.navigate("artist/${parsed.id}")
 
-                    is MediaUrlParser.ParsedUrl.Album ->
-                        navController.navigate("album/${parsed.id}")
-
-                    is MediaUrlParser.ParsedUrl.Playlist ->
-                        navController.navigate("online_playlist/${parsed.id}")
-
-                    null ->
+                    null -> {
+                        SearchSourceHandoff.set(pickedSource)
                         navController.navigate(searchRoute(text))
+                    }
                 }
                 if (!pauseSearchHistory) {
                     coroutineScope.launch(Dispatchers.IO) {
@@ -217,16 +212,46 @@ fun SearchScreen(
         keyboardController?.hide()
     }
 
+    // voice search: the phone's own speech recognizer; what it hears is searched at once
+    val voiceContext = androidx.compose.ui.platform.LocalContext.current
+    val voiceLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        val said = result.data
+            ?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)
+            ?.firstOrNull()
+        if (result.resultCode == android.app.Activity.RESULT_OK && !said.isNullOrBlank()) {
+            query = TextFieldValue(said, TextRange(said.length))
+            commit(said)
+        }
+    }
+    val voicePrompt = stringResource(R.string.search_voice_prompt)
+    val voiceMissing = stringResource(R.string.search_voice_unavailable)
+    val startVoice: () -> Unit = {
+        val intent = android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(
+                android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM,
+            )
+            putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, voicePrompt)
+        }
+        try {
+            voiceLauncher.launch(intent)
+        } catch (_: android.content.ActivityNotFoundException) {
+            android.widget.Toast.makeText(voiceContext, voiceMissing, android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
+
     LaunchedEffect(active) {
         if (active) {
             runCatching { focusRequester.requestFocus() }
-            keyboardController?.show()
         } else {
             keyboardController?.hide()
         }
     }
 
-    // two taps on the search tab ask for the field, read from this page's own entry which the tab flags so other pages opening don't recompose the search page
+    // two taps on the Search tab ask for the field (requestSearchFocus). Read from this page's own
+    // entry, the one the tab flags, so other pages opening don't recompose the search page
     val backStackEntry = androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner.current
         as? androidx.navigation.NavBackStackEntry
     val focusAsked = remember(backStackEntry) {
@@ -272,7 +297,34 @@ fun SearchScreen(
                     SearchBrowseContent(
                         listState = browseListState,
                         navController = navController,
-                        activeServiceName = activeServiceName,
+                        home = HomeParts(
+                            sources = homeSources,
+                            selected = pickedSource,
+                            onSelect = { homeSource = it },
+                            recentSongs = recentSongs,
+                            onPlayRecent = { index ->
+                                playerConnection?.playQueue(
+                                    com.mochyy.mochymusic.playback.queues.ListQueue(
+                                        title = null,
+                                        items = recentSongs.map { it.toMediaItem() },
+                                        startIndex = index,
+                                    ),
+                                )
+                            },
+                            history = homeHistory,
+                            historyOpen = historyOpen,
+                            onToggleHistory = { historyOpen = !historyOpen },
+                            onClearHistory = {
+                                coroutineScope.launch(Dispatchers.IO) { database.query { clearSearchHistory() } }
+                            },
+                            onOpenHistory = { text ->
+                                query = TextFieldValue(text, TextRange(text.length))
+                                commit(text)
+                            },
+                            onDeleteHistory = { entry ->
+                                coroutineScope.launch(Dispatchers.IO) { database.query { delete(entry) } }
+                            },
+                        ),
                     )
                 }
             }
@@ -314,11 +366,7 @@ fun SearchScreen(
                 value = query,
                 onValueChange = { query = it },
                 onSearch = commit,
-                placeholder = if (activeServiceName != null) {
-                    stringResource(R.string.search_service_placeholder, activeServiceName)
-                } else {
-                    stringResource(R.string.search_tracks_placeholder)
-                },
+                placeholder = stringResource(R.string.search_tracks_placeholder),
                 focused = active,
                 leading = if (active) {
                     {
@@ -355,15 +403,57 @@ fun SearchScreen(
                         )
                     }
                 } else {
-                    null
+                    {
+                        Icon(
+                            painter = painterResource(R.drawable.mic),
+                            contentDescription = stringResource(R.string.search_voice),
+                            tint = SearchColors.Secondary,
+                            modifier = Modifier
+                                .size(22.dp)
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = RemoteFocus,
+                                    onClick = startVoice,
+                                ),
+                        )
+                    }
                 },
                 focusRequester = focusRequester,
                 onFocusChanged = { focused -> if (focused) active = true },
+                // the place to search and the song listener are round buttons beside the field
+                outside = {
+                    SearchSourcePill(
+                        current = (homeSources.firstOrNull { it.id == pickedSource } ?: homeSources.firstOrNull())?.choice?.takeIf { homeSources.size > 1 },
+                        onSource = { sourceSheet = true },
+                        onShazam = { shazamOpen = true },
+                    )
+                },
                 readOnlyClick = if (!active) {
                     { active = true }
                 } else {
                     null
                 },
+            )
+        }
+        if (sourceSheet && homeSources.size > 1) {
+            SearchSourceSheet(
+                choices = homeSources.map { it.choice },
+                selected = homeSources.indexOfFirst { it.id == pickedSource }.coerceAtLeast(0),
+                onSelect = { index ->
+                    sourceSheet = false
+                    homeSource = homeSources[index].id
+                },
+                onDismiss = { sourceSheet = false },
+            )
+        }
+        if (shazamOpen) {
+            ShazamSheet(
+                onSearch = { found ->
+                    shazamOpen = false
+                    query = TextFieldValue(found, TextRange(found.length))
+                    commit(found)
+                },
+                onDismiss = { shazamOpen = false },
             )
         }
     }
@@ -373,14 +463,15 @@ fun SearchScreen(
 private fun SearchBrowseContent(
     listState: LazyListState,
     navController: NavController,
+    // the start page's own parts (places, last tracks, history); null on the side pane, which keeps only the genres
+    home: HomeParts? = null,
     viewModel: MoodAndGenresViewModel = hiltViewModel(),
     // tiles in a row: two upright, three in the wider pane on its side
     columns: Int = 2,
     topPadding: Dp = searchTopBarHeight(withTitle = true),
-    activeServiceName: String? = null,
 ) {
     val sections by viewModel.moodAndGenres.collectAsState()
-    val catalogAvailable by com.mochyy.mochymusic.backend.CatalogBackend.isAvailable.collectAsState()
+    var genresOpen by rememberSaveable { mutableStateOf(false) }
     val bottomInset = LocalPlayerAwareWindowInsets.current
         .asPaddingValues()
         .calculateBottomPadding()
@@ -393,17 +484,9 @@ private fun SearchBrowseContent(
             bottom = bottomInset + 24.dp,
         ),
     ) {
+        if (home != null) homeItems(home)
         val list = sections
-        if (!catalogAvailable && activeServiceName == null) {
-            item(key = "byos_search_notice") {
-                com.mochyy.mochymusic.ui.screens.ByosOfflineBanner(
-                    onOpenModules = {
-                        navController.navigate(com.mochyy.mochymusic.ui.screens.settings.modules.ModulesRoute)
-                    },
-                    modifier = Modifier.padding(horizontal = SearchHorizontalPadding, vertical = 16.dp),
-                )
-            }
-        } else if (list == null) {
+        if (list == null) {
             item(key = "loading") {
                 Box(
                     modifier = Modifier.fillMaxWidth().height(220.dp),
@@ -412,21 +495,11 @@ private fun SearchBrowseContent(
                     SearchLoadingDots()
                 }
             }
-        } else if (list.isEmpty() && activeServiceName != null) {
-            item(key = "service_search_ready") {
-                Box(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = SearchHorizontalPadding, vertical = 48.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = stringResource(R.string.svc_integration_search_empty, activeServiceName),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = SearchColors.Secondary,
-                    )
-                }
-            }
         } else {
-            list.forEachIndexed { sectionIndex, section ->
+            // on the start page only the first six genres show until "more" is pressed
+            val limited = home != null && !genresOpen
+            val shownSections = if (limited) list.take(1) else list
+            shownSections.forEachIndexed { sectionIndex, section ->
                 item(key = "header_${sectionIndex}_${section.title}") {
                     SearchSectionHeader(
                         title = section.title,
@@ -434,7 +507,7 @@ private fun SearchBrowseContent(
                         ruleBelow = true,
                     )
                 }
-                val rows = section.items.chunked(columns)
+                val rows = (if (limited) section.items.take(HomeGenresShown) else section.items).chunked(columns)
                 itemsIndexed(
                     items = rows,
                     key = { rowIndex, _ -> "row_${sectionIndex}_$rowIndex" },
@@ -458,17 +531,9 @@ private fun SearchBrowseContent(
                                     coverKey(item.endpoint.browseId, item.endpoint.params)
                                 ].orEmpty(),
                                 onClick = {
-                                    if (item.endpoint.browseId.startsWith(com.mochyy.mochymusic.viewmodels.SERVICE_CATEGORY_PREFIX)) {
-                                        val categoryQuery = com.mochyy.mochymusic.viewmodels.parseServiceCategoryQuery(
-                                            item.endpoint.browseId,
-                                            item.title,
-                                        )
-                                        navController.navigate(searchRoute(categoryQuery))
-                                    } else {
-                                        navController.navigate(
-                                            "genre/${item.endpoint.browseId}?params=${item.endpoint.params}"
-                                        )
-                                    }
+                                    navController.navigate(
+                                        "genre/${item.endpoint.browseId}?params=${item.endpoint.params}"
+                                    )
                                 },
                                 modifier = Modifier.weight(1f),
                             )
@@ -478,6 +543,73 @@ private fun SearchBrowseContent(
                 }
                 item(key = "gap_${sectionIndex}") { Spacer(modifier = Modifier.height(22.dp)) }
             }
+            if (limited && (list.size > 1 || (list.firstOrNull()?.items?.size ?: 0) > HomeGenresShown)) {
+                item(key = "genres_more") { HomeMoreButton { genresOpen = true } }
+            }
+        }
+    }
+}
+
+/** everything the start page needs besides the genres */
+private class HomeParts(
+    val sources: List<HomeSource>,
+    val selected: String?,
+    val onSelect: (String?) -> Unit,
+    val recentSongs: List<com.mochyy.mochymusic.db.entities.Song>,
+    val onPlayRecent: (Int) -> Unit,
+    val history: List<SearchHistory>,
+    val historyOpen: Boolean,
+    val onToggleHistory: () -> Unit,
+    val onClearHistory: () -> Unit,
+    val onOpenHistory: (String) -> Unit,
+    val onDeleteHistory: (SearchHistory) -> Unit,
+)
+
+private fun androidx.compose.foundation.lazy.LazyListScope.homeItems(home: HomeParts) {
+    if (home.recentSongs.isNotEmpty()) {
+        item(key = "home_recent_header") {
+            SearchSectionHeader(title = stringResource(R.string.search_recently_played), ruleAbove = false)
+        }
+        item(key = "home_recent") {
+            HomeRecentTracks(home.recentSongs, home.onPlayRecent)
+            Spacer(Modifier.height(18.dp))
+        }
+    }
+    if (home.history.isNotEmpty()) {
+        item(key = "home_history_header") {
+            SearchSectionHeader(title = stringResource(R.string.search_history), ruleAbove = false)
+        }
+        items(home.history.take(HomeHistoryShown), key = { "home_history_${it.id}" }) { entry ->
+            SearchSimpleRow(
+                text = entry.query,
+                leadingIcon = R.drawable.history,
+                onClick = { home.onOpenHistory(entry.query) },
+                trailing = { RowGlyph(R.drawable.close) { home.onDeleteHistory(entry) } },
+            )
+        }
+        if (home.history.size > HomeHistoryShown) {
+            item(key = "home_history_rest") {
+                HomeExpandable(home.historyOpen) {
+                    Column {
+                        home.history.drop(HomeHistoryShown).forEach { entry ->
+                            SearchSimpleRow(
+                                text = entry.query,
+                                leadingIcon = R.drawable.history,
+                                onClick = { home.onOpenHistory(entry.query) },
+                                trailing = { RowGlyph(R.drawable.close) { home.onDeleteHistory(entry) } },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        item(key = "home_history_buttons") {
+            HomeHistoryButtons(
+                open = home.historyOpen,
+                canOpen = home.history.size > HomeHistoryShown,
+                onClear = home.onClearHistory,
+                onToggle = home.onToggleHistory,
+            )
         }
     }
 }
@@ -494,28 +626,7 @@ internal fun SearchActiveContent(
     topPadding: Dp = searchTopBarHeight(withTitle = false),
 ) {
     val playerConnection = LocalPlayerConnection.current
-    val database = LocalDatabase.current
-    val context = LocalContext.current
-    val coroutineScope = rememberCoroutineScope()
     val offlineMode by rememberPreference(com.mochyy.mochymusic.constants.OfflineModeKey, defaultValue = false)
-    // offline the matches are library songs: they play from the phone, a youtube radio can't find their files and stopped at the first pause
-    val playFromLibrary: (SongItem) -> Unit = { picked ->
-        coroutineScope.launch {
-            val ids = state.items.filterIsInstance<SongItem>().map { it.id }
-            val found = database.getSongsByIds(ids).associateBy { it.id }
-            val items = ids.mapNotNull { found[it]?.toMediaItem() }
-            val start = items.indexOfFirst { it.mediaId == picked.id }
-            if (start < 0) {
-                playerConnection?.playQueue(YouTubeQueue.radio(picked.toMediaMetadata()))
-            } else {
-                playerConnection?.playQueue(
-                    ListQueue(title = context.getString(R.string.queue_searched_songs), items = items, startIndex = start),
-                )
-            }
-        }
-    }
-    val catalogAvailable by com.mochyy.mochymusic.backend.CatalogBackend.isAvailable.collectAsState()
-    val localOnly = offlineMode || !catalogAvailable
     val bottomInset = LocalPlayerAwareWindowInsets.current
         .asPaddingValues()
         .calculateBottomPadding()
@@ -585,11 +696,9 @@ internal fun SearchActiveContent(
                         item = item,
                         onClick = {
                             when (item) {
-                                is SongItem -> if (offlineMode) {
-                                    playFromLibrary(item)
-                                } else {
-                                    playerConnection?.playQueue(YouTubeQueue.radio(item.toMediaMetadata()))
-                                }
+                                is SongItem -> playerConnection?.playQueue(
+                                    YouTubeQueue.radio(item.toMediaMetadata())
+                                )
 
                                 is AlbumItem -> navController.navigate("album/${item.id}")
                                 is ArtistItem -> navController.navigate("artist/${item.id}")
@@ -606,8 +715,8 @@ internal fun SearchActiveContent(
                         modifier = Modifier.fillMaxWidth().height(180.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        // offline or without a catalog pack, nothing online is coming back
-                        if (localOnly) {
+                        // offline there's nothing on its way: the library just has no match
+                        if (offlineMode) {
                             Text(
                                 text = stringResource(R.string.search_offline_no_matches),
                                 color = SearchColors.Secondary,

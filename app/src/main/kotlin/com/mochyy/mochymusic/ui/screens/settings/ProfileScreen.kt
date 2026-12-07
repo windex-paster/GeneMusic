@@ -1,8 +1,14 @@
-// the mochy page, a dark header holds the profile id card over a dot grid with a giant mochy column sliding up the right edge, pull the header down and it fills the screen and the card flips to a scratch off barcode that opens the month's recap, and below are listening time, version and settings
+// ProfileScreen.kt
+//
+// The Mochy page. A dark header holds the profile ID card over a dot grid, with a giant MOCHY
+// column sliding up the right edge. Pull the header down and it fills the screen, the card flips to
+// a scratch-off barcode, and scratching it opens the month's recap (ui/screens/recap) - which hands
+// back to this header when it's done. Below: listening time (into Stats), version, settings.
 
 package com.mochyy.mochymusic.ui.screens.settings
 
 import com.mochyy.mochymusic.ui.component.BlurEffectCache
+import com.mochyy.mochymusic.ui.component.bottomClearance
 import com.mochyy.mochymusic.ui.component.rememberDeviceTilt
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
@@ -25,7 +31,6 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -51,6 +56,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -80,12 +87,12 @@ import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.Outline
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -94,7 +101,6 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onPlaced
@@ -115,16 +121,14 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavController
 import com.mochyy.mochymusic.BuildConfig
+import com.mochyy.mochymusic.ui.screens.devices.showDeviceIntegration
 import com.mochyy.mochymusic.LocalAppContentObscured
 import com.mochyy.mochymusic.LocalDatabase
 import com.mochyy.mochymusic.R
@@ -142,8 +146,6 @@ import com.mochyy.mochymusic.ui.component.ProgressiveGlassBackground
 import com.mochyy.mochymusic.ui.component.glassRoot
 import com.mochyy.mochymusic.ui.screens.profile.ProfileMorphHost
 import com.mochyy.mochymusic.ui.screens.profile.rememberProfileMorphState
-import com.mochyy.mochymusic.ui.screens.profiles.CardLook
-import com.mochyy.mochymusic.ui.screens.profiles.LocalProfileSheet
 import com.mochyy.mochymusic.ui.screens.profile.zoomsAwayFor
 import com.mochyy.mochymusic.ui.screens.recap.DateLong
 import com.mochyy.mochymusic.ui.screens.recap.Emphasized
@@ -180,9 +182,7 @@ import com.mochyy.mochymusic.ui.screens.update.UpdateHeadline
 import com.mochyy.mochymusic.ui.screens.update.rememberUpdateState
 import com.mochyy.mochymusic.ui.screens.update.showAboutSheet
 import com.mochyy.mochymusic.ui.screens.update.showUpdateSheet
-import com.mochyy.mochymusic.ui.theme.CircleShape
 import com.mochyy.mochymusic.ui.theme.InterFontFamily
-import com.mochyy.mochymusic.ui.theme.RoundedCornerShape
 import com.mochyy.mochymusic.ui.utils.stableSystemBars
 import com.mochyy.mochymusic.utils.rememberPreference
 import com.mochyy.mochymusic.viewmodels.UserProfileViewModel
@@ -232,7 +232,16 @@ private object MochyGreeting {
 /** Where the header is in its pull-down / scratch / recap life. */
 private enum class HeaderStage { Collapsed, Pulling, Expanding, Expanded, Scanning, Invalid, Story }
 
-private val PageCard = Color(0xFF0F0F0F)
+// the header turns light with the app; pulled all the way open it still becomes the dark recap story
+private val PageHeader get() = if (com.mochyy.mochymusic.ui.theme.AppPalette.dark) HeaderGrey else Color(0xFFEDEDF1)
+private val PageHeaderDots get() = if (com.mochyy.mochymusic.ui.theme.AppPalette.dark) HeaderDots else Color(0xFFD2D2D8)
+private val PageHeaderText get() = if (com.mochyy.mochymusic.ui.theme.AppPalette.dark) HeaderText else Color(0xFFE1E1E6)
+
+// the ID card's outline, and on the light header a soft shadow under it, so the card stands off the page
+private val CardEdge get() = if (com.mochyy.mochymusic.ui.theme.AppPalette.dark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.12f)
+private val CardShape = RoundedCornerShape(22.dp)
+
+private val PageCard get() = if (com.mochyy.mochymusic.ui.theme.AppPalette.dark) Color(0xFF0F0F0F) else Color(0xFFF2F2F5)
 
 @Composable
 fun ProfileScreen(navController: NavController) {
@@ -258,7 +267,6 @@ fun ProfileScreen(navController: NavController) {
 
     // the profile page that opens out of the card (ui/screens/profile)
     val profile = rememberProfileMorphState()
-    val profileSheet = LocalProfileSheet.current
     val cardPress = remember { MutableInteractionSource() }
     val cardPressed by cardPress.collectIsPressedAsState()
     val profileViewModel: UserProfileViewModel = hiltViewModel()
@@ -284,13 +292,6 @@ fun ProfileScreen(navController: NavController) {
     val joinedDate = if (joinedEpochDay >= 0L) LocalDate.ofEpochDay(joinedEpochDay) else LocalDate.now()
     val joinedText = stringResource(R.string.profile_joined_at, joinedDate.format(DateLong))
     val photo: Any? = profilePicUri.takeIf { it.isNotBlank() }?.let { if (it.contains("://")) it else "file://$it" }
-
-    // keep the morphing card's look current if Edit Profile changes the active profile while the sheet is open
-    LaunchedEffect(profileSheet.isOpen, accountName, photo, cardNumber, joinedText) {
-        if (profileSheet.isOpen) {
-            profileSheet.updateLook(CardLook(accountName, photo, cardNumber, joinedText))
-        }
-    }
 
     // ---- header state -------------------------------------------------------------------------
     var stage by remember { mutableStateOf(HeaderStage.Collapsed) }
@@ -320,7 +321,7 @@ fun ProfileScreen(navController: NavController) {
     val time = rememberRecapTime(running = !storyCovering, held = { profile.holdsPage || obscured.value })
     val measurer = rememberTextMeasurer()
     val giant = remember {
-        GiantTextState("MOCHY", filledRows = 0..0).apply { color = { lerp(HeaderText, StoryTextDark, expand) } }
+        GiantTextState("MOCHY", filledRows = 0..0).apply { color = { lerp(PageHeaderText, StoryTextDark, expand) } }
     }
 
     // whether there's a recap waiting, so the pull hint can say so now and then
@@ -458,11 +459,11 @@ fun ProfileScreen(navController: NavController) {
     val bottomBarInset = LocalPlayerAwareWindowInsets.current.asPaddingValues().calculateBottomPadding()
 
     // the Mochy page, and over it the profile page when the card has been tapped
-    Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
+    Box(modifier = Modifier.fillMaxSize().background(com.mochyy.mochymusic.ui.theme.AppPalette.page)) {
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black)
+                .background(com.mochyy.mochymusic.ui.theme.AppPalette.page)
                 .onGloballyPositioned { rootOnScreen = it.positionOnScreen() }
                 .pointerInput(Unit) {
                     // a new touch is "in the header" only if the header itself says so (it sees it next)
@@ -476,7 +477,8 @@ fun ProfileScreen(navController: NavController) {
         ) {
             val viewportH = constraints.maxHeight.toFloat()
             val inset = with(density) { HomeContentInset.toPx() }
-            // on its side the header is the left pane with the card as big as fits between the logo and the bottom bar, and upright on a tablet the id card stops at 380dp instead of stretching across the screen
+            // on its side the header is the left pane, the card as big as fits between the logo and the bottom bar
+            // upright on a tablet the id card stops at 380dp instead of stretching across the screen
             val maxCardW = with(density) { 380.dp.toPx() }
             val paneW = if (landscape) constraints.maxWidth * LandscapePaneShare else constraints.maxWidth.toFloat()
             val landscapeTop = topPx + with(density) { LandscapeCardTop.toPx() }
@@ -585,9 +587,9 @@ fun ProfileScreen(navController: NavController) {
                                 }
                             }
                             .then(if (landscape) Modifier.clipEndRounded(cornerPx) else Modifier.clipBottomRounded { cornerPx * (1f - expand) })
-                            .drawBehind { drawRect(lerp(HeaderGrey, StoryDark, expand)) }
+                            .drawBehind { drawRect(lerp(PageHeader, StoryDark, expand)) }
                             .giantText(giant, time, measurer, centerY = { windowHeight / 2f - rootOnScreen.y })
-                            .recapDots(color = { lerp(HeaderDots, StoryDots, expand) }),
+                            .recapDots(color = { lerp(PageHeaderDots, StoryDots, expand) }),
                     ) {
                         // greeting (in the header; its scrolled-away twin lives in the top bar); on its side it heads the cards at the right
                         if (!landscape) Text(
@@ -606,11 +608,6 @@ fun ProfileScreen(navController: NavController) {
                         // the card: tilts with the finger, drifts a little on its own, flips to the barcode
                         val showBack by remember { derivedStateOf { flip.value >= 0.5f } }
                         val coatingGone by remember(scratch) { derivedStateOf { scratch.dissolve.value >= 1f } }
-                        val cardPressScale by animateFloatAsState(
-                            targetValue = if (cardPressed && stage == HeaderStage.Collapsed && !profileSheet.isOpen && !profile.isActive) 0.965f else 1f,
-                            animationSpec = spring(dampingRatio = 0.72f, stiffness = 500f),
-                            label = "idCardPressScale",
-                        )
                         Box(
                             modifier = Modifier
                                 .then(
@@ -634,7 +631,8 @@ fun ProfileScreen(navController: NavController) {
                                     cardOnScreen = Rect(p, Size(coords.size.width.toFloat(), coords.size.height.toFloat()))
                                 }
                                 .graphicsLayer {
-                                    // under the profile page the card holds still so no frames are spent for nobody, and it eases back into leaning as the page closes over it again
+                                    // under the profile page the card holds still (no frames for nobody),
+                                    // and it eases back into leaning as the page closes over it again
                                     val follow = profile.cardFollow.value
                                     var leanX = profile.heldTiltX
                                     var leanY = profile.heldTiltY
@@ -651,37 +649,21 @@ fun ProfileScreen(navController: NavController) {
                                     }
                                     rotationX = leanX
                                     rotationY = leanY
-                                    scaleX = cardPressScale
-                                    scaleY = cardPressScale
                                     // the profile page's flying copies lean the same way when they take off or land
                                     profile.cardTiltX = leanX
                                     profile.cardTiltY = leanY
                                     cameraDistance = 14f * this.density
-                                    // while the profile sheet is up its copy of the card is the one on screen
-                                    alpha = if (cardHidden || profileSheet.isOpen) 0f else 1f
+                                    alpha = if (cardHidden) 0f else 1f
+                                    // lifted off the light header; on the dark one a shadow wouldn't show
+                                    shadowElevation = if (com.mochyy.mochymusic.ui.theme.AppPalette.dark || cardHidden) 0f else 16.dp.toPx()
+                                    shape = CardShape
+                                    clip = false
+                                    ambientShadowColor = Color.Black
+                                    spotShadowColor = Color.Black
                                 }
-                                .combinedClickable(
-                                    enabled = stage == HeaderStage.Collapsed,
-                                    interactionSource = cardPress,
-                                    indication = RemoteFocus,
-                                    // holding the card morphs it into the profile sheet, to switch or manage profiles
-                                    onLongClick = {
-                                        if (expand > 0f) return@combinedClickable
-                                        val slot = profile.cardSlot?.takeIf { it.isAttached } ?: return@combinedClickable
-                                        val from = Rect(slot.positionInRoot(), slot.size.toSize())
-                                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        profileSheet.open(
-                                            popup = zoomOutState,
-                                            from = from,
-                                            look = CardLook(accountName, photo, cardNumber, joinedText),
-                                            tiltX = profile.cardTiltX,
-                                            tiltY = profile.cardTiltY,
-                                            pressScale = cardPressScale,
-                                            anchors = profile.card,
-                                        )
-                                    },
-                                ) {
-                                    if (expand > 0f) return@combinedClickable
+                                .border(1.dp, CardEdge, CardShape)
+                                .clickable(enabled = stage == HeaderStage.Collapsed, interactionSource = cardPress, indication = RemoteFocus) {
+                                    if (expand > 0f) return@clickable
                                     haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
                                     profile.open()
                                 },
@@ -695,9 +677,12 @@ fun ProfileScreen(navController: NavController) {
                                     showIdCardOf = true,
                                     anchors = profile.card,
                                     partsAlpha = { if (profile.coversCard) 0f else 1f },
-                                    marqueeRunning = { !profile.holdsPage && !profileSheet.isOpen && !obscured.value },
+                                    marqueeRunning = { !profile.holdsPage },
                                     showEditHint = true,
-                                    pressed = { cardPressed && stage == HeaderStage.Collapsed && !profileSheet.isOpen },
+                                    pressed = { cardPressed && stage == HeaderStage.Collapsed },
+                                    footer = { unit ->
+                                        CardListeningLine(totalListeningMs, unit) { navController.navigate("stats") }
+                                    },
                                 )
                             } else {
                                 val range = (recap as? RecapAvailability.Ready)?.stats?.range
@@ -711,13 +696,13 @@ fun ProfileScreen(navController: NavController) {
                                     scan = { scan.value },
                                     verdict = { verdict },
                                     onScratchProgress = { if (it >= 0.55f) onScratched() },
-                                    marqueeRunning = { !profile.holdsPage && !obscured.value },
                                     modifier = Modifier.graphicsLayer { rotationY = 180f },
                                 )
                             }
                         }
 
-                        // pull hint, a chevron that turns into words now and then when a recap is waiting, and on its side there's nothing to pull so a tap turns the phone upright and opens the recap
+                        // pull hint: a chevron that, with a recap waiting, turns into words now and then; on its side
+                        // there's nothing to pull, so a tap turns the phone upright and opens the recap
                         Box(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
@@ -741,7 +726,7 @@ fun ProfileScreen(navController: NavController) {
                             Icon(
                                 painter = painterResource(R.drawable.expand_more),
                                 contentDescription = stringResource(R.string.profile_pull_down_cd),
-                                tint = Color.White.copy(alpha = 0.35f),
+                                tint = com.mochyy.mochymusic.ui.theme.AppPalette.ink.copy(alpha = 0.35f),
                                 modifier = Modifier
                                     .size(30.dp)
                                     .graphicsLayer {
@@ -755,7 +740,7 @@ fun ProfileScreen(navController: NavController) {
                             if (recapWaiting) {
                                 Text(
                                     text = if (landscape) stringResource(R.string.recap_tap_hint) else stringResource(R.string.profile_swipe_down_hint),
-                                    style = MonoSmall.copy(color = Color.White.copy(alpha = 0.6f)),
+                                    style = MonoSmall.copy(color = com.mochyy.mochymusic.ui.theme.AppPalette.ink.copy(alpha = 0.6f)),
                                     maxLines = 1,
                                     modifier = Modifier.graphicsLayer {
                                         val w = hintWords.value
@@ -791,12 +776,12 @@ fun ProfileScreen(navController: NavController) {
                             if (invalid) {
                                 Text(
                                     text = (recap as? RecapAvailability.NotYet)?.comeBackText?.invoke(context).orEmpty(),
-                                    style = PageTitle.copy(fontSize = 14.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, color = Color.White.copy(alpha = 0.6f)),
+                                    style = PageTitle.copy(fontSize = 14.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, color = com.mochyy.mochymusic.ui.theme.AppPalette.ink.copy(alpha = 0.6f)),
                                     modifier = Modifier.padding(top = 6.dp),
                                 )
                                 Text(
                                     text = stringResource(R.string.profile_swipe_up_to_close),
-                                    style = MonoSmall.copy(color = Color.White.copy(alpha = 0.35f)),
+                                    style = MonoSmall.copy(color = com.mochyy.mochymusic.ui.theme.AppPalette.ink.copy(alpha = 0.35f)),
                                     modifier = Modifier.padding(top = 26.dp),
                                 )
                             }
@@ -824,33 +809,23 @@ fun ProfileScreen(navController: NavController) {
                                 modifier = Modifier.graphicsLayer { alpha = 1f - collapseProgress },
                             )
                         }
-                        Spacer(Modifier.height(24.dp))
-                        ListeningTimeCard(totalListeningMs, onViewStats = { navController.navigate("stats") })
-                        Spacer(Modifier.height(16.dp))
-                        val openDevSpace: (Int) -> Unit = { personIndex ->
-                            zoomOutState.dismissAll()
-                            navController.navigate("developer_space?person=$personIndex")
-                        }
-                        val hasUpdate = updateState is com.mochyy.mochymusic.core.updater.UpdateState.Available
-                        VersionCard(
-                            updateHeadline = if (hasUpdate) UpdateHeadline else null,
-                            onCardClick = { zoomOutState.showUpdateSheet(updateState, onOpenDevSpace = openDevSpace) },
-                            onPillClick = {
-                                if (hasUpdate) {
-                                    zoomOutState.showUpdateSheet(updateState, onOpenDevSpace = openDevSpace)
+                        // the listening time now sits on the ID card itself
+                        Spacer(Modifier.height(28.dp))
+                        // the settings sit right here, so there is no plate to open them
+                        val profileSheets = com.mochyy.mochymusic.ui.component.LocalZoomOutOverlayState.current
+                        val profileDevices = com.mochyy.mochymusic.ui.screens.devices.rememberDevicesLink()
+                        SettingsSections(
+                            navController = navController,
+                            open = { route ->
+                                if (route == com.mochyy.mochymusic.ui.screens.devices.DeviceIntegrationRoute) {
+                                    profileSheets.showDeviceIntegration(profileDevices)
                                 } else {
-                                    zoomOutState.showAboutSheet(onOpenDevSpace = openDevSpace)
+                                    navController.navigate(route)
                                 }
                             },
+                            horizontalPadding = 0.dp,
                         )
-                        Spacer(Modifier.height(16.dp))
-                        DeveloperCard(onClick = { navController.navigate("developer_space") })
-                        Spacer(Modifier.height(16.dp))
-                        DiscordCard(onClick = { context.openDevUrl(DiscordUrl) })
-                        Spacer(Modifier.height(28.dp))
-                        Text(stringResource(R.string.profile_settings_title), style = PageTitle.copy(fontSize = 15.sp), modifier = Modifier.padding(start = 2.dp, bottom = 10.dp))
-                        OpenSettingsRow(onClick = { navController.navigate("mochy_settings") })
-                        Spacer(Modifier.height(180.dp))
+                        Spacer(Modifier.height(bottomClearance()))
                     }
                     },
                 )
@@ -868,7 +843,7 @@ fun ProfileScreen(navController: NavController) {
                     ProgressiveGlassBackground(
                         state = glassState,
                         maxBlurRadius = { 55f * collapseProgress },
-                        foundationColor = Color.Black.copy(alpha = 0.55f),
+                        foundationColor = com.mochyy.mochymusic.ui.theme.AppPalette.page.copy(alpha = 0.55f),
                         direction = BlurDirection.BottomToTop,
                         steps = 3,
                         modifier = Modifier
@@ -882,10 +857,10 @@ fun ProfileScreen(navController: NavController) {
                             .drawWithCache {
                                 val fade = if (progressiveBar) {
                                     Brush.verticalGradient(
-                                        listOf(Color.Black, Color.Black.copy(alpha = 0.85f), Color.Transparent),
+                                        listOf(com.mochyy.mochymusic.ui.theme.AppPalette.page, com.mochyy.mochymusic.ui.theme.AppPalette.page.copy(alpha = 0.85f), Color.Transparent),
                                     )
                                 } else {
-                                    androidx.compose.ui.graphics.SolidColor(Color.Black.copy(alpha = com.mochyy.mochymusic.ui.component.FlatBarScrimAlpha))
+                                    androidx.compose.ui.graphics.SolidColor(com.mochyy.mochymusic.ui.theme.AppPalette.page.copy(alpha = com.mochyy.mochymusic.ui.component.FlatBarScrimAlpha))
                                 }
                                 onDrawBehind {
                                     drawRect(brush = fade, alpha = collapseProgress)
@@ -897,9 +872,9 @@ fun ProfileScreen(navController: NavController) {
 
             // ---- logo, and the greeting sliding into the bar beside it ----
             Icon(
-                painter = painterResource(R.drawable.ic_mochy_mark),
-                contentDescription = "Mochy",
-                tint = Color.White,
+                painter = com.mochyy.mochymusic.ui.component.geneMarkPainter(),
+                contentDescription = "Gene",
+                tint = androidx.compose.ui.graphics.Color.Unspecified,
                 modifier = Modifier
                     .padding(start = HomeContentInset, top = statusBarTop + TopBarLogoTop)
                     .size(width = 31.dp, height = 34.dp)
@@ -940,39 +915,35 @@ fun ProfileScreen(navController: NavController) {
 
     story?.let { (data, anchors) ->
         val payload = recapBarcodePayload(data.stats.range)
-        val caption = recapBarcodeCaption(payload, cardNumber)
-        val handleCovered: () -> Unit = {
-            // hidden under the story: reset to the collapsed header, card and content tucked away
-            storyCovering = true
-            expandJob?.cancel()
-            expand = 0f
-            cardHidden = true
-            scope.launch {
-                flip.snapTo(0f)
-                scan.snapTo(0f)
-                contentIn.snapTo(0f)
-                scrollState.scrollTo(0)
-            }
-            scratchKey++
-            verdict = null
-        }
-        val handleReturned: () -> Unit = {
-            cardHidden = false
-            storyCovering = false
-            stage = HeaderStage.Collapsed
-        }
-        val handleClosed: () -> Unit = {
-            story = null
-            scope.launch { contentIn.go(1f, 900, Emphasized) }
-        }
         RecapStoryHost(
             data = data,
             anchors = anchors,
             payload = payload,
-            caption = caption,
-            onCovered = handleCovered,
-            onReturned = handleReturned,
-            onClosed = handleClosed,
+            caption = recapBarcodeCaption(payload, cardNumber),
+            onCovered = {
+                // hidden under the story: reset to the collapsed header, card and content tucked away
+                storyCovering = true
+                expandJob?.cancel()
+                expand = 0f
+                cardHidden = true
+                scope.launch {
+                    flip.snapTo(0f)
+                    scan.snapTo(0f)
+                    contentIn.snapTo(0f)
+                    scrollState.scrollTo(0)
+                }
+                scratchKey++
+                verdict = null
+            },
+            onReturned = {
+                cardHidden = false
+                storyCovering = false
+                stage = HeaderStage.Collapsed
+            },
+            onClosed = {
+                story = null
+                scope.launch { contentIn.go(1f, 900, Emphasized) }
+            },
         )
     }
 }
@@ -1007,16 +978,17 @@ private fun ProfilePageLayout(
 }
 
 // the header pane on its side: rounded on the side that faces the cards
-private fun Modifier.clipEndRounded(radius: Float): Modifier = graphicsLayer {
-    clip = true
-    shape = OverhangRoundedShape(radius, overhangStart = true)
-}
-
-// a whole rounded rect hanging past the edge that stays square: the gpu clips that directly, where a path clip got rasterised on the cpu every frame the giant words moved
-private data class OverhangRoundedShape(val radius: Float, val overhangStart: Boolean) : Shape {
-    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline =
-        if (overhangStart) Outline.Rounded(RoundRect(-radius, 0f, size.width, size.height, CornerRadius(radius)))
-        else Outline.Rounded(RoundRect(0f, -radius, size.width, size.height, CornerRadius(radius)))
+private fun Modifier.clipEndRounded(radius: Float): Modifier = drawWithCache {
+    val path = Path().apply {
+        addRoundRect(
+            RoundRect(
+                rect = Rect(0f, 0f, size.width, size.height),
+                topRight = CornerRadius(radius),
+                bottomRight = CornerRadius(radius),
+            ),
+        )
+    }
+    onDrawWithContent { clipPath(path) { this@onDrawWithContent.drawContent() } }
 }
 
 /** The logo's top below the status bar: Settings and Library centre a 32dp mark in a 62dp block 18dp down. */
@@ -1029,16 +1001,31 @@ private val CardPadding = PaddingValues(horizontal = 20.dp, vertical = 20.dp)
 private fun collapsedHeaderPx(top: Float, cardH: Float, density: Float): Float = top + CardTopDp * density + cardH + 49f * density
 
 /** Clips to the bounds with only the bottom corners rounded, by a radius that can change every frame. */
-private fun Modifier.clipBottomRounded(radius: () -> Float): Modifier = graphicsLayer {
-    val r = radius()
-    clip = r > 0.5f
-    if (clip) shape = OverhangRoundedShape(r, overhangStart = false)
+private fun Modifier.clipBottomRounded(radius: () -> Float): Modifier = drawWithCache {
+    val path = Path()
+    onDrawWithContent {
+        val r = radius()
+        if (r <= 0.5f) {
+            drawContent()
+            return@onDrawWithContent
+        }
+        path.reset()
+        path.addRoundRect(
+            RoundRect(
+                rect = Rect(0f, 0f, size.width, size.height),
+                bottomLeft = CornerRadius(r),
+                bottomRight = CornerRadius(r),
+            ),
+        )
+        clipPath(path) { this@onDrawWithContent.drawContent() }
+    }
 }
 
 private val PageTitleCache = com.mochyy.mochymusic.ui.theme.headingTextStyle(
     TextStyle(fontWeight = FontWeight.Bold, fontSize = 23.sp, letterSpacing = (-0.6).sp, color = Color.White),
 )
-private val PageTitle: TextStyle get() = PageTitleCache.current()
+// the ink is read each time, so the title turns over with the theme
+private val PageTitle: TextStyle get() = PageTitleCache.current().copy(color = com.mochyy.mochymusic.ui.theme.AppPalette.ink)
 
 private val MonoSmall = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 13.sp)
 
@@ -1056,7 +1043,8 @@ private fun ListeningTimeCard(totalMs: Long, onViewStats: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(22.dp))
+            // sits right under the ID card as one piece with it: small top corners, round bottom ones
+            .clip(RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp, bottomStart = 22.dp, bottomEnd = 22.dp))
             .background(PageCard)
             .clickable(onClick = onViewStats)
             .padding(CardPadding),
@@ -1071,7 +1059,7 @@ private fun ListeningTimeCard(totalMs: Long, onViewStats: () -> Unit) {
                         .padding(horizontal = (14 * k).dp)
                         .width(1.dp)
                         .height((34 * k).dp)
-                        .background(Color.White.copy(alpha = 0.4f)),
+                        .background(com.mochyy.mochymusic.ui.theme.AppPalette.ink.copy(alpha = 0.4f)),
                 )
                 TimeValue((totalMinutes % 60).toString(), stringResource(R.string.profile_unit_minute_short), k)
                 Spacer(Modifier.width(10.dp))
@@ -1083,7 +1071,7 @@ private fun ListeningTimeCard(totalMs: Long, onViewStats: () -> Unit) {
             }
         }
         Spacer(Modifier.height(14.dp))
-        Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFF474747)))
+        Box(Modifier.fillMaxWidth().height(1.dp).background(com.mochyy.mochymusic.ui.theme.AppPalette.ink.copy(alpha = 0.15f)))
         Spacer(Modifier.height(12.dp))
         Text(
             stringResource(R.string.profile_view_stats),
@@ -1100,12 +1088,12 @@ private fun TimeValue(value: String, unit: String, k: Float) {
             fontSize = figureSp(44f * k),
             fontWeight = FontWeight.Bold,
             fontFamily = InterFontFamily,
-            color = Color.White,
+            color = com.mochyy.mochymusic.ui.theme.AppPalette.ink,
             letterSpacing = (-2).sp,
         )
         Text(
             unit,
-            style = TextStyle(fontFamily = InterFontFamily, fontWeight = FontWeight.Bold, fontSize = figureSp(18f * k), color = Color.White),
+            style = TextStyle(fontFamily = InterFontFamily, fontWeight = FontWeight.Bold, fontSize = figureSp(18f * k), color = com.mochyy.mochymusic.ui.theme.AppPalette.ink),
             modifier = Modifier.padding(start = 1.dp, bottom = (6 * k).dp),
         )
     }
@@ -1133,7 +1121,7 @@ private fun VersionCard(
                 Text(
                     // "7.1.1 build#1093" -> "7.1.1"
                     BuildConfig.VERSION_NAME.substringBefore(' '),
-                    style = TextStyle(fontFamily = InterFontFamily, fontWeight = FontWeight.Bold, fontSize = figureSp(44f * k), letterSpacing = (-2).sp, color = Color.White),
+                    style = TextStyle(fontFamily = InterFontFamily, fontWeight = FontWeight.Bold, fontSize = figureSp(44f * k), letterSpacing = (-2).sp, color = com.mochyy.mochymusic.ui.theme.AppPalette.ink),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -1147,7 +1135,11 @@ private fun VersionCard(
     }
 }
 
-// the version card's capsule says about app or the update label once one is out, the swap pops with the capsule squashing and springing back while the new word grows in on a bounce and the width springs to fit
+/**
+ * The version card's capsule: "About app", or stringResource(R.string.profile_capsule_update) once one is out. The swap pops - the
+ * capsule squashes and springs back past its size while the new word grows in on a bounce and
+ * the width springs to fit it.
+ */
 @Composable
 private fun VersionCapsule(update: Boolean, onAbout: () -> Unit) {
     val shown = if (update) stringResource(R.string.profile_capsule_update) else stringResource(R.string.profile_capsule_about)
@@ -1173,7 +1165,7 @@ private fun VersionCapsule(update: Boolean, onAbout: () -> Unit) {
                 scaleY = pop.value
             }
             .clip(CircleShape)
-            .background(Color(0xFF4D4D4D))
+            .background(if (com.mochyy.mochymusic.ui.theme.AppPalette.dark) Color(0xFF4D4D4D) else Color(0xFFDADADF))
             .clickable(onClick = onAbout)
             .padding(horizontal = 16.dp, vertical = 8.dp),
     ) {
@@ -1203,7 +1195,7 @@ private fun VersionCapsule(update: Boolean, onAbout: () -> Unit) {
         ) { label ->
             Text(
                 label,
-                style = TextStyle(fontFamily = InterFontFamily, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = Color.White),
+                style = TextStyle(fontFamily = InterFontFamily, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = com.mochyy.mochymusic.ui.theme.AppPalette.ink),
                 maxLines = 1,
                 softWrap = false,
             )
@@ -1277,7 +1269,7 @@ private fun DiscordCard(onClick: () -> Unit) {
         Spacer(Modifier.width(12.dp))
         Text(
             stringResource(R.string.profile_join_discord),
-            style = TextStyle(fontFamily = InterFontFamily, fontWeight = FontWeight.Bold, fontSize = 15.sp, letterSpacing = (-0.6).sp, color = Color.White),
+            style = TextStyle(fontFamily = InterFontFamily, fontWeight = FontWeight.Bold, fontSize = 15.sp, letterSpacing = (-0.6).sp, color = com.mochyy.mochymusic.ui.theme.AppPalette.ink),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
@@ -1308,5 +1300,33 @@ private fun OpenSettingsRow(onClick: () -> Unit) {
             Icon(painterResource(R.drawable.settings), contentDescription = null, tint = Color(0xFF232323), modifier = Modifier.size(18.dp))
         }
         Text(stringResource(R.string.profile_open_settings), style = PageTitle.copy(fontSize = 17.sp, fontWeight = FontWeight.SemiBold))
+    }
+}
+
+
+/** "9h 5m  Total listening time" and "View Stats >" in one line along the bottom of the ID card; [unit] is the card's scale */
+@Composable
+private fun CardListeningLine(totalMs: Long, unit: androidx.compose.ui.unit.Dp, onViewStats: () -> Unit) {
+    val totalMinutes = (totalMs / 60_000L).coerceAtLeast(0L)
+    val text = "${totalMinutes / 60}${stringResource(R.string.profile_unit_hour_short)} ${totalMinutes % 60}${stringResource(R.string.profile_unit_minute_short)}"
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+        Text(
+            text = text,
+            style = TextStyle(fontFamily = InterFontFamily, fontWeight = FontWeight.Bold, fontSize = (unit.value * 12f).sp, color = Color.White),
+        )
+        Spacer(Modifier.width(unit * 6f))
+        Text(
+            text = stringResource(R.string.profile_total_listening_time),
+            style = TextStyle(fontFamily = FontFamily.Monospace, fontSize = (unit.value * 8.5f).sp, color = Color(0xFFB5B5B5)),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            text = stringResource(R.string.profile_view_stats),
+            style = TextStyle(fontFamily = InterFontFamily, fontWeight = FontWeight.SemiBold, fontSize = (unit.value * 9.5f).sp, color = Color(0xFFB5B5B5)),
+            maxLines = 1,
+            modifier = Modifier.clickable(onClick = onViewStats).padding(start = unit * 6f),
+        )
     }
 }

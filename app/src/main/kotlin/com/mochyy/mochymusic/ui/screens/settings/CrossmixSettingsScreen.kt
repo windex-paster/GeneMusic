@@ -29,6 +29,7 @@ import com.mochyy.mochymusic.constants.CrossmixStyleKey
 import com.mochyy.mochymusic.constants.CrossmixTempoMatch
 import com.mochyy.mochymusic.constants.CrossmixTempoMatchKey
 import com.mochyy.mochymusic.constants.CrossmixTestToolsKey
+import com.mochyy.mochymusic.constants.HideSettingsDescriptionsKey
 import com.mochyy.mochymusic.constants.DefaultTransitionMode
 import com.mochyy.mochymusic.constants.CrossmixAlwaysMixKey
 import com.mochyy.mochymusic.crossmix.CrossmixStyle
@@ -73,6 +74,7 @@ fun CrossmixSettingsScreen(navController: NavController) {
         defaultValue = true,
     )
     val (testTools, _) = rememberPreference(CrossmixTestToolsKey, defaultValue = false)
+    val (hideDescriptions) = rememberPreference(HideSettingsDescriptionsKey, defaultValue = true)
 
     // people upgrading from the old crossfade switch land on the equivalent manual mode
     val selectedMode = if (storedMode == CrossmixMode.OFF && crossfadeEnabled) CrossmixMode.MANUAL_CROSSFADE else storedMode
@@ -100,6 +102,7 @@ fun CrossmixSettingsScreen(navController: NavController) {
         LabCard(padding = 10.dp) {
             LabToggleRow(
                 title = stringResource(R.string.transition_off),
+                subtitle = stringResource(R.string.transition_off_desc),
                 checked = selectedMode == CrossmixMode.OFF,
                 // turning "off" off brings back the everyday mix
                 onCheckedChange = { selectMode(if (it) CrossmixMode.OFF else DefaultTransitionMode) },
@@ -116,7 +119,9 @@ fun CrossmixSettingsScreen(navController: NavController) {
                     opened = opened,
                     onSelect = { selectMode(mode) },
                     picture = { TransitionPicture(TransitionStyle.Auto, overlap = 0.3f, active = selected) },
-                )
+                ) {
+                    CardNote(stringResource(R.string.transition_auto_desc, AutoCrossfadeDurationSeconds.toInt()), hideDescriptions)
+                }
                 CrossmixMode.MANUAL_CROSSFADE -> TransitionModeCard(
                     title = stringResource(R.string.transition_manual),
                     selected = selected,
@@ -130,6 +135,7 @@ fun CrossmixSettingsScreen(navController: NavController) {
                         )
                     },
                 ) {
+                    CardNote(stringResource(R.string.transition_manual_desc), hideDescriptions)
                     ManualLength(manualSeconds) { onCrossfadeDurationChange(it) }
                 }
                 else -> TransitionModeCard(
@@ -139,6 +145,7 @@ fun CrossmixSettingsScreen(navController: NavController) {
                     onSelect = { selectMode(CrossmixMode.CROSSMIX) },
                     picture = { TransitionPicture(TransitionStyle.CrossMix, overlap = 0.42f, active = selected) },
                 ) {
+                    CardNote(stringResource(R.string.crossmix_desc), hideDescriptions)
                     CrossmixControls()
                     LabCollapsible(crossmixTools.any { it.isVisible }) {
                         Spacer(Modifier.height(8.dp))
@@ -153,6 +160,7 @@ fun CrossmixSettingsScreen(navController: NavController) {
             LabCard(padding = 10.dp) {
                 LabToggleRow(
                     title = stringResource(R.string.xmix_gapless),
+                    subtitle = stringResource(R.string.xmix_gapless_desc),
                     checked = disableForGapless,
                     onCheckedChange = onDisableForGaplessChange,
                 )
@@ -160,7 +168,7 @@ fun CrossmixSettingsScreen(navController: NavController) {
         }
 
         TransportFadeSection()
-        Spacer(Modifier.height(120.dp))
+        Spacer(Modifier.height(0.dp))
     }
 }
 
@@ -170,12 +178,25 @@ internal fun TransitionHeading(text: String, modifier: Modifier = Modifier) {
     Text(
         text = text,
         fontFamily = InterFontFamily,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 17.sp,
-        lineHeight = 22.sp,
-        letterSpacing = (-0.2).sp,
-        color = HeadingColor,
+        fontWeight = FontWeight.Medium,
+        fontSize = 13.sp,
+        lineHeight = 18.sp,
+        color = LabColors.Secondary,
         modifier = modifier.padding(start = 4.dp, end = 16.dp, bottom = 10.dp),
+    )
+}
+
+// the small line under an open card's picture, gone when descriptions are hidden
+@Composable
+private fun CardNote(text: String, hidden: Boolean) {
+    // the note is part of the design now, so it always shows
+    Text(
+        text = text,
+        fontFamily = InterFontFamily,
+        fontSize = 12.sp,
+        lineHeight = 15.sp,
+        color = LabColors.Secondary,
+        modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 10.dp),
     )
 }
 
@@ -256,11 +277,13 @@ private fun CrossmixControls() {
     Spacer(Modifier.height(10.dp))
     LabToggleRow(
         title = stringResource(R.string.crossmix_always_mix_title),
+        subtitle = stringResource(R.string.crossmix_always_mix_desc),
         checked = alwaysMix,
         onCheckedChange = onAlwaysMixChange,
     )
     LabToggleRow(
         title = stringResource(R.string.crossmix_stunts_title),
+        subtitle = stringResource(R.string.crossmix_stunts_desc),
         checked = stunts,
         onCheckedChange = onStuntsChange,
     )

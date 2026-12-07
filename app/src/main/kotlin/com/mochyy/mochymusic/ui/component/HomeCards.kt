@@ -20,6 +20,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -47,13 +49,8 @@ import androidx.compose.ui.unit.sp
 import com.mochyy.mochymusic.LocalGridItemSize
 import com.mochyy.mochymusic.R
 import com.mochyy.mochymusic.constants.GridItemSize
-import com.mochyy.mochymusic.ui.theme.CircleShape
-import com.mochyy.mochymusic.ui.theme.LookTheme
-import com.mochyy.mochymusic.ui.theme.RoundedCornerShape
-import com.mochyy.mochymusic.ui.theme.lookFill
 import com.mochyy.mochymusic.ui.theme.globalTextStyle
 import com.mochyy.mochymusic.ui.theme.headingTextStyle
-import com.mochyy.mochymusic.ui.theme.squarable
 import com.mochyy.mochymusic.ui.theme.subheadingTextStyle
 import coil3.compose.AsyncImage
 
@@ -88,11 +85,14 @@ private val HomeRankStyleCache = headingTextStyle(
 )
 private val HomeRankStyle: TextStyle get() = HomeRankStyleCache.current()
 
-private val SectionLabelColor = Color.White.copy(alpha = 0.69f)
-private val HomeRowShape by squarable { RoundedCornerShape(14.dp) }
+private val SectionLabelColor get() = com.mochyy.mochymusic.ui.theme.AppPalette.ink.copy(alpha = 0.69f)
+private val HomeRowShape = RoundedCornerShape(14.dp)
 val HomeRowHeight = 54.dp
 
-// a song row's height, the home row height or taller when a big system font makes the title and artist lines need more room, a fixed 54dp cut both lines off at the top and bottom
+/**
+ * A song row's height: [HomeRowHeight], or taller when a big system font size makes the title and
+ * artist lines need more room. A fixed 54dp cut both lines off at the top and bottom.
+ */
 @Composable
 fun homeRowHeight(): Dp {
     val linesHeight = with(LocalDensity.current) { (HomeRowTitleLineHeight.value + HomeCardSubtitleStyle.lineHeight.value).sp.toDp() }
@@ -114,7 +114,10 @@ val HomeCardHighlight = RoundedHighlight(cornerRadius = HomeCardCornerRadius + 6
 fun homeCardSize(): Dp =
     if (LocalGridItemSize.current == GridItemSize.BIG) 137.dp else 104.dp
 
-// recently played style header, the whole line is the tap target so pressing it lights a pill from one side of the screen to the other, and the dots play the whole section on their own
+/**
+ * "Recently Played >" style header. the whole line is the tap target, so pressing it lights a
+ * pill from one side of the screen to the other; the dots play the whole section on their own.
+ */
 @Composable
 fun HomeSectionTitle(
     title: String,
@@ -122,6 +125,8 @@ fun HomeSectionTitle(
     label: String? = null,
     thumbnail: (@Composable () -> Unit)? = null,
     onClick: (() -> Unit)? = null,
+    /** the small grey line under the title, as in the design */
+    subtitle: String? = null,
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -156,18 +161,27 @@ fun HomeSectionTitle(
                 Text(
                     text = label,
                     style = HomeCardSubtitleStyle,
-                    color = Color.White.copy(alpha = 0.45f),
+                    color = com.mochyy.mochymusic.ui.theme.AppPalette.ink.copy(alpha = 0.45f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
             Text(
                 text = title,
-                style = HomeLabelStyle,
+                style = if (subtitle != null) HomeLabelStyle.copy(fontSize = 20.sp, lineHeight = 24.sp) else HomeLabelStyle,
                 color = SectionLabelColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            if (subtitle != null) {
+                Text(
+                    text = subtitle,
+                    style = HomeCardSubtitleStyle,
+                    color = Color(0xFF8E8E93),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
         if (onClick != null) {
             Spacer(Modifier.width(6.dp))
@@ -181,7 +195,7 @@ private fun SectionChevron() {
     Icon(
         painter = painterResource(R.drawable.ic_chevron_right),
         contentDescription = null,
-        tint = Color.White.copy(alpha = 0.55f),
+        tint = com.mochyy.mochymusic.ui.theme.AppPalette.ink.copy(alpha = 0.55f),
         modifier = Modifier.size(18.dp),
     )
 }
@@ -244,7 +258,7 @@ fun HomeCoverCard(
         Text(
             text = title,
             style = HomeCardTitleStyle,
-            color = Color.White.copy(alpha = 0.92f),
+            color = com.mochyy.mochymusic.ui.theme.AppPalette.ink.copy(alpha = 0.92f),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             textAlign = if (circular) TextAlign.Center else TextAlign.Start,
@@ -256,7 +270,7 @@ fun HomeCoverCard(
                 Text(
                     text = subtitle,
                     style = HomeCardSubtitleStyle,
-                    color = Color.White.copy(alpha = 0.5f),
+                    color = com.mochyy.mochymusic.ui.theme.AppPalette.ink.copy(alpha = 0.5f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -360,7 +374,10 @@ fun HomeVideoCard(
     }
 }
 
-// the list and rank rows with a 54dp cover, two lines and a small more button, rank adds the big number, with no more click there's no button and the library's lists use these rows and open the menu on long press
+/**
+ * the "list" and "Rank" rows: 54dp cover, two lines, a small more button. [rank] adds the big number.
+ * No [onMoreClick], no button: the Library's lists use these rows and open the menu on long press.
+ */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun HomeTrackRow(
@@ -418,7 +435,7 @@ fun HomeTrackRow(
             Text(
                 text = rank.toString(),
                 style = HomeRankStyle,
-                color = Color.White,
+                color = com.mochyy.mochymusic.ui.theme.AppPalette.ink,
                 maxLines = 1,
                 modifier = Modifier.width(37.dp),
             )
@@ -446,13 +463,13 @@ fun HomeTrackRow(
                 text = title,
                 songId = songId,
                 style = HomeCardTitleStyle.copy(fontSize = 15.sp),
-                color = if (isActive) Color.White else Color.White.copy(alpha = 0.92f),
+                color = if (isActive) com.mochyy.mochymusic.ui.theme.AppPalette.ink else com.mochyy.mochymusic.ui.theme.AppPalette.ink.copy(alpha = 0.92f),
             )
             if (!subtitle.isNullOrEmpty()) {
                 Text(
                     text = subtitle,
                     style = HomeCardSubtitleStyle,
-                    color = Color.White.copy(alpha = 0.5f),
+                    color = com.mochyy.mochymusic.ui.theme.AppPalette.ink.copy(alpha = 0.5f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -469,12 +486,12 @@ fun HomeTrackRow(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .size(24.dp)
-                    .background(Color.White.copy(alpha = 0.14f), CircleShape),
+                    .background(com.mochyy.mochymusic.ui.theme.AppPalette.ink.copy(alpha = 0.14f), CircleShape),
             ) {
                 Icon(
                     painter = painterResource(R.drawable.more_horiz),
                     contentDescription = stringResource(R.string.more_label),
-                    tint = Color.White.copy(alpha = 0.85f),
+                    tint = com.mochyy.mochymusic.ui.theme.AppPalette.ink.copy(alpha = 0.85f),
                     modifier = Modifier.size(17.dp),
                 )
             }
@@ -513,7 +530,7 @@ fun HomeSectionBones(modifier: Modifier = Modifier) {
     }
 }
 
-private val HopInCardBg = Color(0xFF1A1A1C)
+private val HopInCardBg get() = if (com.mochyy.mochymusic.ui.theme.AppPalette.dark) Color(0xFF1A1A1C) else Color(0xFFF0F0F3)
 val HopInCardHeight = 60.dp
 
 // compact horizontal pill card used in the hop in 2x2 speed-dial grid at the top of home
@@ -539,7 +556,7 @@ fun HomeHopInCard(
         modifier = modifier
             .height(HopInCardHeight)
             .clip(shape)
-            .lookFill(LookTheme.cardFill(HopInCardBg), shape)
+            .background(HopInCardBg)
             .combinedClickable(
                 onClick = onClick,
                 onLongClick = onLongClick,
@@ -572,7 +589,7 @@ fun HomeHopInCard(
             Text(
                 text = title,
                 style = HomeCardTitleStyle.copy(fontSize = 13.5.sp, lineHeight = 16.sp),
-                color = Color.White.copy(alpha = 0.94f),
+                color = com.mochyy.mochymusic.ui.theme.AppPalette.ink.copy(alpha = 0.94f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -581,7 +598,7 @@ fun HomeHopInCard(
                 Text(
                     text = subtitle,
                     style = HomeCardSubtitleStyle.copy(fontSize = 11.sp, lineHeight = 13.sp),
-                    color = Color.White.copy(alpha = 0.5f),
+                    color = com.mochyy.mochymusic.ui.theme.AppPalette.ink.copy(alpha = 0.5f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )

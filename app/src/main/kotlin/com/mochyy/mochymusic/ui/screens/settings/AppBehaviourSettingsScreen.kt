@@ -75,16 +75,18 @@ fun AppBehaviourSettingsScreen(navController: NavController) {
         searchBar = { SubSettingsSearchBar(query = query, onQueryChange = { query = it }) },
     ) {
         // larpaspriority
-        SettingsSection(title = null, items = larpItems().matching(query))
-        SettingsSection(stringResource(R.string.general_app_settings), generalItems().matching(query))
-        SettingsSection(stringResource(R.string.settings_section_network), networkItems(navController).matching(query))
-        SettingsSection(stringResource(R.string.settings_section_library_privacy), libraryItems().matching(query))
-        SettingsSection(stringResource(R.string.settings_section_recommendations), recommendationItems().matching(query))
-        SettingsSection(stringResource(R.string.settings_section_lyrics), lyricsItems().matching(query))
-        SettingsSection(stringResource(R.string.settings_related), relatedItems(navController).matching(query))
+        SettingsSection(title = null, items = larpItems().matching(query).tiled(Color(0xFFAF52DE)))
+        SettingsSection(stringResource(R.string.general_app_settings), generalItems().matching(query).tiled(Color(0xFF0A84FF)))
+        SettingsSection(stringResource(R.string.settings_section_network), networkItems(navController).matching(query).tiled(Color(0xFF30D158)))
+        SettingsSection(stringResource(R.string.settings_section_library_privacy), libraryItems().matching(query).tiled(Color(0xFFFF9F0A)))
+        SettingsSection(stringResource(R.string.settings_section_recommendations), recommendationItems().matching(query).tiled(Color(0xFFFF2D55)))
+        SettingsSection(stringResource(R.string.settings_section_lyrics), lyricsItems().matching(query).tiled(Color(0xFF64D2FF)))
+        SettingsSection(stringResource(R.string.settings_related), relatedItems(navController).matching(query).tiled(Color(0xFFFF453A)))
         Spacer(Modifier.height(140.dp))
     }
 }
+
+private fun List<SettingsItem>.tiled(color: Color) = map { it.copy(iconTile = color) }
 
 // there's no limit to the larp
 @Composable

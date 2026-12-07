@@ -24,6 +24,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -77,14 +79,10 @@ import coil3.compose.AsyncImage
 import com.mochyy.mochymusic.R
 import com.mochyy.mochymusic.ui.component.BlurDirection
 import com.mochyy.mochymusic.ui.component.FlatBarScrimAlpha
-import com.mochyy.mochymusic.ui.component.lookCover
 import com.mochyy.mochymusic.ui.component.rememberProgressiveBlur
 import com.mochyy.mochymusic.ui.component.GlassState
 import com.mochyy.mochymusic.ui.component.LocalPlayerBottomSheetState
 import com.mochyy.mochymusic.ui.component.ProgressiveGlassBackground
-import com.mochyy.mochymusic.ui.theme.CircleShape
-import com.mochyy.mochymusic.ui.theme.LookTheme
-import com.mochyy.mochymusic.ui.theme.RoundedCornerShape
 import com.mochyy.mochymusic.ui.utils.resize
 import com.mochyy.mochymusic.ui.component.containerTransformSource
 import com.mochyy.mochymusic.ui.utils.stableStatusBars
@@ -101,23 +99,34 @@ val SearchTitleBlockHeight = 62.dp
 val SearchTopClearance = 18.dp
 
 object SearchColors {
-    val Field: Color get() = LookTheme.cardFill(Color(0xFF141416))
-    val FieldFocused: Color get() = LookTheme.cardFill(Color(0xFF1E1E21))
-    val Tile: Color get() = LookTheme.cardFill(Color(0xFF121214))
-    val TileHigh: Color get() = LookTheme.cardFill(Color(0xFF1C1C1F))
-    val Divider: Color get() = LookTheme.line ?: Color(0xFF232326)
-    val Primary: Color get() = LookTheme.ink ?: Color.White
-    val Secondary: Color get() = LookTheme.muted ?: Color(0xFF9A9AA0)
-    val Placeholder: Color get() = LookTheme.muted ?: Color(0xFF77777D)
+    // the same tones turned over on the light theme
+    private val dark get() = com.mochyy.mochymusic.ui.theme.AppPalette.dark
+    val Field get() = if (dark) Color(0xFF141416) else Color(0xFFEFEFF2)
+    val FieldFocused get() = if (dark) Color(0xFF1E1E21) else Color(0xFFE4E4E9)
+    val Tile get() = if (dark) Color(0xFF121214) else Color(0xFFF1F1F4)
+    val TileHigh get() = if (dark) Color(0xFF1C1C1F) else Color(0xFFE7E7EC)
+    val Divider get() = if (dark) Color(0xFF232326) else Color(0xFFDDDDE2)
+    val Primary get() = com.mochyy.mochymusic.ui.theme.AppPalette.ink
+    val Secondary get() = if (dark) Color(0xFF9A9AA0) else Color(0xFF6A6A70)
+    val Placeholder get() = if (dark) Color(0xFF77777D) else Color(0xFF8A8A90)
+    /** the search field's outline */
+    fun FieldEdge(focused: Boolean): Color =
+        if (dark) Color.White.copy(alpha = if (focused) 0.16f else 0.09f) else Color.Black.copy(alpha = if (focused) 0.22f else 0.13f)
 
-    fun page(pureBlack: Boolean): Color = LookTheme.background ?: Color.Black
+    fun page(pureBlack: Boolean): Color = com.mochyy.mochymusic.ui.theme.AppPalette.page
 }
 
 val SearchCollapseEasing = CubicBezierEasing(0.57f, 0.53f, 0f, 1f)
 
 const val SearchCollapseDurationMs = 900
 
-// same latch and settle collapse as the lazy list version but for a plain scroll state like the settings screens, crossing the threshold flips a target that always eases all the way to 0 or 1 so the morph finishes smoothly even after the finger lifts
+/**
+ * Same latch-and-settle collapse mechanics as [rememberCollapseProgress] but for a plain
+ * [androidx.compose.foundation.ScrollState] (a `Column` + `verticalScroll`, e.g. the Settings
+ * screens) instead of a `LazyList`. Crossing the threshold flips a binary target that
+ * [animateFloatAsState] always eases all the way to 0 or 1, so the morph finishes smoothly even
+ * after the user's finger lifts and scrolling stops, instead of being pinned 1:1 to scroll offset.
+ */
 @Composable
 fun rememberScrollCollapseProgress(
     scrollState: androidx.compose.foundation.ScrollState,
@@ -186,9 +195,8 @@ fun searchTopBarHeight(
     titleBlockHeight: Dp = SearchTitleBlockHeight,
 ): Dp {
     val statusBar = WindowInsets.stableStatusBars.asPaddingValues().calculateTopPadding()
-    val showTitle = withTitle && !LookTheme.hideTopBar
     return statusBar + SearchTopClearance +
-        (if (showTitle) titleBlockHeight else 0.dp) +
+        (if (withTitle) titleBlockHeight else 0.dp) +
         SearchFieldHeight + extra + 32.dp
 }
 
@@ -206,16 +214,26 @@ fun SearchGlassTopBar(
     /** Small line under the title, e.g. "All songs on your library listed here." */
     subtitle: String? = null,
 
-    // overrides what renders inside the title block like a logo mark while keeping the same collapse fade, scale, translate and blur as the plain title, the title must still be non null to reserve the height and the subtitle is ignored when this is set
+    /**
+     * Overrides what renders inside the title block (e.g. a logo mark) while keeping the same
+     * collapse fade/scale/translate/blur the plain text title gets. [title] must still be
+     * non-null to reserve the block's height; [subtitle] is ignored when this is set.
+     */
     titleContent: (@Composable () -> Unit)? = null,
 
-    // height of the title block, the search tab's title only height by default and library screens pass a taller one for their subtitle line, it's the distance the block travels as it collapses so it must match what's rendered or the search field lands in the wrong place at rest
+    /**
+     * Height of the title block. Defaults to the Search tab's title-only height; the Library
+     * screens pass a taller value because their block carries a subtitle line as well. This is the
+     * distance the block travels as it collapses, so it has to match what is actually rendered or
+     * the search field lands in the wrong place at rest.
+     */
     titleBlockHeight: Dp = SearchTitleBlockHeight,
 
     below: (@Composable () -> Unit)? = null,
+    /** the row under the field folds away smoothly as the page scrolls, instead of staying put */
+    collapseBelow: Boolean = false,
     field: @Composable () -> Unit,
 ) {
-    val effectiveTitle = if (LookTheme.hideTopBar) null else title
     val statusBar = WindowInsets.stableStatusBars.asPaddingValues().calculateTopPadding()
     val pageColor = SearchColors.page(pureBlack)
     val density = LocalDensity.current
@@ -253,29 +271,29 @@ fun SearchGlassTopBar(
                 modifier = Modifier
                     .matchParentSize()
                     .drawWithCache {
-                        // build the scrim brush once per size/theme and modulate its alpha while scrolling
-                        val boost = if (blurActive) 1f else 1.12f
-                        val grad = Brush.verticalGradient(
-                            0f to pageColor.copy(alpha = (0.95f * boost).coerceAtMost(1f)),
-                            0.45f to pageColor.copy(alpha = (0.72f * boost).coerceAtMost(1f)),
-                            0.78f to pageColor.copy(alpha = (0.34f * boost).coerceAtMost(1f)),
-                            1f to Color.Transparent,
-                        )
                         onDrawBehind {
                             val p = progressProvider().coerceIn(0f, 1f)
-                            if (p <= 0.001f) return@onDrawBehind
                             if (flatBar) {
                                 drawRect(pageColor.copy(alpha = p * FlatBarScrimAlpha))
-                            } else {
-                                drawRect(brush = grad, alpha = p)
+                                return@onDrawBehind
                             }
+
+                            val boost = if (blurActive) 1f else 1.12f
+                            drawRect(
+                                brush = Brush.verticalGradient(
+                                    0f to pageColor.copy(alpha = (p * 0.95f * boost).coerceAtMost(1f)),
+                                    0.45f to pageColor.copy(alpha = (p * 0.72f * boost).coerceAtMost(1f)),
+                                    0.78f to pageColor.copy(alpha = (p * 0.34f * boost).coerceAtMost(1f)),
+                                    1f to Color.Transparent,
+                                )
+                            )
                         }
                     }
             )
         }
 
         Column(modifier = Modifier.padding(top = statusBar + SearchTopClearance)) {
-            if (effectiveTitle != null) {
+            if (title != null) {
 
                 Box(
                     modifier = Modifier
@@ -284,8 +302,7 @@ fun SearchGlassTopBar(
                         .padding(horizontal = SearchHorizontalPadding)
                         .graphicsLayer {
                             val p = progressProvider().coerceIn(0f, 1f)
-                            val a = (1f - p * 1.6f).coerceIn(0f, 1f)
-                            alpha = a
+                            alpha = (1f - p * 1.6f).coerceIn(0f, 1f)
                             translationY = -p * titleTravelPx
                             val scale = 1f - p * 0.18f
                             scaleX = scale
@@ -293,8 +310,7 @@ fun SearchGlassTopBar(
                             transformOrigin = TransformOrigin(0f, 0.5f)
                             if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
                                 val quantised = ((p * 14f) / 3f).toInt() * 3
-                                // drop the blur once alpha reaches zero so scrolled lists never hold an idle render target
-                                renderEffect = if (a > 0.001f && quantised > 0 && com.mochyy.mochymusic.ui.utils.AppMotion.elementBlur) {
+                                renderEffect = if (quantised > 0 && com.mochyy.mochymusic.ui.utils.AppMotion.elementBlur) {
                                     blurCache.getOrPut(quantised) {
                                         android.graphics.RenderEffect.createBlurEffect(
                                             quantised.toFloat(),
@@ -314,7 +330,7 @@ fun SearchGlassTopBar(
                     } else {
                         Column(verticalArrangement = Arrangement.Center) {
                             Text(
-                                text = effectiveTitle,
+                                text = title,
                                 style = MaterialTheme.typography.displaySmall.copy(
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 34.sp,
@@ -340,7 +356,7 @@ fun SearchGlassTopBar(
                 modifier = Modifier
                     .fillMaxWidth()
                     .graphicsLayer {
-                        if (effectiveTitle != null) {
+                        if (title != null) {
                             translationY = -progressProvider().coerceIn(0f, 1f) * titleTravelPx
                         }
                     },
@@ -369,8 +385,23 @@ fun SearchGlassTopBar(
                 }
               }
               if (below != null) {
-                Spacer(modifier = Modifier.height(16.dp))
-                below()
+                Column(
+                    modifier = if (collapseBelow) {
+                        Modifier
+                            .graphicsLayer {
+                                alpha = (1f - progressProvider().coerceIn(0f, 1f) * 1.4f).coerceIn(0f, 1f)
+                                clip = true
+                            }
+                            .layout { measurable, constraints ->
+                                val placeable = measurable.measure(constraints)
+                                val keep = 1f - progressProvider().coerceIn(0f, 1f)
+                                layout(placeable.width, (placeable.height * keep).toInt()) { placeable.placeRelative(0, 0) }
+                            }
+                    } else Modifier,
+                ) {
+                    Spacer(modifier = Modifier.height(16.dp))
+                    below()
+                }
               }
             }
         }
@@ -380,7 +411,8 @@ fun SearchGlassTopBar(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .padding(top = statusBar + SearchTopClearance, end = SearchHorizontalPadding)
-                    // as tall as this page's title block, taller on library pages with a subtitle, so the drop below lands its centre on the search field's centre
+                    // As tall as this page's title block (taller on Library pages with a subtitle),
+                    // so the drop below lands its centre on the search field's centre.
                     .height(if (title == null) SearchFieldHeight else titleBlockHeight)
                     .graphicsLayer {
                         if (title != null) {
@@ -424,7 +456,7 @@ fun SearchAvatar(
                 model = model,
                 contentDescription = stringResource(R.string.profile_label),
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.lookCover().fillMaxSize(),
+                modifier = Modifier.fillMaxSize(),
             )
         } else {
             Icon(
@@ -437,8 +469,39 @@ fun SearchAvatar(
     }
 }
 
+/**
+ * The field. [outside] hangs round buttons off its right, beside the pill rather than in it.
+ */
 @Composable
 fun SearchField(
+    value: TextFieldValue,
+    onValueChange: (TextFieldValue) -> Unit,
+    onSearch: (String) -> Unit,
+    placeholder: String,
+    modifier: Modifier = Modifier,
+    focused: Boolean = false,
+    leading: (@Composable () -> Unit)? = null,
+    trailing: (@Composable () -> Unit)? = null,
+    enabled: Boolean = true,
+    readOnlyClick: (() -> Unit)? = null,
+
+    focusRequester: FocusRequester? = null,
+    onFocusChanged: ((Boolean) -> Unit)? = null,
+    outside: (@Composable () -> Unit)? = null,
+) {
+    if (outside == null) {
+        SearchFieldBody(value, onValueChange, onSearch, placeholder, modifier, focused, leading, trailing, enabled, readOnlyClick, focusRequester, onFocusChanged)
+    } else {
+        Row(modifier = modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            SearchFieldBody(value, onValueChange, onSearch, placeholder, Modifier.weight(1f), focused, leading, trailing, enabled, readOnlyClick, focusRequester, onFocusChanged)
+            Spacer(modifier = Modifier.width(10.dp))
+            outside()
+        }
+    }
+}
+
+@Composable
+private fun SearchFieldBody(
     value: TextFieldValue,
     onValueChange: (TextFieldValue) -> Unit,
     onSearch: (String) -> Unit,
@@ -457,7 +520,9 @@ fun SearchField(
     val focusManager = LocalFocusManager.current
     var fieldHasFocus by remember { mutableStateOf(false) }
 
-    // the search page stays composed beneath the player and once the player starts opening a focused field there can leave the text selection handle floating above it, so clear only this field's focus and not focus in the player's own sheets
+    // The search page stays composed beneath the player. Once the player starts opening, a
+    // focused field there can leave Android's text-selection handle floating above the player.
+    // Clear only this field's focus, not focus in the player's own sheets (e.g. a lyrics editor).
     LaunchedEffect(playerSheet, focusManager) {
         val sheet = playerSheet ?: return@LaunchedEffect
         snapshotFlow { sheet.progress > 0.001f }.collect { playerOpening ->
@@ -465,15 +530,15 @@ fun SearchField(
         }
     }
 
-    val fieldShape = RoundedCornerShape(50)
-    val fieldBorder = LookTheme.border
+    val glass by com.mochyy.mochymusic.utils.rememberPreference(com.mochyy.mochymusic.constants.SearchGlassKey, defaultValue = false)
     Row(
         modifier = modifier
             .fillMaxWidth()
             .height(SearchFieldHeight)
-            .clip(fieldShape)
-            .background(if (focused) SearchColors.FieldFocused else SearchColors.Field)
-            .then(if (fieldBorder != null) Modifier.border(fieldBorder, fieldShape) else Modifier)
+            .clip(RoundedCornerShape(50))
+            .then(if (glass) Modifier.glassFill() else Modifier.background(if (focused) SearchColors.FieldFocused else SearchColors.Field))
+            // a fine outline so the field stands out from the page, the light one most of all
+            .border(1.dp, SearchColors.FieldEdge(focused), RoundedCornerShape(50))
             .then(
                 if (readOnlyClick != null) {
                     Modifier.clickable(
@@ -589,10 +654,13 @@ fun MoodTile(
 
     var titleWraps by remember(title) { mutableStateOf(false) }
 
-    val tileStart = remember(tint) { blendOver(tint.copy(alpha = 0.55f), SearchColors.Tile) }
-    val tileEnd = remember(tint) { blendOver(tint.copy(alpha = 0.16f), SearchColors.Tile) }
-    val tileBrush = remember(tileStart, tileEnd) {
-        Brush.linearGradient(colors = listOf(tileStart, tileEnd))
+    val tileBrush = remember(tint) {
+        Brush.linearGradient(
+            colors = listOf(
+                blendOver(tint.copy(alpha = 0.55f), SearchColors.Tile),
+                blendOver(tint.copy(alpha = 0.16f), SearchColors.Tile),
+            )
+        )
     }
 
     Box(
@@ -609,17 +677,20 @@ fun MoodTile(
                 .align(Alignment.CenterEnd)
                 .padding(end = 2.dp)
                 .size(width = 84.dp, height = 76.dp)
-                // veil over the left edge with the tile's own colour instead of Offscreen + DstIn so every wrapping tile skips a gpu render target
+
+                // read in the layer, not in composition: the title's wrap is only known after layout, and every wrapping tile composed twice
+                .graphicsLayer {
+                    compositingStrategy = if (titleWraps) CompositingStrategy.Offscreen else CompositingStrategy.Auto
+                }
                 .drawWithCache {
-                    val midColor = androidx.compose.ui.graphics.lerp(tileStart, tileEnd, 0.58f)
-                    val veil = Brush.horizontalGradient(
-                        0.00f to midColor,
-                        0.42f to midColor.copy(alpha = 0.45f),
-                        0.70f to Color.Transparent,
+                    val fade = Brush.horizontalGradient(
+                        0.00f to Color.Transparent,
+                        0.42f to Color.Black.copy(alpha = 0.55f),
+                        0.70f to Color.Black,
                     )
                     onDrawWithContent {
                         drawContent()
-                        if (titleWraps) drawRect(brush = veil)
+                        if (titleWraps) drawRect(brush = fade, blendMode = BlendMode.DstIn)
                     }
                 },
         ) {
@@ -685,7 +756,7 @@ private fun BoxScope.LayeredCover(
                 translationY = with(density) { offsetY.toPx() }
                 this.alpha = alpha
 
-                shape = LayeredCoverShape
+                shape = RoundedCornerShape(8.dp)
                 clip = true
             }
             .background(SearchColors.TileHigh),
@@ -696,13 +767,11 @@ private fun BoxScope.LayeredCover(
                 model = url.resize(128, 128),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.lookCover().fillMaxSize(),
+                modifier = Modifier.fillMaxSize(),
             )
         }
     }
 }
-
-private val LayeredCoverShape = RoundedCornerShape(8.dp)
 
 private fun moodTint(stripeColor: Long): Color {
     val argb = stripeColor.toInt()
@@ -732,7 +801,7 @@ fun SearchCategoryRow(
                 modifier = Modifier
                     .height(34.dp)
                     .clip(RoundedCornerShape(50))
-                    .background(if (selected) Color.White else SearchColors.Tile)
+                    .background(if (selected) com.mochyy.mochymusic.ui.theme.AppPalette.ink else SearchColors.Tile)
                     .clickable { onSelect(index) }
                     .padding(horizontal = 16.dp),
                 contentAlignment = Alignment.Center,
@@ -743,7 +812,7 @@ fun SearchCategoryRow(
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Medium,
                     ),
-                    color = if (selected) Color.Black else SearchColors.Primary,
+                    color = if (selected) com.mochyy.mochymusic.ui.theme.AppPalette.page else SearchColors.Primary,
                     maxLines = 1,
                 )
             }
@@ -857,7 +926,7 @@ fun SearchArtwork(
                 model = url.resize(requestPx, requestPx),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.lookCover().fillMaxSize(),
+                modifier = Modifier.fillMaxSize(),
             )
         } else {
             Icon(
@@ -910,7 +979,7 @@ fun SearchLoadingDots(modifier: Modifier = Modifier) {
 
 fun Modifier.searchCardBorder(radius: Dp = 16.dp): Modifier = this.border(
     width = androidx.compose.ui.unit.Dp.Hairline,
-    color = Color.White.copy(alpha = 0.05f),
+    color = com.mochyy.mochymusic.ui.theme.AppPalette.ink.copy(alpha = 0.05f),
     shape = RoundedCornerShape(radius),
 )
 
