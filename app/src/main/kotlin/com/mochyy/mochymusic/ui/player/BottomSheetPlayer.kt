@@ -1883,19 +1883,8 @@ private fun PlayerSheet(
             )
         }
 
-        if (showTrackAbout) {
-            com.mochyy.mochymusic.ui.player.info.TrackAboutSheet(
-                onDismiss = { showTrackAbout = false },
-                onOpenArtist = { artistId ->
-                    showTrackAbout = false
-                    navController.navigate("artist/$artistId")
-                    state.collapseSoft()
-                },
-            )
-        }
-
         if (showStreamInfo) {
-            com.mochyy.mochymusic.ui.player.info.StreamInfoSheet(onDismiss = { showStreamInfo = false }, glass = streamInfoGlass)
+            com.mochyy.mochymusic.ui.player.info.StreamInfoSheet(onDismiss = { showStreamInfo = false })
         }
 
         if (showActionMenu) {

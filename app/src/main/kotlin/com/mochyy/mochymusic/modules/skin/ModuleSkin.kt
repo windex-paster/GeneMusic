@@ -224,8 +224,6 @@ data class SkinPlayer(
     val header: List<SkinBlock> = emptyList(),
     /** the blocks scroll when they're taller than the screen, and grow spaces stop growing */
     val scroll: Boolean = false,
-    /** what a swipe up on the player outside its controls does ("pages": lyrics, then the queue, then the cover) */
-    val swipeUp: SkinTarget? = null,
     /** how it's known among the look's players, so the one picked stays picked across updates */
     val id: String = "main",
     /** sub-styles: the same player with some parts or settings changed, stacked under it in the picker */
@@ -427,7 +425,7 @@ enum class ButtonKind {
     Forward, Rewind, Forward30, Rewind30, Restart,
     OtherMenu, Artist, Album, Menu, Customise, Close, Editor,
     Equalizer, AudioLab, FloatingLyrics, Library, Download, Pin, Radio, Share,
-    SleepTimer, Output, Speed, SongDetails, StreamInfo, TrackInfo, Pages, AddToPlaylist, CreatePlaylist,
+    SleepTimer, Output, Speed, SongDetails, StreamInfo, AddToPlaylist, CreatePlaylist,
     LyricsProvider, LyricsOffset, LyricsTranslation, LyricsEditor,
     SongEdit, VideoQuality, CanvasQuality, VideoPicker, Devices, EditPlayer,
     VolumeUp, VolumeDown, Mute, OpenPlayer,
@@ -698,13 +696,7 @@ sealed interface SkinBlock {
         val width: Dp?,
         val height: Dp?,
         val shadow: Boolean,
-        /** what a tap on the panel does (its controls keep their own taps), and what a long press does */
-        val tap: SkinTarget? = null,
-        val hold: SkinTarget? = null,
-        /** what a swipe up that starts on the panel does */
-        val up: SkinTarget? = null,
-        /** what a swipe to the left that starts on the panel does */
-        val left: SkinTarget? = null,
+        val target: SkinTarget? = null,
         val glassConfig: SkinGlassConfig? = null,
     ) : SkinBlock
     /** blocks in a box of their own that scrolls, down or sideways; with no [height] it takes the room the column has left */

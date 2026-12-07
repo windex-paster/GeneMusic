@@ -83,7 +83,6 @@ internal object SkinPlayerParser {
             menuButton = menuButton(o["menuButton"]),
             header = reader.blocks(o["header"], depth = 1).take(MaxHeader),
             scroll = o.bool("scroll") ?: false,
-            swipeUp = reader.tapTarget(o["swipeUp"]),
             editor = o.string("editor")?.lowercase()?.takeIf { PlayerId.matches(it) },
             size = SkinSize.of(o),
             edit = editParts(o["edit"]),
@@ -545,10 +544,7 @@ internal object SkinPlayerParser {
                 width = o.float("width")?.coerceIn(8f, 600f)?.dp,
                 height = o.float("height")?.coerceIn(8f, 800f)?.dp,
                 shadow = o.bool("shadow") ?: false,
-                tap = tapTarget(o["tap"]) ?: target(o),
-                hold = tapTarget(o["hold"]),
-                up = tapTarget(o["up"]),
-                left = tapTarget(o["left"]),
+                target = target(o),
                 glassConfig = glassConfig,
             )
         }
@@ -605,13 +601,6 @@ internal object SkinPlayerParser {
                 return SkinPictureSource.QueueCover(offset)
             }
             return SkinPictureSource.Asset(raw)
-        }
-
-        // "tap": "queue" or "tap": { "action": "queue" } (or a link, a page, a search like a button has)
-        fun tapTarget(element: JsonElement?): SkinTarget? = when (element) {
-            is JsonObject -> target(element)
-            is JsonPrimitive -> element.contentOrNull?.let { target(JsonObject(mapOf("action" to JsonPrimitive(it)))) }
-            else -> null
         }
 
         // { "type": "bottomBar", "style": "cards", "glass": true } or "pills", or mochy's own "volume"
@@ -808,7 +797,7 @@ internal object SkinPlayerParser {
         "shuffle" -> ButtonKind.Shuffle
         "repeat" -> ButtonKind.Repeat
         "lyrics" -> ButtonKind.Lyrics
-        "queue", "continue", "upnext" -> ButtonKind.Queue
+        "queue" -> ButtonKind.Queue
         "forward", "forward10", "seekforward" -> ButtonKind.Forward
         "rewind", "back10", "replay10", "seekback" -> ButtonKind.Rewind
         "forward30", "seekforward30" -> ButtonKind.Forward30
@@ -820,8 +809,6 @@ internal object SkinPlayerParser {
         "menu", "chevron", "bubblemenu" -> ButtonKind.Menu
         "customise", "customize" -> ButtonKind.Customise
         "close", "collapse" -> ButtonKind.Close
-        "pages", "nextpage" -> ButtonKind.Pages
-        "trackinfo" -> ButtonKind.TrackInfo
         "editor", "edit" -> ButtonKind.Editor
         "equalizer", "eq" -> ButtonKind.Equalizer
         "audiolab" -> ButtonKind.AudioLab
@@ -835,7 +822,7 @@ internal object SkinPlayerParser {
         "output", "device", "audiooutput" -> ButtonKind.Output
         "speed", "playbackspeed", "tempo" -> ButtonKind.Speed
         "songdetails", "details", "about", "songinfo" -> ButtonKind.SongDetails
-        "streaminfo", "stream", "codec", "info" -> ButtonKind.StreamInfo
+        "streaminfo", "stream", "codec" -> ButtonKind.StreamInfo
         "addtoplaylist", "addplaylist" -> ButtonKind.AddToPlaylist
         "createplaylist", "newplaylist" -> ButtonKind.CreatePlaylist
         "lyricsprovider", "lyricssource" -> ButtonKind.LyricsProvider
