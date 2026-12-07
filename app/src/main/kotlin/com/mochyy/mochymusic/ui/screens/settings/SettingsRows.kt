@@ -36,13 +36,13 @@ internal fun SettingsSection(title: String?, items: List<SettingsItem>) {
         Text(
             text = title,
             fontFamily = InterFontFamily,
-            fontWeight = FontWeight.Medium,
-            fontSize = 13.sp,
-            color = com.mochyy.mochymusic.ui.theme.AppPalette.muted,
-            modifier = Modifier.padding(bottom = 8.dp, start = 6.dp),
+            fontWeight = FontWeight.Bold,
+            fontSize = 15.sp,
+            color = Color.White,
+            modifier = Modifier.padding(bottom = 10.dp, start = 4.dp),
         )
     }
-    SettingsGroup(style = SettingsGroupStyle.Tiles, items = items)
+    SettingsGroup(style = SettingsGroupStyle.Grouped, items = items)
     Spacer(Modifier.height(18.dp))
 }
 
@@ -69,7 +69,7 @@ internal fun ValueTitle(title: String, value: String) {
             fontFamily = InterFontFamily,
             fontWeight = FontWeight.Bold,
             fontSize = 13.sp,
-            color = com.mochyy.mochymusic.ui.theme.AppPalette.ink.copy(alpha = 0.70f),
+            color = Color.White.copy(alpha = 0.70f),
         )
     }
 }
@@ -126,7 +126,7 @@ private fun NextArrow() {
     Icon(
         painter = painterResource(R.drawable.navigate_next),
         contentDescription = null,
-        tint = com.mochyy.mochymusic.ui.theme.AppPalette.ink.copy(alpha = 0.5f),
+        tint = Color.White.copy(alpha = 0.5f),
         modifier = Modifier.size(20.dp),
     )
 }

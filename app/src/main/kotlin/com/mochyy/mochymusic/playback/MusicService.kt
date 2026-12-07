@@ -5931,7 +5931,7 @@ class MusicService :
             is com.mochyy.mochymusic.module.ResolveResult.Found -> moduleStream(
                 mediaId,
                 module,
-                com.mochyy.mochymusic.modules.security.ModuleUrlGuard.sanitizeStream(result.stream, module.info.id)
+                com.mochyy.mochymusic.modules.security.ModuleUrlGuard.sanitizeStream(result.stream, sourceModules.reachOf(module.info.id), moduleId = module.info.id)
                     ?: throw com.mochyy.mochymusic.playback.custom.NoProviderException("${module.info.name} gave a stream address that isn't allowed"),
             )
             is com.mochyy.mochymusic.module.ResolveResult.NotFound ->

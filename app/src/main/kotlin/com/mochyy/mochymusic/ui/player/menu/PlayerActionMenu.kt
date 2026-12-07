@@ -160,9 +160,7 @@ fun PlayerActionMenu(
     // shared by this menu and every sheet it opens so they stack, the menu shrinks back and peeks above the sheet on top of it instead of being dimmed under it
     val sheetStack = rememberMenuSheetStack()
 
-    // opened from a glass module's player, the menu is glass too
-    val glass = com.mochyy.mochymusic.modules.skin.ActiveSkin.current?.player != null
-    CompositionLocalProvider(LocalMenuSheetStack provides sheetStack, LocalMenuSheetGlass provides glass) {
+    CompositionLocalProvider(LocalMenuSheetStack provides sheetStack) {
     MenuSheetSurface(
         onDismiss = onDismiss,
         modifier = modifier,
@@ -712,7 +710,7 @@ internal fun MenuRow(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(rowCorner))
-            .background(if (LocalMenuSheetGlass.current) menuRowSurface() else rowBg)
+            .background(rowBg)
             .clickable(
                 enabled = enabled,
                 interactionSource = remember { MutableInteractionSource() },
@@ -838,7 +836,7 @@ private fun DeviceVolumeRow() {
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
-            .background(menuRowSurface())
+            .background(MenuRowSurface)
             .padding(horizontal = 14.dp, vertical = 14.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {

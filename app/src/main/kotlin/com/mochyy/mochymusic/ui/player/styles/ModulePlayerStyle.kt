@@ -7,17 +7,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.runtime.collectAsState
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.asPaddingValues
-import com.mochyy.mochymusic.modules.skin.ButtonKind
-import com.mochyy.mochymusic.modules.skin.SkinTarget
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -148,20 +140,9 @@ internal class SkinContext(
     val scale: Float = 1f,
     /** the player editor, while it can come up over this player */
     val editor: ModuleEditorState? = null,
-    /** drawn by the player over the lyrics or the queue, not in the style itself */
-    val overlay: Boolean = false,
     /** the song's facts for {about}, {genres} and friends, null when no text names them */
     val songInfo: SkinSongInfo? = null,
 ) {
-    /** the same context for the copy of the panel that shows over the pages: no captured backdrop to blur, and never hidden by a page */
-    fun asOverlay() = SkinContext(
-        style = style, skin = skin, layout = layout, tones = tones, track = track, position = position,
-        lyricsPosition = lyricsPosition, duration = duration, carousel = carousel, lyrics = lyrics, preview = preview,
-        cover = cover, accent = accent, values = values, pulse = pulse, actions = actions, openMenu = openMenu,
-        openCustomise = openCustomise, live = live, events = events, landscape = landscape, glass = null, audio = audio,
-        lyricClock = lyricClock, scale = scale, editor = editor, overlay = true,
-    )
-
     /** a size that stays mochy's own however the blocks are scaled, for what lines up with the chevron */
     fun fixed(size: Dp): Dp = size / scale
 
@@ -226,13 +207,6 @@ internal fun ModulePlayerStyle(actions: StyleActions, modifier: Modifier, previe
     )
     val tones = context.tones
     val scale = context.scale
-    // the panel that pulls up through the pages is also shown by the player over them
-    val panelHost = actions.panelHost
-    if (panelHost != null && !preview && layout.blocks.any { it.isPagesPanel() }) {
-        val panel: @Composable () -> Unit = remember(context.track, context.tones, layout, context.values, context.duration, context.landscape) { { SkinPanelOverlay(context) } }
-        androidx.compose.runtime.SideEffect { if (panelHost.panel !== panel) panelHost.panel = panel }
-        androidx.compose.runtime.DisposableEffect(panelHost) { onDispose { panelHost.panel = null } }
-    }
     val background: (@Composable BoxScope.() -> Unit)? =
         if (layout.background == SkinBackground.Tones) null else { { SkinBackdrop(context) } }
     // which of the layout's surfaces is fullscreen, kept over the swap between the layout and the fullscreen copy
@@ -399,12 +373,9 @@ internal fun PlayerFont(moduleId: String, content: @Composable () -> Unit) {
 private fun SkinBody(context: SkinContext, insets: StyleInsets) {
     val layout = context.layout
     val scroll = if (layout.scroll && !context.preview) rememberScrollState() else null
-    val runUp = rememberTargetRunner(context)
-    val up = layout.swipeUp
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .onSwipeUp(up != null && !context.preview) { up?.let(runUp) }
             .then(if (scroll != null) Modifier.verticalScroll(scroll) else Modifier)
             // the screen's edges and the room for the chevron stay where they are however big the blocks are
             .padding(
@@ -519,9 +490,9 @@ internal fun Block(block: SkinBlock, context: SkinContext, modifier: Modifier, i
         is SkinBlock.Shader -> SkinShaderBlock(block, context, modifier)
         is SkinBlock.Surface -> SkinSurface(block, context, modifier)
         is SkinBlock.Cover -> SkinCover(block, context, modifier)
-        is SkinBlock.Title -> SongText(block.text, context, modifier, inRow, scrolls = true) { it.title }
-        is SkinBlock.Artist -> SongText(block.text, context, modifier, inRow, scrolls = true, opensArtist = true) { it.artist }
-        is SkinBlock.Album -> SongText(block.text, context, modifier, inRow, scrolls = true) { it.album }
+        is SkinBlock.Title -> SongText(block.text, context, modifier, inRow) { it.title }
+        is SkinBlock.Artist -> SongText(block.text, context, modifier, inRow) { it.artist }
+        is SkinBlock.Album -> SongText(block.text, context, modifier, inRow) { it.album }
         is SkinBlock.Label -> SkinLabel(block, context, modifier, inRow)
         is SkinBlock.Picture -> SkinPicture(block, context, modifier)
         is SkinBlock.Progress -> SkinProgress(block, context, modifier)
@@ -632,48 +603,26 @@ private fun Modifier.coverSize(block: SkinBlock.Cover): Modifier {
 
 /** the song's title, artist or album, riding the row of songs the way the other styles' words do */
 @Composable
-private fun SongText(
-    text: SkinText,
-    context: SkinContext,
-    modifier: Modifier,
-    inRow: Boolean,
-    scrolls: Boolean = false,
-    /** a tap on the words opens the artist's page */
-    opensArtist: Boolean = false,
-    pick: (StyleTrack) -> String,
-) {
-    val connection = com.mochyy.mochymusic.LocalPlayerConnection.current
-    val song = if (opensArtist) connection?.mediaMetadata?.collectAsState() else null
-    val artistId = if (opensArtist && !context.preview) song?.value?.artists?.firstOrNull { !it.id.isNullOrBlank() }?.id else null
-    val open = if (artistId != null) {
-        Modifier.clickable(
-            interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
-            indication = null,
-        ) { context.actions.onOpenRoute("artist/$artistId") }
-    } else Modifier
-    Box(modifier.then(if (inRow || text.wrap) Modifier else Modifier.fillMaxWidth()).then(open)) {
+private fun SongText(text: SkinText, context: SkinContext, modifier: Modifier, inRow: Boolean, pick: (StyleTrack) -> String) {
+    Box(modifier.then(if (inRow || text.wrap) Modifier else Modifier.fillMaxWidth())) {
         StyleSongs(context.carousel, context.track, NoLyrics) { song, slotModifier ->
-            TextLine(pick(song.track), text, context, slotModifier.textWidth(text), scrolls = scrolls)
+            TextLine(pick(song.track), text, context, slotModifier.textWidth(text))
         }
     }
 }
 
 @Composable
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
-internal fun TextLine(value: String, text: SkinText, context: SkinContext, modifier: Modifier, scrolls: Boolean = false) {
-    // one line that's too long for its room rolls along instead of being cut off, once the words have been read at rest
-    val roll = scrolls && text.lines == 1 && !context.preview
+internal fun TextLine(value: String, text: SkinText, context: SkinContext, modifier: Modifier) {
     Text(
         text = if (text.upper) value.uppercase() else value,
         color = context.color(text.color),
         fontSize = text.size,
         fontWeight = text.weight,
         maxLines = text.lines,
-        softWrap = !roll,
-        overflow = if (roll) TextOverflow.Clip else TextOverflow.Ellipsis,
+        overflow = TextOverflow.Ellipsis,
         textAlign = (text.align ?: context.layout.align).textAlign,
         letterSpacing = if (text.spacing != 0f) text.spacing.em else TextUnit.Unspecified,
-        modifier = if (roll) modifier.basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 1800, repeatDelayMillis = 1500, velocity = 32.dp) else modifier,
+        modifier = modifier,
     )
 }
 
@@ -904,28 +853,3 @@ private val TopRoom = 64.dp
 private val MenuButton = 36.dp
 // 33⅓ turns a minute
 private const val DegreesPerSecond = 200f
-
-/** whether a block is a panel that pulls up through the pages */
-internal fun SkinBlock.isPagesPanel(): Boolean = when (this) {
-    is SkinBlock.Styled -> inner.isPagesPanel()
-    is SkinBlock.Box -> (up as? SkinTarget.Control)?.kind == ButtonKind.Pages
-    else -> false
-}
-
-/** the panel's own blocks, placed where the skin places them: along the bottom, over the lyrics or the queue */
-@Composable
-internal fun SkinPanelOverlay(context: SkinContext) {
-    val layout = context.layout
-    val blocks = remember(layout) { layout.blocks.filter { it.isPagesPanel() } }
-    if (blocks.isEmpty()) return
-    val overlay = remember(context) { context.asOverlay() }
-    val nav = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = layout.padding, end = layout.padding, bottom = nav + 24.dp),
-        horizontalAlignment = layout.align.horizontal,
-    ) {
-        ColumnBlocks(blocks, overlay, grow = false)
-    }
-}

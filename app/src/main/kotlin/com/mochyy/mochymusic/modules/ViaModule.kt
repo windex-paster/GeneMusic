@@ -9,8 +9,9 @@ import com.mochyy.mochymusic.module.ResolveResult
 import com.mochyy.mochymusic.module.SearchHit
 import com.mochyy.mochymusic.module.SourceModule
 import com.mochyy.mochymusic.module.TrackQuery
-import com.music.innertube.YouTube
-import com.music.innertube.models.SongItem
+import com.mochyy.mochymusic.backend.CatalogBackend
+import com.mochyy.mochymusic.module.catalog.SearchFilter
+import com.mochyy.mochymusic.module.catalog.SongItem
 import java.util.concurrent.ConcurrentHashMap
 
 internal class ViaModule(val inner: SourceModule) : BrowsableSourceModule, SourceModule by inner {
@@ -23,8 +24,8 @@ internal class ViaModule(val inner: SourceModule) : BrowsableSourceModule, Sourc
     override suspend fun search(query: String, limit: Int): List<SearchHit> {
         val q = query.trim()
         if (q.isEmpty()) return emptyList()
-        val songs = YouTube.search(q, YouTube.SearchFilter.FILTER_SONG).getOrElse {
-            throw ModuleUnavailable(it.message ?: "YouTube Music didn't answer")
+        val songs = CatalogBackend.search(q, SearchFilter.FILTER_SONG).getOrElse {
+            throw ModuleUnavailable(it.message ?: "Catalog didn't answer")
         }.items.filterIsInstance<SongItem>().take(limit)
         return songs.map { song ->
             seen[song.id] = queryOf(song)
@@ -40,7 +41,7 @@ internal class ViaModule(val inner: SourceModule) : BrowsableSourceModule, Sourc
 
     override suspend fun streamFor(id: String, picks: Map<String, String>): ResolveResult {
         // after a restart the search is gone: ask youtube music what the song is once more
-        val track = seen[id] ?: YouTube.queue(listOf(id)).getOrNull()?.firstOrNull()?.let(::queryOf)?.also { seen[id] = it }
+        val track = seen[id] ?: CatalogBackend.queue(listOf(id)).getOrNull()?.firstOrNull()?.let(::queryOf)?.also { seen[id] = it }
             ?: return ResolveResult.NotFound("Search again to play this song")
         return inner.resolve(track, picks)
     }

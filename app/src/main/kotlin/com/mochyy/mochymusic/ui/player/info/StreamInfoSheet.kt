@@ -61,7 +61,7 @@ import androidx.compose.foundation.layout.padding
 
 /** "stream info": where the playing song comes from, and its whole road to the speaker */
 @Composable
-fun StreamInfoSheet(onDismiss: () -> Unit, glass: Boolean = false) {
+fun StreamInfoSheet(onDismiss: () -> Unit) {
     val playerConnection = LocalPlayerConnection.current ?: return
     val service = playerConnection.service
     val metadata by playerConnection.mediaMetadata.collectAsState()
@@ -84,7 +84,7 @@ fun StreamInfoSheet(onDismiss: () -> Unit, glass: Boolean = false) {
     // with a usb dac, or anything audio pass took exclusively, the cards become the signal path
     val signalPath = stats?.takeIf { larp == null && signalPathOn && showsSignalPath(it, pass) }
 
-    CompositionLocalProvider(LocalMenuSheetStack provides stack, com.mochyy.mochymusic.ui.player.menu.LocalMenuSheetGlass provides glass) {
+    CompositionLocalProvider(LocalMenuSheetStack provides stack) {
         MenuSheetSurface(onDismiss = onDismiss, halfDetent = 0.72f, fullDetent = 0.94f) { _ ->
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,

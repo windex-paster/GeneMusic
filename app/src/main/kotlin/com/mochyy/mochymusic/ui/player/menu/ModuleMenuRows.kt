@@ -130,7 +130,7 @@ private fun ModuleMenuRow(title: String, picture: Any?, enabled: Boolean, onClic
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(rowCorner))
-            .background(if (LocalMenuSheetGlass.current) menuRowSurface() else rowBg)
+            .background(rowBg)
             .clickable(enabled = enabled, interactionSource = remember { MutableInteractionSource() }, indication = RemoteFocus, onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 14.dp),
     ) {

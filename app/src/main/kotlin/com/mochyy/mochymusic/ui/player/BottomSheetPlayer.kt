@@ -1142,8 +1142,6 @@ private fun PlayerSheet(
                 }
                 // a module player can bring its own lyrics and queue pages; every other style gets mochy's
                 com.mochyy.mochymusic.ui.player.styles.StyleOrModuleLyricsPage(
-                    modifier = Modifier.nestedScroll(panelScroll),
-                    drive = driveLyrics,
                     open = styleLyricsOpen && styleOpen,
                     onClose = { styleLyricsOpen = false },
                     screenHeight = screenHeight,
@@ -1153,8 +1151,6 @@ private fun PlayerSheet(
                     onSwitchSource = { showLyricsSource = true },
                 )
                 com.mochyy.mochymusic.ui.player.styles.StyleOrModuleQueuePage(
-                    modifier = Modifier.nestedScroll(panelScroll),
-                    drive = driveQueue,
                     open = styleQueueOpen && styleOpen,
                     onClose = { styleQueueOpen = false },
                     playerStyle = playerStyle,

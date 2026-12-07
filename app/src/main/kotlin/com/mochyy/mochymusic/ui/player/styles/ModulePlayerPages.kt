@@ -48,15 +48,13 @@ internal fun StyleOrModuleLyricsPage(
     actions: StyleActions,
     onCoveredChange: (Boolean) -> Unit,
     onSwitchSource: () -> Unit,
-    modifier: androidx.compose.ui.Modifier = androidx.compose.ui.Modifier,
-    drive: () -> Float? = { null },
 ) {
     val module = ActiveSkin.style?.takeIf { playerStyle == PlayerStyle.MODULE }
     val page = module?.player?.lyricsPage
     if (module != null && page != null) {
         ModulePlayerPage(open, onClose, page, "lyrics", module, actions, onCoveredChange)
     } else {
-        StyleLyricsPage(open = open, onClose = onClose, screenHeight = screenHeight, modifier = modifier, onCoveredChange = onCoveredChange, onSwitchSource = onSwitchSource, drive = drive)
+        StyleLyricsPage(open = open, onClose = onClose, screenHeight = screenHeight, onCoveredChange = onCoveredChange, onSwitchSource = onSwitchSource)
     }
 }
 
@@ -68,15 +66,13 @@ internal fun StyleOrModuleQueuePage(
     playerStyle: PlayerStyle,
     actions: StyleActions,
     onCoveredChange: (Boolean) -> Unit,
-    modifier: androidx.compose.ui.Modifier = androidx.compose.ui.Modifier,
-    drive: () -> Float? = { null },
 ) {
     val module = ActiveSkin.style?.takeIf { playerStyle == PlayerStyle.MODULE }
     val page = module?.player?.queuePage
     if (module != null && page != null) {
         ModulePlayerPage(open, onClose, page, "queue", module, actions, onCoveredChange)
     } else {
-        StyleQueuePage(open = open, onClose = onClose, modifier = modifier, onCoveredChange = onCoveredChange, drive = drive)
+        StyleQueuePage(open = open, onClose = onClose, onCoveredChange = onCoveredChange)
     }
 }
 

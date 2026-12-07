@@ -412,7 +412,7 @@ constructor(
             val file = (found as? com.mochyy.mochymusic.module.ResolveResult.Found)?.stream
                 ?: throw java.io.IOException("${source.info.name} has no file to download for this song")
             // the same check the provider order's streams get (SourceModules.walk): a file only from the module's own folder
-            val safe = com.mochyy.mochymusic.modules.security.ModuleUrlGuard.sanitizeStream(file, source.info.id)
+            val safe = com.mochyy.mochymusic.modules.security.ModuleUrlGuard.sanitizeStream(file, sourceModules.reachOf(source.info.id), moduleId = source.info.id)
                 ?: throw java.io.IOException("${source.info.name} gave a stream address that isn't allowed")
             source to safe
         } else {

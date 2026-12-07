@@ -413,8 +413,7 @@ class ModulesViewModel @Inject constructor(
                 onStep(step)
                 return@launch
             }
-            if (signedIn) return@launch
-            signedIn = true
+            if (!signedIn.compareAndSet(false, true)) return@launch
             val state = withContext(Dispatchers.IO) { runCatching { module.verifyAccount() }.getOrNull() } ?: module.accountState()
             if (state is AccountState.SignedIn) modules.setEnabled(id, true) else modules.refresh()
             onDone(state)
