@@ -212,6 +212,9 @@ internal object ModuleUrlGuard {
     val SafeModuleDns: Dns = guardedDns(Reach.Public)
 
     private fun guardedDns(reach: Reach): Dns = Dns { hostname ->
+        if (com.mochyy.mochymusic.utils.AppProxy.isActiveProxyHost(hostname)) {
+            return@Dns Dns.SYSTEM.lookup(hostname)
+        }
         // the port was checked on the link already; only the loopback names get loopback answers, so a public name pointing at 127.0.0.1 is still refused
         if (reach is Reach.ThisPhone && isLoopbackName(hostname)) {
             val resolved = Dns.SYSTEM.lookup(hostname)

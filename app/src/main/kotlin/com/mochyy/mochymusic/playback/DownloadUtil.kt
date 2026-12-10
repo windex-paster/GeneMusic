@@ -70,9 +70,13 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.io.File
 import java.time.LocalDateTime
 import java.util.concurrent.Executor
+import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -104,7 +108,13 @@ constructor(
     private val songStreamHeaders = java.util.concurrent.ConcurrentHashMap<String, Map<String, String>>()
 
     /** a module's file for each song being downloaded from one, looked up once since the download opens it more than once */
-    private class ModuleDownload(val providerId: String, val url: String, val headers: Map<String, String>)
+    private class ModuleDownload(
+        val providerId: String,
+        val url: String,
+        val headers: Map<String, String>,
+        val tempFile: File? = null,
+        val createdAtMs: Long = System.currentTimeMillis(),
+    )
 
     private val moduleDownloads = java.util.concurrent.ConcurrentHashMap<String, ModuleDownload>()
 
@@ -112,6 +122,25 @@ constructor(
     private val downloadItags = java.util.concurrent.ConcurrentHashMap<String, Int>()
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    private val downloadHttpClient: OkHttpClient by lazy {
+        com.mochyy.mochymusic.utils.AppProxy.sharedClient.newBuilder()
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(25, TimeUnit.SECONDS)
+            .writeTimeout(25, TimeUnit.SECONDS)
+            .callTimeout(180, TimeUnit.SECONDS)
+            .dns(object : Dns {
+                override fun lookup(hostname: String): List<InetAddress> {
+                    val addresses = Dns.SYSTEM.lookup(hostname)
+                    return when (this@DownloadUtil.ipVersion) {
+                        IpVersion.IPV4 -> addresses.filter { it is Inet4Address }.ifEmpty { addresses }
+                        IpVersion.IPV6 -> addresses.filter { it is Inet6Address }.ifEmpty { addresses }
+                        IpVersion.AUTO -> addresses
+                    }
+                }
+            })
+            .build()
+    }
 
     val downloads = MutableStateFlow<Map<String, Download>>(emptyMap())
 
@@ -126,20 +155,7 @@ constructor(
             com.mochyy.mochymusic.playback.LocalBypassDataSource.Factory(
                 androidx.media3.datasource.FileDataSource.Factory(),
                 com.mochyy.mochymusic.link.LanHttpDataSource.Factory(
-                    OkHttpDataSource.Factory(
-                        com.mochyy.mochymusic.utils.AppProxy.sharedClient.newBuilder()
-                            .dns(object : Dns {
-                                override fun lookup(hostname: String): List<InetAddress> {
-                                    val addresses = Dns.SYSTEM.lookup(hostname)
-                                    return when (this@DownloadUtil.ipVersion) {
-                                        IpVersion.IPV4 -> addresses.filter { it is Inet4Address }.ifEmpty { addresses }
-                                        IpVersion.IPV6 -> addresses.filter { it is Inet6Address }.ifEmpty { addresses }
-                                        IpVersion.AUTO -> addresses
-                                    }
-                                }
-                            })
-                            .build(),
-                    ),
+                    OkHttpDataSource.Factory(downloadHttpClient),
                 ),
             ),
         ) { dataSpec ->
@@ -157,6 +173,13 @@ constructor(
             // a song a paired computer shares is saved from the computer's own file
             com.mochyy.mochymusic.link.phone.ComputerFiles.streamUrl(mediaId)?.let { return@Factory dataSpec.withUri(it.toUri()) }
 
+            if (dataSpec.position == 0L) {
+                val cached = moduleDownloads[mediaId]
+                if (cached != null && cached.tempFile?.isFile != true && System.currentTimeMillis() - cached.createdAtMs > 5_000L) {
+                    moduleDownloads.remove(mediaId, cached)
+                }
+            }
+
             moduleDownload(mediaId)?.let { found ->
                 return@Factory dataSpec.buildUpon()
                     .setUri(found.url.toUri())
@@ -172,12 +195,14 @@ constructor(
             }
 
             val playbackData = runBlocking(Dispatchers.IO) {
-                CatalogBackend.resolveAudioStream(
-                    videoId = mediaId,
-                    // the catalog's download quality node unplugged on a split download: it saves at the default high
-                    quality = (if (com.mochyy.mochymusic.modules.graph.AppRoutes.usesQuality(com.mochyy.mochymusic.modules.graph.Slot.Download, SourceModules.YouTubeId)) downloadQuality else DownloadQuality.HIGH).youTubeQuality.name,
-                    networkMetered = connectivityManager.isActiveNetworkMetered,
-                )
+                kotlinx.coroutines.withTimeout(25_000L) {
+                    CatalogBackend.resolveAudioStream(
+                        videoId = mediaId,
+                        // the catalog's download quality node unplugged on a split download: it saves at the default high
+                        quality = (if (com.mochyy.mochymusic.modules.graph.AppRoutes.usesQuality(com.mochyy.mochymusic.modules.graph.Slot.Download, SourceModules.YouTubeId)) downloadQuality else DownloadQuality.HIGH).youTubeQuality.name,
+                        networkMetered = connectivityManager.isActiveNetworkMetered,
+                    )
+                }
             }.getOrThrow()
 
             val startedItag = downloadItags.put(mediaId, playbackData.itag)
@@ -258,6 +283,7 @@ constructor(
             Executor(Runnable::run)
         ).apply {
             maxParallelDownloads = 3
+            minRetryCount = 2
             addListener(
                 object : DownloadManager.Listener {
                     override fun onDownloadChanged(
@@ -280,7 +306,7 @@ constructor(
                                 Download.STATE_COMPLETED -> {
                                     database.markDownloaded(download.request.id, LocalDateTime.now())
                                     recordDownloadedLength(download)
-                                    moduleDownloads.remove(download.request.id)
+                                    removeModuleDownload(download.request.id)
                                     failedProviders.remove(download.request.id)
                                     failureReasons.remove(download.request.id)
                                     downloadItags.remove(download.request.id)
@@ -334,7 +360,7 @@ constructor(
                 songStreamHeaders.keys.retainAll(songUrlCache.keys)
                 failedProviders.clear()
                 failureReasons.clear()
-                moduleDownloads.clear()
+                moduleDownloads.keys.toList().forEach(::removeModuleDownload)
                 downloadItags.clear()
             }
         }
@@ -361,12 +387,18 @@ constructor(
         }
     }
 
+    private fun removeModuleDownload(mediaId: String): ModuleDownload? {
+        val removed = moduleDownloads.remove(mediaId)
+        removed?.tempFile?.let { runCatching { it.delete() } }
+        return removed
+    }
+
     // a failed download retries with a fresh stream from the next provider down, and resets once every provider has had a turn
     private fun forgetStream(mediaId: String) {
         songUrlCache.remove(mediaId)
         songStreamHeaders.remove(mediaId)
         downloadItags.remove(mediaId)
-        val failedModule = moduleDownloads.remove(mediaId)
+        val failedModule = removeModuleDownload(mediaId)
         if (failedModule != null) {
             failedProviders.merge(mediaId, setOf(failedModule.providerId)) { a, b -> a + b }
         } else {
@@ -380,7 +412,7 @@ constructor(
         songUrlCache.remove(mediaId)
         songStreamHeaders.remove(mediaId)
         downloadItags.remove(mediaId)
-        moduleDownloads.remove(mediaId)
+        removeModuleDownload(mediaId)
         failedProviders.remove(mediaId)
         failureReasons.remove(mediaId)
     }
@@ -413,7 +445,11 @@ constructor(
         val (module: com.mochyy.mochymusic.module.SourceModule, stream: com.mochyy.mochymusic.module.SourceStream) = if (browsed != null) {
             // a song from a source's own search (SoundCloud, Yandex): that source has the file, and YouTube never heard of it
             val source = sourceModules.browsable(browsed.first) ?: return null
-            val found = runBlocking(Dispatchers.IO) { source.streamFor(browsed.second, sourceModules.picks(browsed.first)) }
+            val found = runBlocking(Dispatchers.IO) {
+                kotlinx.coroutines.withTimeout(25_000L) {
+                    source.streamFor(browsed.second, sourceModules.picks(browsed.first))
+                }
+            }
             val file = (found as? com.mochyy.mochymusic.module.ResolveResult.Found)?.stream
                 ?: throw java.io.IOException("${source.info.name} has no file to download for this song")
             // the same check the provider order's streams get (SourceModules.walk): a file only from the module's own folder
@@ -429,11 +465,23 @@ constructor(
                 durationMs = known.song.duration.takeIf { it > 0 }?.times(1000L),
                 videoId = youtubeIdOrNull(mediaId),
             )
-            val route = runBlocking(Dispatchers.IO) { sourceModules.downloadRoute(track, failedProviders[mediaId].orEmpty()) }
+            val route = runBlocking(Dispatchers.IO) {
+                kotlinx.coroutines.withTimeout(25_000L) {
+                    sourceModules.downloadRoute(track, failedProviders[mediaId].orEmpty())
+                }
+            }
             val found = route as? SourceModules.Route.Module ?: return null
             found.module to found.stream
         }
         val (mimeType, codecs) = savedFormatOf(stream.codec)
+
+        val isHls = stream.format == com.mochyy.mochymusic.module.StreamFormat.Hls ||
+            stream.url.substringBefore('?').endsWith(".m3u8", ignoreCase = true)
+        val assembledFile = if (isHls) {
+            assembleHlsToTempFile(mediaId, stream.url, stream.headers)
+        } else {
+            null
+        }
 
         database.query {
             // the length is filled in when the download finishes: see recordDownloadedLength
@@ -453,7 +501,127 @@ constructor(
             )
             if (song != null && song.song.dateDownload == null) upsert(song.song.copy(dateDownload = LocalDateTime.now()))
         }
-        return ModuleDownload(module.info.id, stream.url, stream.headers).also { moduleDownloads[mediaId] = it }
+        val entry = if (assembledFile != null) {
+            ModuleDownload(module.info.id, assembledFile.toURI().toString(), emptyMap(), tempFile = assembledFile)
+        } else {
+            ModuleDownload(module.info.id, stream.url, stream.headers)
+        }
+        return entry.also { moduleDownloads[mediaId] = it }
+    }
+
+    /** Downloads all segments of an unencrypted HLS (.m3u8) playlist sequentially into a temporary file so Media3 caches real audio bytes instead of the playlist text. */
+    private fun assembleHlsToTempFile(
+        mediaId: String,
+        playlistUrl: String,
+        headers: Map<String, String>,
+    ): File {
+        fun fetchText(url: String): String {
+            val req = Request.Builder().url(url).apply {
+                headers.forEach { (k, v) -> header(k, v) }
+            }.build()
+            downloadHttpClient.newCall(req).execute().use { res ->
+                if (!res.isSuccessful) throw java.io.IOException("HLS playlist HTTP ${res.code}")
+                val body = res.body.string()
+                if (body.length > 4 * 1024 * 1024) throw java.io.IOException("HLS playlist too large")
+                return body
+            }
+        }
+
+        var currentUrl = playlistUrl
+        var playlistText = fetchText(currentUrl)
+        // If master playlist, pick the variant with highest BANDWIDTH
+        if ("#EXT-X-STREAM-INF" in playlistText) {
+            val base = currentUrl.toHttpUrlOrNull() ?: throw java.io.IOException("Invalid HLS master URL")
+            var bestBw = -1L
+            var bestUri: String? = null
+            var pendingBw = -1L
+            for (rawLine in playlistText.lineSequence()) {
+                val line = rawLine.trim()
+                if (line.startsWith("#EXT-X-STREAM-INF", ignoreCase = true)) {
+                    val m = Regex("""BANDWIDTH=(\d+)""").find(line)
+                    pendingBw = m?.groupValues?.get(1)?.toLongOrNull() ?: 0L
+                } else if (line.isNotEmpty() && !line.startsWith("#")) {
+                    if (pendingBw >= 0L && pendingBw >= bestBw) {
+                        bestBw = pendingBw
+                        bestUri = line
+                    }
+                    pendingBw = -1L
+                }
+            }
+            val resolved = bestUri?.let { base.resolve(it)?.toString() }
+                ?: throw java.io.IOException("No variant stream in HLS playlist")
+            currentUrl = resolved
+            playlistText = fetchText(currentUrl)
+        }
+
+        val mediaBase = currentUrl.toHttpUrlOrNull() ?: throw java.io.IOException("Invalid HLS playlist URL")
+        val segmentUrls = mutableListOf<String>()
+        val mapUriRegex = Regex("""URI\s*=\s*"([^"]+)"""")
+        for (rawLine in playlistText.lineSequence()) {
+            val line = rawLine.trim()
+            if (line.isEmpty()) continue
+            if (line.startsWith("#EXT-X-KEY", ignoreCase = true)) {
+                val method = Regex("""METHOD\s*=\s*([A-Za-z0-9_-]+)""").find(line)?.groupValues?.get(1)?.uppercase()
+                if (method != null && method != "NONE") {
+                    throw java.io.IOException("Encrypted HLS streams cannot be downloaded")
+                }
+            } else if (line.startsWith("#EXT-X-MAP", ignoreCase = true)) {
+                val mapRel = mapUriRegex.find(line)?.groupValues?.get(1)
+                val abs = mapRel?.let { mediaBase.resolve(it)?.toString() }
+                if (abs != null) segmentUrls += abs
+            } else if (!line.startsWith("#")) {
+                val abs = mediaBase.resolve(line)?.toString()
+                    ?: throw java.io.IOException("Invalid HLS segment URL")
+                segmentUrls += abs
+            }
+        }
+        if (segmentUrls.isEmpty()) throw java.io.IOException("HLS playlist has no segments")
+
+        val hlsDir = File(appContext.cacheDir, "hls_dl").apply { mkdirs() }
+        val safeName = mediaId.replace(Regex("[^A-Za-z0-9._-]"), "_").take(80)
+        val outFile = File(hlsDir, "${safeName}_${System.nanoTime()}.audio")
+        val maxTotalBytes = 200L * 1024 * 1024
+        var totalBytes = 0L
+        val headCheck = ByteArray(16)
+        var headRead = 0
+        try {
+            outFile.outputStream().buffered(64 * 1024).use { out ->
+                val buf = ByteArray(16 * 1024)
+                for (segUrl in segmentUrls) {
+                    if (Thread.currentThread().isInterrupted) throw java.io.InterruptedIOException("Download cancelled")
+                    val req = Request.Builder().url(segUrl).apply {
+                        headers.forEach { (k, v) -> header(k, v) }
+                    }.build()
+                    downloadHttpClient.newCall(req).execute().use { res ->
+                        if (!res.isSuccessful) throw java.io.IOException("HLS segment HTTP ${res.code}")
+                        val input = res.body.byteStream()
+                        while (true) {
+                            if (Thread.currentThread().isInterrupted) throw java.io.InterruptedIOException("Download cancelled")
+                            val n = input.read(buf)
+                            if (n < 0) break
+                            totalBytes += n
+                            if (totalBytes > maxTotalBytes) throw java.io.IOException("HLS download exceeded size limit")
+                            if (headRead < headCheck.size) {
+                                val take = minOf(n, headCheck.size - headRead)
+                                System.arraycopy(buf, 0, headCheck, headRead, take)
+                                headRead += take
+                            }
+                            out.write(buf, 0, n)
+                        }
+                    }
+                }
+                out.flush()
+            }
+            if (totalBytes <= 0L) throw java.io.IOException("Downloaded HLS stream is empty")
+            val prefix = String(headCheck, 0, headRead, Charsets.UTF_8).trimStart()
+            if (prefix.startsWith("#EXTM3U", ignoreCase = true)) {
+                throw java.io.IOException("HLS segment resolved to playlist instead of audio")
+            }
+            return outFile
+        } catch (t: Throwable) {
+            runCatching { outFile.delete() }
+            throw t
+        }
     }
 
     // the saved file as the format badges read it, a mime type and a codec, from the codec the module named

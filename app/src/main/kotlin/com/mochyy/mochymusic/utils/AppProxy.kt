@@ -23,13 +23,22 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.IOException
 import java.net.Authenticator
+import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.PasswordAuthentication
 import java.net.Proxy
 import java.net.ProxySelector
+import java.net.ServerSocket
+import java.net.Socket
 import java.net.SocketAddress
 import java.net.URI
+import java.io.BufferedInputStream
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
+import java.io.OutputStream
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 data class ProxyConfig(
     val type: Proxy.Type,
@@ -84,6 +93,63 @@ object AppProxy {
     // the phone's own proxy setting, read before ours takes over as the process-wide one
     private val system: ProxySelector? = ProxySelector.getDefault()
 
+    @Volatile
+    private var bootPrefs: android.content.SharedPreferences? = null
+
+    fun installDefaultSelector() {
+        installed
+    }
+
+    fun warmFromBootCache(context: android.content.Context) {
+        installDefaultSelector()
+        val prefs = context.getSharedPreferences(BootPrefsName, android.content.Context.MODE_PRIVATE)
+        bootPrefs = prefs
+        if (!prefs.getBoolean(KeyHasConfig, false)) return
+        val useTunnel = prefs.getBoolean(KeyUseTunnel, false)
+        val everything = prefs.getBoolean(KeyEverything, true)
+        val config = if (useTunnel) {
+            val secret = prefs.getString(KeySecret, null)?.let { SecretVault.open(it, BootVaultDomain) }.orEmpty()
+            builtInTunnelConfig(secret, everything)
+        } else {
+            val type = prefs.getString(KeyType, null).toEnum(defaultValue = Proxy.Type.HTTP)
+            val host = prefs.getString(KeyHost, "").orEmpty()
+            val port = prefs.getInt(KeyPort, 0)
+            if (host.isBlank() || port !in 1..65535) return
+            val user = prefs.getString(KeyUser, null)?.let { SecretVault.open(it, BootVaultDomain) }.orEmpty()
+            val pass = prefs.getString(KeyPass, null)?.let { SecretVault.open(it, BootVaultDomain) }.orEmpty()
+            ProxyConfig(type, InetSocketAddress.createUnresolved(host, port), user, pass, everything)
+        } ?: return
+        apply(config)
+    }
+
+    private fun saveBootCache(config: ProxyConfig?) {
+        val prefs = bootPrefs ?: return
+        prefs.edit().apply {
+            if (config == null) {
+                clear()
+            } else {
+                putBoolean(KeyHasConfig, true)
+                putBoolean(KeyUseTunnel, config.useBuiltInTunnel)
+                putBoolean(KeyEverything, config.everything)
+                if (config.useBuiltInTunnel) {
+                    putString(KeySecret, SecretVault.seal(config.tunnelSecret, BootVaultDomain))
+                    remove(KeyType)
+                    remove(KeyHost)
+                    remove(KeyPort)
+                    remove(KeyUser)
+                    remove(KeyPass)
+                } else {
+                    putString(KeyType, config.type.name)
+                    putString(KeyHost, config.address.hostString)
+                    putInt(KeyPort, config.address.port)
+                    putString(KeyUser, if (config.username.isEmpty()) "" else SecretVault.seal(config.username, BootVaultDomain))
+                    putString(KeyPass, if (config.password.isEmpty()) "" else SecretVault.seal(config.password, BootVaultDomain))
+                    remove(KeySecret)
+                }
+            }
+        }.apply()
+    }
+
     private fun viaProxy(uri: URI?): List<Proxy>? {
         val config = current ?: return null
         val host = uri?.host ?: return null
@@ -93,11 +159,16 @@ object AppProxy {
         if (config.useBuiltInTunnel && GeneTunnelProxy.isTunnelHost(host)) return listOf(Proxy.NO_PROXY)
         // yandex answers 451 to an address outside its countries, so a proxy abroad would shut it out
         if (isYandexHost(host)) return listOf(Proxy.NO_PROXY)
-        val proxy = if (config.useBuiltInTunnel) {
-            val addr = GeneTunnelProxy.currentAddress() ?: GeneTunnelProxy.ensureStarted() ?: return null
-            Proxy(Proxy.Type.HTTP, addr)
-        } else {
-            Proxy(config.type, config.address)
+        val proxy = when {
+            config.useBuiltInTunnel -> {
+                val addr = GeneTunnelProxy.currentAddress() ?: GeneTunnelProxy.ensureStarted() ?: return null
+                Proxy(Proxy.Type.HTTP, addr)
+            }
+            config.type == Proxy.Type.HTTP && config.hasLogin -> {
+                val addr = HttpAuthProxyRelay.currentAddress() ?: HttpAuthProxyRelay.ensureStarted(config) ?: return null
+                Proxy(Proxy.Type.HTTP, addr)
+            }
+            else -> Proxy(config.type, config.address)
         }
         return listOf(proxy)
     }
@@ -115,8 +186,12 @@ object AppProxy {
 
     // every client in the process that never asked for the proxy by name: modules, lyrics, covers, updates, media streams
     private val everywhere = object : ProxySelector() {
-        override fun select(uri: URI?): List<Proxy> =
-            (if (current?.everything == true) viaProxy(uri) else null) ?: system?.select(uri) ?: listOf(Proxy.NO_PROXY)
+        override fun select(uri: URI?): List<Proxy> {
+            val cfg = current
+            val host = uri?.host
+            val shouldProxy = cfg != null && (cfg.everything || (host != null && isYouTubeHost(host)))
+            return (if (shouldProxy) viaProxy(uri) else null) ?: system?.select(uri) ?: listOf(Proxy.NO_PROXY)
+        }
 
         override fun connectFailed(uri: URI?, address: SocketAddress?, error: IOException?) = Unit
     }
@@ -127,10 +202,51 @@ object AppProxy {
 
     private val yandexDomains = listOf("yandex.net", "yandex.ru", "yandex.com", "yandex.by", "yandex.kz", "ya.ru")
 
+    private val youtubeDomains = listOf(
+        "youtube.com",
+        "youtu.be",
+        "googlevideo.com",
+        "ytimg.com",
+        "googleapis.com",
+        "ggpht.com",
+        "gstatic.com",
+        "google.com",
+    )
+
     internal fun isYandexHost(host: String): Boolean {
         val h = host.lowercase()
         return yandexDomains.any { h == it || h.endsWith(".$it") }
     }
+
+    internal fun isYouTubeHost(host: String): Boolean {
+        val h = host.trim('[', ']').lowercase()
+        return youtubeDomains.any { h == it || h.endsWith(".$it") }
+    }
+
+    /** True when [hostname] is the currently configured proxy endpoint (including loopback relays) so ModuleUrlGuard allows DNS lookup for it. */
+    fun isActiveProxyHost(hostname: String): Boolean {
+        val cfg = current ?: return false
+        val normalized = hostname.trim('[', ']').lowercase()
+        if ((cfg.useBuiltInTunnel || (cfg.type == Proxy.Type.HTTP && cfg.hasLogin)) &&
+            normalized in setOf("127.0.0.1", "localhost", "::1")
+        ) {
+            return true
+        }
+        val targetHost = cfg.address.hostString.trim('[', ']')
+        return targetHost.isNotBlank() && normalized.equals(targetHost, ignoreCase = true)
+    }
+
+    private const val BootPrefsName = "app_proxy_boot"
+    private const val BootVaultDomain = "proxy_boot"
+    private const val KeyHasConfig = "has_config"
+    private const val KeyUseTunnel = "use_tunnel"
+    private const val KeyEverything = "everything"
+    private const val KeyType = "type"
+    private const val KeyHost = "host"
+    private const val KeyPort = "port"
+    private const val KeyUser = "user"
+    private const val KeyPass = "pass"
+    private const val KeySecret = "secret"
 
     private fun isLocalHost(host: String): Boolean {
         val h = host.trim('[', ']').lowercase()
@@ -180,20 +296,29 @@ object AppProxy {
         installed
         if (config == current) return false
         val effectiveProxy = if (config?.useBuiltInTunnel == true) {
+            HttpAuthProxyRelay.stop()
             CatalogBackend.proxyAuth = null
             useSocksLogin(null)
             GeneTunnelProxy.setSecret(config.tunnelSecret)
             GeneTunnelProxy.ensureStarted()?.let { Proxy(Proxy.Type.HTTP, it) }
+        } else if (config != null && config.type == Proxy.Type.HTTP && config.hasLogin) {
+            GeneTunnelProxy.setSecret("")
+            GeneTunnelProxy.stop()
+            CatalogBackend.proxyAuth = Credentials.basic(config.username, config.password)
+            useSocksLogin(null)
+            HttpAuthProxyRelay.ensureStarted(config)?.let { Proxy(Proxy.Type.HTTP, it) }
+                ?: Proxy(config.type, config.address)
         } else {
             GeneTunnelProxy.setSecret("")
             GeneTunnelProxy.stop()
-            CatalogBackend.proxyAuth = config?.takeIf { it.type == Proxy.Type.HTTP && it.hasLogin }
-                ?.let { Credentials.basic(it.username, it.password) }
+            HttpAuthProxyRelay.stop()
+            CatalogBackend.proxyAuth = null
             useSocksLogin(config)
             config?.let { Proxy(it.type, it.address) }
         }
         CatalogBackend.proxy = effectiveProxy
         current = config
+        saveBootCache(config)
         connectionPool.evictAll()
         return true
     }
@@ -343,3 +468,184 @@ fun OkHttpClient.Builder.followAppProxy(): OkHttpClient.Builder =
         }
         .dispatcher(AppProxy.dispatcher)
         .connectionPool(AppProxy.connectionPool)
+
+/**
+ * Local loopback HTTP proxy that injects `Proxy-Authorization` when forwarding to an
+ * authenticated upstream HTTP proxy, so packed/sandboxed OkHttp clients work without a custom ProxyAuthenticator.
+ */
+private object HttpAuthProxyRelay {
+    private const val CONNECT_TIMEOUT_MS = 15_000
+    private const val SOCKET_TIMEOUT_MS = 60_000
+    private const val MAX_HEADER_BYTES = 16 * 1024
+
+    private val lock = Any()
+    private val executor = Executors.newCachedThreadPool { r ->
+        Thread(r, "HttpAuthProxyRelay").apply { isDaemon = true }
+    }
+
+    @Volatile private var serverSocket: ServerSocket? = null
+    @Volatile private var localAddress: InetSocketAddress? = null
+    @Volatile private var targetHost: String = ""
+    @Volatile private var targetPort: Int = 0
+    @Volatile private var authHeaderValue: String = ""
+
+    fun currentAddress(): InetSocketAddress? {
+        val s = serverSocket
+        val a = localAddress
+        return if (s != null && !s.isClosed && a != null) a else null
+    }
+
+    fun ensureStarted(config: ProxyConfig): InetSocketAddress? {
+        val nextHost = config.address.hostString
+        val nextPort = config.address.port
+        val nextAuth = Credentials.basic(config.username, config.password)
+        targetHost = nextHost
+        targetPort = nextPort
+        authHeaderValue = nextAuth
+        currentAddress()?.let { return it }
+        synchronized(lock) {
+            currentAddress()?.let { return it }
+            return runCatching {
+                val loopback = InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1))
+                val server = ServerSocket(0, 32, loopback)
+                val addr = InetSocketAddress(loopback, server.localPort)
+                serverSocket = server
+                localAddress = addr
+                Thread({ acceptLoop(server) }, "HttpAuthProxyRelay-accept").apply {
+                    isDaemon = true
+                    start()
+                }
+                addr
+            }.getOrNull()
+        }
+    }
+
+    fun stop() {
+        synchronized(lock) {
+            runCatching { serverSocket?.close() }
+            serverSocket = null
+            localAddress = null
+        }
+    }
+
+    private fun acceptLoop(server: ServerSocket) {
+        while (!server.isClosed) {
+            val client = try {
+                server.accept()
+            } catch (_: IOException) {
+                break
+            }
+            executor.execute { handleClient(client) }
+        }
+    }
+
+    private fun handleClient(local: Socket) {
+        var remote: Socket? = null
+        try {
+            local.tcpNoDelay = true
+            local.soTimeout = SOCKET_TIMEOUT_MS
+            val localIn = BufferedInputStream(local.getInputStream(), 16384)
+            val localOut = local.getOutputStream()
+            val headerBytes = readHeaderBlock(localIn) ?: return
+            val lines = headerBytes.toString(Charsets.ISO_8859_1).split("\r\n")
+            val requestLine = lines.firstOrNull().orEmpty()
+            if (requestLine.isBlank()) return
+
+            val upstreamHost = targetHost
+            val upstreamPort = targetPort
+            val auth = authHeaderValue
+            if (upstreamHost.isBlank() || upstreamPort !in 1..65535) return
+
+            remote = Socket(Proxy.NO_PROXY).apply {
+                connect(InetSocketAddress(upstreamHost, upstreamPort), CONNECT_TIMEOUT_MS)
+                tcpNoDelay = true
+                soTimeout = SOCKET_TIMEOUT_MS
+            }
+            val remoteOut = remote.getOutputStream()
+            val remoteIn = remote.getInputStream()
+
+            val sb = StringBuilder()
+            sb.append(requestLine).append("\r\n")
+            for (line in lines.drop(1)) {
+                if (line.isEmpty()) continue
+                if (line.startsWith("Proxy-Authorization:", ignoreCase = true)) continue
+                sb.append(line).append("\r\n")
+            }
+            if (auth.isNotEmpty()) sb.append("Proxy-Authorization: ").append(auth).append("\r\n")
+            sb.append("\r\n")
+            remoteOut.write(sb.toString().toByteArray(Charsets.ISO_8859_1))
+            remoteOut.flush()
+
+            relayBidirectional(local, localIn, localOut, remote, remoteIn, remoteOut)
+        } catch (_: Exception) {
+            runCatching {
+                if (!local.isClosed && !local.isOutputShutdown) {
+                    local.getOutputStream().write("HTTP/1.1 502 Bad Gateway\r\nConnection: close\r\n\r\n".toByteArray())
+                }
+            }
+        } finally {
+            runCatching { remote?.close() }
+            runCatching { local.close() }
+        }
+    }
+
+    private fun relayBidirectional(
+        a: Socket,
+        aIn: InputStream,
+        aOut: OutputStream,
+        b: Socket,
+        bIn: InputStream,
+        bOut: OutputStream,
+    ) {
+        val done = AtomicBoolean(false)
+        val downstream = executor.submit {
+            try {
+                copyStream(bIn, aOut)
+                runCatching { a.shutdownOutput() }
+            } catch (_: IOException) {
+                done.set(true)
+                runCatching { a.close() }
+            }
+        }
+        try {
+            copyStream(aIn, bOut)
+            runCatching { b.shutdownOutput() }
+        } catch (_: IOException) {
+            done.set(true)
+            runCatching { b.close() }
+        } finally {
+            runCatching { downstream.get() }
+        }
+    }
+
+    private fun copyStream(input: InputStream, output: OutputStream) {
+        val buf = ByteArray(16384)
+        while (true) {
+            val n = input.read(buf)
+            if (n < 0) break
+            if (n > 0) {
+                output.write(buf, 0, n)
+                output.flush()
+            }
+        }
+    }
+
+    private fun readHeaderBlock(input: InputStream): ByteArray? {
+        val out = ByteArrayOutputStream(512)
+        var state = 0
+        while (out.size() < MAX_HEADER_BYTES) {
+            val b = input.read()
+            if (b == -1) return null
+            out.write(b)
+            state = when {
+                state == 0 && b == '\r'.code -> 1
+                state == 1 && b == '\n'.code -> 2
+                state == 2 && b == '\r'.code -> 3
+                state == 3 && b == '\n'.code -> return out.toByteArray()
+                b == '\r'.code -> 1
+                else -> 0
+            }
+        }
+        throw IOException("HTTP header too large")
+    }
+}

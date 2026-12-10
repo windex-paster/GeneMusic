@@ -157,8 +157,14 @@ constructor(
     private suspend fun loadFilter(activeFilter: com.mochyy.mochymusic.module.catalog.SearchFilter?) {
         if (activeFilter == null) {
             if (summaryPage != null || summaryFailed) return
-            CatalogBackend
-                .searchSummary(query)
+            val summaryResult = try {
+                kotlinx.coroutines.withTimeout(25_000L) {
+                    CatalogBackend.searchSummary(query)
+                }
+            } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
+                Result.failure(e)
+            }
+            summaryResult
                 .onSuccess {
                     val hideExplicit = context.dataStore.get(HideExplicitKey, false)
                     val hideVideoSongs = context.dataStore.get(HideVideoSongsKey, false)
@@ -175,8 +181,14 @@ constructor(
         } else {
             val key = activeFilter.value
             if (viewStateMap[key] != null || failedFilters[key] == true) return
-            CatalogBackend
-                .search(query, activeFilter)
+            val filterResult = try {
+                kotlinx.coroutines.withTimeout(25_000L) {
+                    CatalogBackend.search(query, activeFilter)
+                }
+            } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
+                Result.failure(e)
+            }
+            filterResult
                 .onSuccess { result ->
                     val hideExplicit = context.dataStore.get(HideExplicitKey, false)
                     val hideVideoSongs = context.dataStore.get(HideVideoSongsKey, false)

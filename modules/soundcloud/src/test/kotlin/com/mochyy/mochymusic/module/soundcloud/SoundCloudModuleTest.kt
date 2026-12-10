@@ -134,6 +134,7 @@ class SoundCloudModuleTest {
         assertEquals("u/hls-mp3", picked!!.url)
         assertTrue(picked.hls)
         assertNull(module.pickTranscoding(Json.parseToJsonElement("""{"media":{"transcodings":[{"url":"u","format":{"protocol":"encrypted-hls","mime_type":"audio/mpeg"}}]}}""").jsonObject))
+        assertNull(module.pickTranscoding(Json.parseToJsonElement("""{"media":{"transcodings":[{"url":"u/hls-opus","format":{"protocol":"hls","mime_type":"audio/ogg; codecs=\"opus\""}}]}}""").jsonObject))
     }
 
     @Test

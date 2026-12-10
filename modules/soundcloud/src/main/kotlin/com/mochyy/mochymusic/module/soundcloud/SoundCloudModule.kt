@@ -310,8 +310,9 @@ class SoundCloudModule : BrowsableSourceModule, ModuleFields, com.mochyy.mochymu
                 val format = t.obj("format") ?: return@mapNotNull null
                 val protocol = format.str("protocol") ?: return@mapNotNull null
                 val mime = format.str("mime_type").orEmpty()
-                // "encrypted-hls" is DRM'd, "hls" and "progressive" are plain
+                // "encrypted-hls" is DRM'd, "hls" and "progressive" are plain; Media3 HlsMediaSource cannot demux Ogg/Opus
                 if (protocol != "progressive" && protocol != "hls") return@mapNotNull null
+                if (protocol == "hls" && "opus" in mime) return@mapNotNull null
                 val codec = when {
                     "mpeg" in mime -> "MP3"
                     "mp4a" in mime -> "AAC"

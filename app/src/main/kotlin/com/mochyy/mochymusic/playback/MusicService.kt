@@ -3890,7 +3890,24 @@ class MusicService :
             )
         }
         // a module's copy that won't parse would fail the same way every time that module is asked
-        if (mediaId != null && isContainerParseError(error)) dropModuleCache(mediaId)
+        if (mediaId != null && isContainerParseError(error)) {
+            dropModuleCache(mediaId)
+            if (runCatching { downloadCache.getCachedSpans(mediaId).isNotEmpty() }.getOrDefault(false)) {
+                Timber.tag(TAG).w("Purging broken downloaded resource for $mediaId after container parse error")
+                runCatching { downloadCache.removeResource(mediaId) }
+                scope.launch(Dispatchers.IO) {
+                    runCatching { database.updateDownloadedInfo(mediaId, false, null) }
+                }
+                runCatching {
+                    androidx.media3.exoplayer.offline.DownloadService.sendRemoveDownload(
+                        this,
+                        ExoDownloadService::class.java,
+                        mediaId,
+                        false,
+                    )
+                }
+            }
+        }
         if (mediaId != null && forceFallBack(mediaId, announce = !decoderNotices.containsKey(mediaId))) return
 
         if (mediaId != null && hasExceededRetryLimit(mediaId)) {
@@ -5931,6 +5948,7 @@ class MusicService :
             throw com.mochyy.mochymusic.playback.custom.NoProviderException("streaming is unplugged in App Manager")
         }
         if (mediaId.startsWith("LOCAL_")) return null
+        if (isFullyDownloaded(mediaId)) return null
         com.mochyy.mochymusic.modules.BrowsedIds.parse(mediaId)?.let { (moduleId, sourceId) ->
             return browsedStream(mediaId, moduleId, sourceId)
         }
@@ -6018,8 +6036,9 @@ class MusicService :
         resolvedSourceIds[mediaId] = module.info.id
         // the youtube path saves the song, a module has to as well or its plays never reach history
         scope.launch(Dispatchers.IO) { recoverSong(mediaId) }
-        val cacheKey = "$ModuleCacheKeyPrefix${module.info.id}|$mediaId"
-        moduleStreamHeaders[cacheKey] = stream.headers
+        val isProgressive = stream.format == com.mochyy.mochymusic.module.StreamFormat.Progressive
+        val cacheKey = if (isProgressive) "$ModuleCacheKeyPrefix${module.info.id}|$mediaId" else null
+        if (cacheKey != null) moduleStreamHeaders[cacheKey] = stream.headers
         streamFacts.update { it + (mediaId to StreamFacts(codec = stream.codec, fromModule = true)) }
         notePlayingFrom(mediaId, PlayingFrom(module.info.id, module.info.name, stream.qualityLabel, stream.matched.id))
         Timber.tag("StreamFetch").i("$mediaId plays from ${module.info.name}: ${stream.matched.title} · ${stream.qualityLabel}")
