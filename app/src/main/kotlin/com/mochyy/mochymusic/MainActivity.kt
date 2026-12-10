@@ -558,9 +558,10 @@ class MainActivity : ComponentActivity() {
         }
 
         val savedAppearance = com.mochyy.mochymusic.ui.appearance.rememberSavedAppearance()
-        val appearance = com.mochyy.mochymusic.ui.appearance.AppearanceEditorController.liveDraft ?: savedAppearance
+        val liveDraft = com.mochyy.mochymusic.ui.appearance.AppearanceEditorController.liveDraft
+        val appearance = liveDraft ?: savedAppearance
         val systemDarkTheme = com.mochyy.mochymusic.ui.theme.rememberUseDarkTheme()
-        val useDarkTheme = com.mochyy.mochymusic.ui.appearance.AppearanceEditorController.previewDarkOverride ?: when (appearance.themeMode) {
+        val useDarkTheme = com.mochyy.mochymusic.ui.appearance.AppearanceEditorController.previewDarkOverride ?: when (liveDraft?.themeMode) {
             "LIGHT" -> false
             "DARK" -> true
             else -> systemDarkTheme
@@ -1510,7 +1511,7 @@ class MainActivity : ComponentActivity() {
         // the full video mode fills the screen sideways, a status bar down one side of it would cut into the picture
         val (playerStyle) = com.mochyy.mochymusic.utils.rememberEnumPreference(
             com.mochyy.mochymusic.constants.PlayerStyleKey,
-            com.mochyy.mochymusic.constants.PlayerStyle.FLAGSHIP,
+            com.mochyy.mochymusic.constants.PlayerStyle.GENE,
         )
         // and the bedside is a clock on the nightstand, a row of notifications over it would only glow in the dark
         val portrait = LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_PORTRAIT

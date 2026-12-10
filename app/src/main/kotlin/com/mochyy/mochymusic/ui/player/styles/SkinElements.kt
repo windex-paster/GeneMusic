@@ -64,7 +64,6 @@ import com.mochyy.mochymusic.modules.skin.SkinTarget
 import com.mochyy.mochymusic.modules.skin.TimeKind
 import com.mochyy.mochymusic.playback.ExoDownloadService
 import com.mochyy.mochymusic.playback.PlayerConnection
-import com.mochyy.mochymusic.playback.queues.YouTubeQueue
 import com.mochyy.mochymusic.ui.component.LocalMenuState
 import com.mochyy.mochymusic.ui.player.menu.openModuleTarget
 import com.mochyy.mochymusic.ui.player.rememberMusicVolume
@@ -458,7 +457,7 @@ private fun runControl(
                 }
             }
         }
-        ButtonKind.Radio -> connection?.mediaMetadata?.value?.let { connection.playQueue(YouTubeQueue.radio(it)) }
+        ButtonKind.Radio -> connection?.startRadioSeamlessly()
         ButtonKind.Share -> connection?.mediaMetadata?.value?.let { SongShare.open(it) }
         ButtonKind.SleepTimer -> context.actions.onOpenSheet?.invoke(SheetKind.SleepTimer)
         ButtonKind.Output -> context.actions.onOpenSheet?.invoke(SheetKind.Output)

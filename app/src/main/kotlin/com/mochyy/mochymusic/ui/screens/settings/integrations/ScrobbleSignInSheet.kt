@@ -92,6 +92,7 @@ fun ScrobbleSignInContent(
                 problem = when {
                     e.isWrongLogin && usesToken -> context.getString(R.string.scrobble_token_wrong, site.label)
                     e.isWrongLogin -> context.getString(R.string.scrobble_sign_in_wrong)
+                    e.isInvalidApiKey -> e.message ?: context.getString(R.string.scrobble_keys_unset)
                     else -> context.getString(R.string.scrobble_sign_in_busy, site.label)
                 }
             } catch (e: Exception) {

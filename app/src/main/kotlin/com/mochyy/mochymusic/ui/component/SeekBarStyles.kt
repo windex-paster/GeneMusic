@@ -22,6 +22,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.mochyy.mochymusic.R
@@ -300,9 +301,10 @@ private fun DrawScope.drawBarsTrack(fraction: Float, open: Float, activeColor: C
         val noise = ((sin((i + 1) * 12.9898f) * 43758.547f).let { it - kotlin.math.floor(it) })
         val h = maxHeight * (0.3f + 0.7f * noise)
         val x = i * (barWidth + gap) + barWidth / 2f
-        val played = (i + 0.5f) / count <= fraction
+        val barProgress = (fraction * count - i).coerceIn(0f, 1f)
+        val barColor = lerp(inactiveColor, activeColor, barProgress)
         drawLine(
-            color = if (played) activeColor else inactiveColor,
+            color = barColor,
             start = Offset(x, centre - h / 2f),
             end = Offset(x, centre + h / 2f),
             strokeWidth = barWidth,

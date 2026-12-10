@@ -11,7 +11,9 @@ import com.mochyy.mochymusic.constants.DiscordLoginStateKey
 import com.mochyy.mochymusic.constants.DiscordLoginVerifierKey
 import com.mochyy.mochymusic.constants.DiscordRefreshTokenKey
 import com.mochyy.mochymusic.constants.InnerTubeCookieKey
+import com.mochyy.mochymusic.constants.LastFMApiSecretKey
 import com.mochyy.mochymusic.constants.LastFMSessionKey
+import com.mochyy.mochymusic.constants.LibreFmApiSecretKey
 import com.mochyy.mochymusic.constants.LibreFmSessionKey
 import com.mochyy.mochymusic.constants.ListenBrainzTokenKey
 import com.mochyy.mochymusic.constants.MonochromePlaybackApiTokenKey
@@ -64,6 +66,8 @@ class SecretPreferences(private val raw: DataStore<Preferences>) : DataStore<Pre
             DiscordLoginVerifierKey,
             LastFMSessionKey,
             LibreFmSessionKey,
+            LastFMApiSecretKey,
+            LibreFmApiSecretKey,
             ListenBrainzTokenKey,
             OpenRouterApiKey,
             DeeplApiKey,

@@ -346,13 +346,13 @@ private fun PlayerSheet(
     var coverStyle by rememberEnumPreference(PlayerCoverStyleKey, DefaultPlayerCoverStyle)
     val (savedPlayerStyle, savePlayerStyle) = rememberEnumPreference(
         com.mochyy.mochymusic.constants.PlayerStyleKey,
-        com.mochyy.mochymusic.constants.PlayerStyle.FLAGSHIP,
+        com.mochyy.mochymusic.constants.PlayerStyle.GENE,
     )
     // a style picked in the studio shows at once, waiting for the saved one landed mid spring and made the player stutter as it grew back out
     var pickedPlayerStyle by remember { mutableStateOf<PlayerStyle?>(null) }
-    // the module style draws the look that's on; with none on, the flagship stands in
+    // the module style draws the look that's on; with none on, Gene stands in
     val playerStyle = (pickedPlayerStyle ?: savedPlayerStyle)
-        .let { if (it == PlayerStyle.MODULE && !hasModuleStyle) PlayerStyle.FLAGSHIP else it }
+        .let { if (it == PlayerStyle.MODULE && !hasModuleStyle) PlayerStyle.GENE else it }
         // a phone's ipod or turntable picked before the tv had its own list lands on the flagship there
         .let { if (onTv && !it.availableOnTv) PlayerStyle.FLAGSHIP else it }
     // on a tv the lyrics are the player: they open with it, and the remote opens and closes them
@@ -499,7 +499,7 @@ private fun PlayerSheet(
     val exitVideoMode = androidx.compose.runtime.rememberUpdatedState {
         val back = PlayerStyle.entries.firstOrNull { it.name == videoModeReturn && it != PlayerStyle.VIDEO }
             ?: PlayerStyle.fromStored(videoModeReturn)
-        onPlayerStyleChange(back ?: PlayerStyle.FLAGSHIP)
+        onPlayerStyleChange(back ?: PlayerStyle.GENE)
     }
     // the song's whole lyrics, opened over an alternate style from its ••• menu
     var styleLyricsOpen by remember { mutableStateOf(false) }

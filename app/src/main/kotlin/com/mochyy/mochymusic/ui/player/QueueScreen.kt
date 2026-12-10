@@ -134,7 +134,7 @@ fun QueueScreen(
     )
     val playerStyle by com.mochyy.mochymusic.utils.rememberEnumPreference(
         com.mochyy.mochymusic.constants.PlayerStyleKey,
-        com.mochyy.mochymusic.constants.PlayerStyle.FLAGSHIP,
+        com.mochyy.mochymusic.constants.PlayerStyle.GENE,
     )
     // the Gene player's own setting: the other players' queues stay as they were
     val expanded = playerStyle == com.mochyy.mochymusic.constants.PlayerStyle.GENE &&

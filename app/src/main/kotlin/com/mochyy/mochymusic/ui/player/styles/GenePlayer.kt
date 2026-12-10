@@ -9,6 +9,7 @@
 package com.mochyy.mochymusic.ui.player.styles
 
 import android.content.Context
+import android.os.SystemClock
 import androidx.annotation.StringRes
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
@@ -28,6 +29,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -51,6 +53,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
@@ -92,7 +95,6 @@ import com.mochyy.mochymusic.modules.skin.ButtonKind
 import com.mochyy.mochymusic.modules.skin.SheetKind
 import com.mochyy.mochymusic.playback.ExoDownloadService
 import com.mochyy.mochymusic.playback.PlayerConnection
-import com.mochyy.mochymusic.playback.queues.YouTubeQueue
 import com.mochyy.mochymusic.ui.component.RemoteFocus
 import com.mochyy.mochymusic.ui.component.SeekBarStyle
 import com.mochyy.mochymusic.ui.component.SeekBarTrack
@@ -141,7 +143,7 @@ private fun geneIcon(button: GeneButton, on: Boolean): Int = when (button) {
     GeneButton.QUEUE -> iconForButton(ButtonKind.Queue, on)
     GeneButton.SHARE -> iconForButton(ButtonKind.Share, on)
     GeneButton.ADD_TO_PLAYLIST -> iconForButton(ButtonKind.AddToPlaylist, on)
-    GeneButton.DOWNLOAD -> iconForButton(ButtonKind.Download, on)
+    GeneButton.DOWNLOAD -> if (on) R.drawable.delete else iconForButton(ButtonKind.Download, false)
     GeneButton.SLEEP_TIMER -> iconForButton(ButtonKind.SleepTimer, on)
     GeneButton.SPEED -> iconForButton(ButtonKind.Speed, on)
     GeneButton.QUALITY -> R.drawable.graphic_eq
@@ -209,6 +211,8 @@ internal fun GenePlayerStyle(actions: StyleActions, modifier: Modifier, preview:
     val song by remember(connection) { connection?.currentSong ?: kotlinx.coroutines.flow.flowOf(null) }.collectAsState(initial = null)
     val liked = song?.song?.liked == true
     val currentMediaId = mediaMetadata?.id ?: song?.id.orEmpty()
+    val downloads by downloadUtil.downloads.collectAsState()
+    val downloaded = currentMediaId.isNotEmpty() && downloads[currentMediaId]?.state == Download.STATE_COMPLETED
     var dislikedIds by remember { mutableStateOf(emptySet<String>()) }
     val disliked = currentMediaId.isNotEmpty() && currentMediaId in dislikedIds
     val streamFacts by remember(connection, currentMediaId) {
@@ -218,18 +222,61 @@ internal fun GenePlayerStyle(actions: StyleActions, modifier: Modifier, preview:
     val formatBadge = com.mochyy.mochymusic.ui.player.streamBadgeText(streamFacts, showSampleRate = false)
         ?: if (preview) "OPUS" else null
 
-    var position by remember { mutableLongStateOf(0L) }
     var duration by remember { mutableLongStateOf(0L) }
+    var displayPosition by remember { mutableLongStateOf(0L) }
+    var smoothFraction by remember { mutableFloatStateOf(0f) }
     var scrub by remember { mutableFloatStateOf(-1f) }
-    LaunchedEffect(connection, preview) {
+    LaunchedEffect(connection, preview, playing, currentMediaId) {
         if (connection == null || preview) return@LaunchedEffect
-        while (true) {
-            position = connection.player.currentPosition
-            duration = connection.player.duration.coerceAtLeast(0L)
-            delay(250)
+        var anchorPos = connection.player.currentPosition.coerceAtLeast(0L)
+        var dur = connection.player.duration.coerceAtLeast(0L)
+        var anchorWall = SystemClock.elapsedRealtime()
+        var lastSyncWall = anchorWall
+        duration = dur
+        displayPosition = anchorPos
+        smoothFraction = if (dur > 0L) (anchorPos.toFloat() / dur).coerceIn(0f, 1f) else 0f
+        if (!playing) {
+            while (true) {
+                val pos = connection.player.currentPosition.coerceAtLeast(0L)
+                val d = connection.player.duration.coerceAtLeast(0L)
+                duration = d
+                displayPosition = pos
+                smoothFraction = if (d > 0L) (pos.toFloat() / d).coerceIn(0f, 1f) else 0f
+                delay(250)
+            }
+        } else {
+            while (true) {
+                withFrameMillis {
+                    val now = SystemClock.elapsedRealtime()
+                    val speed = connection.player.playbackParameters.speed.coerceAtLeast(0.1f)
+                    val predicted = anchorPos + ((now - anchorWall) * speed).toLong()
+                    if (dur <= 0L || now - lastSyncWall >= 350L) {
+                        val actualPos = connection.player.currentPosition.coerceAtLeast(0L)
+                        val actualDur = connection.player.duration.coerceAtLeast(0L)
+                        if (actualDur != dur) {
+                            dur = actualDur
+                            duration = actualDur
+                        }
+                        val diff = abs(actualPos - predicted)
+                        if (diff > 200L) {
+                            anchorPos = actualPos
+                            anchorWall = now
+                        } else if (diff > 25L) {
+                            anchorPos = (predicted * 0.7f + actualPos * 0.3f).toLong()
+                            anchorWall = now
+                        }
+                        lastSyncWall = now
+                    }
+                    val elapsedPos = (anchorPos + ((now - anchorWall) * speed).toLong())
+                        .coerceIn(0L, if (dur > 0L) dur else Long.MAX_VALUE)
+                    smoothFraction = if (dur > 0L) (elapsedPos.toFloat() / dur).coerceIn(0f, 1f) else 0f
+                    if (elapsedPos / 1000L != displayPosition / 1000L || abs(elapsedPos - displayPosition) >= 1000L) {
+                        displayPosition = elapsedPos
+                    }
+                }
+            }
         }
     }
-    val fraction = if (scrub >= 0f) scrub else if (duration > 0) (position.toFloat() / duration).coerceIn(0f, 1f) else 0f
 
     fun press(button: GeneButton) {
         if (preview) return
@@ -248,6 +295,7 @@ internal fun GenePlayerStyle(actions: StyleActions, modifier: Modifier, preview:
         GeneButton.REPEAT -> repeat != 0
         GeneButton.LIKE -> liked
         GeneButton.DISLIKE -> disliked
+        GeneButton.DOWNLOAD -> downloaded
         else -> false
     }
 
@@ -368,7 +416,7 @@ internal fun GenePlayerStyle(actions: StyleActions, modifier: Modifier, preview:
             Column(modifier = Modifier.fillMaxWidth()) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 28.dp),
                 ) {
                     Text(
                         track.title,
@@ -405,7 +453,7 @@ internal fun GenePlayerStyle(actions: StyleActions, modifier: Modifier, preview:
                 Spacer(Modifier.height(6.dp))
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 28.dp),
                 ) {
                     Text(
                         listOf(track.artist, track.album).filter { it.isNotBlank() }.joinToString(" — "),
@@ -442,6 +490,7 @@ internal fun GenePlayerStyle(actions: StyleActions, modifier: Modifier, preview:
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
                                 .width(114.dp)
+                                .clip(RoundedCornerShape(10.dp))
                                 .clickable(
                                     interactionSource = remember { MutableInteractionSource() },
                                     indication = RemoteFocus,
@@ -451,7 +500,11 @@ internal fun GenePlayerStyle(actions: StyleActions, modifier: Modifier, preview:
                                     }
                                 },
                         ) {
-                            com.mochyy.mochymusic.ui.player.StreamFormatBadge(text = formatBadge)
+                            com.mochyy.mochymusic.ui.player.StreamFormatBadge(
+                                text = formatBadge,
+                                height = 26.dp,
+                                color = Color.White.copy(alpha = 0.72f),
+                            )
                         }
                     }
                 }
@@ -466,7 +519,13 @@ internal fun GenePlayerStyle(actions: StyleActions, modifier: Modifier, preview:
                     .pointerInput(duration, preview) {
                         if (preview) return@pointerInput
                         detectTapGestures { at ->
-                            if (duration > 0) connection?.seekTo((duration * (at.x / size.width).coerceIn(0f, 1f)).toLong())
+                            if (duration > 0) {
+                                val targetFrac = (at.x / size.width).coerceIn(0f, 1f)
+                                val targetMs = (duration * targetFrac).toLong()
+                                smoothFraction = targetFrac
+                                displayPosition = targetMs
+                                connection?.seekTo(targetMs)
+                            }
                         }
                     }
                     .pointerInput(duration, preview) {
@@ -474,7 +533,12 @@ internal fun GenePlayerStyle(actions: StyleActions, modifier: Modifier, preview:
                         detectHorizontalDragGestures(
                             onDragStart = { at -> scrub = (at.x / size.width).coerceIn(0f, 1f) },
                             onDragEnd = {
-                                if (duration > 0 && scrub >= 0f) connection?.seekTo((duration * scrub).toLong())
+                                if (duration > 0 && scrub >= 0f) {
+                                    val targetMs = (duration * scrub).toLong()
+                                    smoothFraction = scrub
+                                    displayPosition = targetMs
+                                    connection?.seekTo(targetMs)
+                                }
                                 scrub = -1f
                             },
                             onDragCancel = { scrub = -1f },
@@ -488,13 +552,14 @@ internal fun GenePlayerStyle(actions: StyleActions, modifier: Modifier, preview:
             ) {
                 SeekBarTrack(
                     style = seekStyle,
-                    fraction = fraction,
+                    fractionProvider = { if (scrub >= 0f) scrub else smoothFraction },
                     activeColor = Color.White,
                     inactiveColor = Color.White.copy(alpha = 0.28f),
                     animateWave = playing,
+                    active = scrub >= 0f,
                 )
             }
-            val displayedPosition = if (scrub >= 0f && duration > 0L) (duration * scrub).toLong() else position
+            val displayedPosition = if (scrub >= 0f && duration > 0L) (duration * scrub).toLong() else displayPosition
             Row(modifier = Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(makeTimeString(displayedPosition), fontSize = 16.sp, color = Color.White.copy(alpha = 0.6f))
                 Text("-" + makeTimeString((duration - displayedPosition).coerceAtLeast(0L)), fontSize = 16.sp, color = Color.White.copy(alpha = 0.6f))
@@ -784,7 +849,7 @@ private fun runGeneButton(
         GeneButton.SPEED -> actions.onOpenSheet?.invoke(SheetKind.Speed)
         GeneButton.QUALITY -> actions.onOpenSheet?.invoke(SheetKind.StreamInfo)
         GeneButton.EQUALIZER -> actions.onEqualizer?.invoke() ?: actions.onOpenRoute("equalizer")
-        GeneButton.SIMILAR -> connection?.mediaMetadata?.value?.let { connection.playQueue(YouTubeQueue.radio(it)) }
+        GeneButton.SIMILAR -> connection?.startRadioSeamlessly()
         GeneButton.DEVICES -> actions.onOpenSheet?.invoke(SheetKind.Devices)
         GeneButton.LIKE -> connection?.toggleLike()
     }

@@ -5,8 +5,12 @@ import com.mochyy.mochymusic.BuildConfig
 import com.mochyy.mochymusic.constants.EnableLastFMScrobblingKey
 import com.mochyy.mochymusic.constants.EnableLibreFmScrobblingKey
 import com.mochyy.mochymusic.constants.EnableListenBrainzScrobblingKey
+import com.mochyy.mochymusic.constants.LastFMApiKeyKey
+import com.mochyy.mochymusic.constants.LastFMApiSecretKey
 import com.mochyy.mochymusic.constants.LastFMSessionKey
 import com.mochyy.mochymusic.constants.LastFMUsernameKey
+import com.mochyy.mochymusic.constants.LibreFmApiKeyKey
+import com.mochyy.mochymusic.constants.LibreFmApiSecretKey
 import com.mochyy.mochymusic.constants.LibreFmSessionKey
 import com.mochyy.mochymusic.constants.LibreFmUsernameKey
 import com.mochyy.mochymusic.constants.ListenBrainzTokenKey
@@ -24,6 +28,9 @@ enum class ScrobbleSite(
     val signUpUrl: String,
     val tokenUrl: String?,
     val backend: ScrobbleBackend,
+    /** the api key and secret a user can type in when the build has none */
+    val ownKeyKey: Preferences.Key<String>? = null,
+    val ownSecretKey: Preferences.Key<String>? = null,
 ) {
     LASTFM(
         label = "Last.fm",
@@ -41,6 +48,8 @@ enum class ScrobbleSite(
                 secret = BuildConfig.LASTFM_SECRET,
             ),
         ),
+        ownKeyKey = LastFMApiKeyKey,
+        ownSecretKey = LastFMApiSecretKey,
     ),
     LIBREFM(
         label = "Libre.fm",
@@ -59,6 +68,8 @@ enum class ScrobbleSite(
                 signsInWithToken = true,
             ),
         ),
+        ownKeyKey = LibreFmApiKeyKey,
+        ownSecretKey = LibreFmApiSecretKey,
     ),
     LISTENBRAINZ(
         label = "ListenBrainz",

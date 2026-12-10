@@ -73,6 +73,19 @@ fun ScrobbleServiceScreen(
         }
     }
 
+    fun editKeys(openSignInAfter: Boolean = false) {
+        var sheet: PopupSheetHandle? = null
+        sheet = overlay.showWithHandle {
+            ScrobbleKeysContent(
+                site = site,
+                onDone = {
+                    sheet?.dismiss()
+                    if (openSignInAfter) signIn()
+                },
+            )
+        }
+    }
+
     SubSettingsScaffold(
         title = site.label,
         onBack = { navController.navigateUp() },
@@ -83,6 +96,7 @@ fun ScrobbleServiceScreen(
             site = site,
             username = accounts[site],
             onSignIn = ::signIn,
+            onEditKeys = ::editKeys,
             onSignOut = { viewModel.signOut(site) },
         )
         Spacer(Modifier.height(16.dp))
@@ -134,21 +148,39 @@ private fun ScrobbleAccountGroup(
     site: ScrobbleSite,
     username: String?,
     onSignIn: () -> Unit,
+    onEditKeys: (openSignInAfter: Boolean) -> Unit,
     onSignOut: () -> Unit,
 ) {
+    val ownKeyPref = site.ownKeyKey
+    val ownSecretPref = site.ownSecretKey
+    val ownKey = if (ownKeyPref != null) rememberPreference(ownKeyPref, defaultValue = "").value else ""
+    val ownSecret = if (ownSecretPref != null) rememberPreference(ownSecretPref, defaultValue = "").value else ""
+    val hasKeySupport = ownKeyPref != null && ownSecretPref != null
+    val configured = site.backend.hasBuildKeys || (hasKeySupport && ownKey.isNotBlank() && ownSecret.isNotBlank())
     val (enabled, onEnabledChange) = rememberPreference(site.enabledKey, defaultValue = true)
     val uriHandler = LocalUriHandler.current
     val items = if (username == null) {
-        listOf(
+        listOfNotNull(
             SettingsItem(
                 title = { Text(stringResource(R.string.scrobble_sign_in_title, site.label)) },
                 highlightKey = site.label,
-                descriptionText = if (site.backend.isConfigured) null else stringResource(R.string.scrobble_not_set_up),
+                descriptionText = when {
+                    configured -> null
+                    hasKeySupport -> stringResource(R.string.scrobble_keys_unset)
+                    else -> stringResource(R.string.scrobble_not_set_up)
+                },
                 icon = painterResource(R.drawable.login),
                 iconShape = CircleShape,
-                enabled = site.backend.isConfigured,
-                onClick = onSignIn,
+                enabled = configured || hasKeySupport,
+                onClick = { if (configured) onSignIn() else onEditKeys(true) },
             ),
+            if (!site.backend.hasBuildKeys && hasKeySupport) SettingsItem(
+                title = { Text(stringResource(R.string.scrobble_keys_item)) },
+                descriptionText = stringResource(if (configured) R.string.scrobble_keys_set else R.string.scrobble_keys_unset),
+                icon = painterResource(R.drawable.key),
+                iconShape = CircleShape,
+                onClick = { onEditKeys(false) },
+            ) else null,
         )
     } else {
         listOf(

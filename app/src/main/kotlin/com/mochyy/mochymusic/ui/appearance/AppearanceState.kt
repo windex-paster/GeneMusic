@@ -47,7 +47,7 @@ data class SavedAppearanceTheme(
 @Immutable
 data class GeneAppearance(
     // 1–2. Theme & Colors (Быстро / Цвет)
-    val themeMode: String = "DARK",             // DARK, LIGHT, AUTO
+    val themeMode: String = "AUTO",             // DARK, LIGHT, AUTO
     val colorVersions: String = "BOTH",         // BOTH, DARK_ONLY, LIGHT_ONLY
     val bgColorArgb: Int = 0,                   // 0 = default
     val surfaceColorArgb: Int = 0,

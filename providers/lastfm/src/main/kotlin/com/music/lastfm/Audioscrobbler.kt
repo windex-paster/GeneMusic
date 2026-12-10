@@ -44,6 +44,9 @@ class AudioscrobblerException(val code: Int, message: String) : Exception(messag
     /** signing in: the username or password is wrong, both services answer this with the same code */
     val isWrongLogin: Boolean get() = code == AUTH_FAILED
 
+    /** api key or shared secret rejected/invalid/suspended */
+    val isInvalidApiKey: Boolean get() = code == INVALID_API_KEY || code == INVALID_SIGNATURE || code == SUSPENDED_API_KEY
+
     companion object {
         /** not one of the service's codes: the server itself failed or answered with no json */
         const val SERVER_ERROR = -1
@@ -51,6 +54,9 @@ class AudioscrobblerException(val code: Int, message: String) : Exception(messag
         private const val INVALID_PARAMETERS = 6
         private const val INVALID_RESOURCE = 7
         private const val INVALID_SESSION = 9
+        private const val INVALID_API_KEY = 10
+        private const val INVALID_SIGNATURE = 13
+        private const val SUSPENDED_API_KEY = 26
         private val TemporaryCodes = setOf(SERVER_ERROR, 8, 11, 16, 29)
     }
 }

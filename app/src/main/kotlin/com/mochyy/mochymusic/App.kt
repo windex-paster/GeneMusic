@@ -97,6 +97,18 @@ class App : Application(), SingletonImageLoader.Factory {
         applicationScope.launch(kotlinx.coroutines.Dispatchers.IO) { (dataStore as? com.mochyy.mochymusic.utils.SecretPreferences)?.sealLeftovers() }
         com.mochyy.mochymusic.utils.NotRecommended.init(this)
         com.mochyy.mochymusic.utils.AiMusicFilter.init(this)
+        // the last.fm / libre.fm keys a user typed in, kept applied to the backend as they change
+        applicationScope.launch(Dispatchers.IO) {
+            dataStore.data.collect { prefs ->
+                for (site in com.mochyy.mochymusic.scrobble.ScrobbleSite.entries) {
+                    val keyPref = site.ownKeyKey
+                    val secretPref = site.ownSecretKey
+                    if (keyPref != null && secretPref != null) {
+                        site.backend.useOwnKeys(prefs[keyPref], prefs[secretPref])
+                    }
+                }
+            }
+        }
 
         applicationScope.launch(Dispatchers.IO) {
             try {

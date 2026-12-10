@@ -17,14 +17,18 @@ class ScrobbleBackendException(
     val isRejected: Boolean = false,
     val isTemporary: Boolean = false,
     val isWrongLogin: Boolean = false,
+    val isInvalidApiKey: Boolean = false,
     cause: Throwable? = null,
 ) : Exception(message, cause)
 
 // common interface over audioscrobbler (last.fm, libre.fm) and listenbrainz
 interface ScrobbleBackend {
     val isConfigured: Boolean
+    val hasBuildKeys: Boolean get() = true
     val maxBatch: Int
     val maxAgeSeconds: Long?
+
+    fun useOwnKeys(key: String?, secret: String?) {}
 
     suspend fun signInWithPassword(username: String, password: String): Pair<String, String> =
         throw UnsupportedOperationException("password sign-in isn't used by this service")
@@ -42,8 +46,11 @@ interface ScrobbleBackend {
 // wraps the audioscrobbler 2.0 client so last.fm and libre.fm share the scrobbler with listenbrainz
 internal class AudioscrobblerBackend(private val api: Audioscrobbler) : ScrobbleBackend {
     override val isConfigured: Boolean get() = api.isConfigured
+    override val hasBuildKeys: Boolean get() = api.hasBuildKeys
     override val maxBatch: Int = Audioscrobbler.MAX_BATCH
     override val maxAgeSeconds: Long = 14L * 24 * 60 * 60
+
+    override fun useOwnKeys(key: String?, secret: String?) = api.useOwnKeys(key, secret)
 
     override suspend fun signInWithPassword(username: String, password: String): Pair<String, String> = wrap {
         val session = api.getMobileSession(username, password)
@@ -71,6 +78,7 @@ internal class AudioscrobblerBackend(private val api: Audioscrobbler) : Scrobble
             isRejected = e.isRejected,
             isTemporary = e.isTemporary,
             isWrongLogin = e.isWrongLogin,
+            isInvalidApiKey = e.isInvalidApiKey,
             cause = e,
         )
     }
