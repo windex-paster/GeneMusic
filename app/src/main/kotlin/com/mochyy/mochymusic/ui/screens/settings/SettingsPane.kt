@@ -29,11 +29,8 @@ import com.mochyy.mochymusic.ui.screens.settings.devspace.DevPlaygroundRoute
 import com.mochyy.mochymusic.ui.screens.settings.importsync.ImportSyncRoute
 import com.mochyy.mochymusic.ui.screens.settings.integrations.IntegrationsRoute
 import com.mochyy.mochymusic.ui.screens.settings.integrations.ScrobbleServiceRoute
-import com.mochyy.mochymusic.ui.screens.settings.integrations.apple.AppleMusicIntegrationRoute
 import com.mochyy.mochymusic.ui.screens.settings.integrations.backup.BackupRoute
 import com.mochyy.mochymusic.ui.screens.settings.integrations.discord.DiscordRoute
-import com.mochyy.mochymusic.ui.screens.settings.integrations.navidrome.NavidromeIntegrationRoute
-import com.mochyy.mochymusic.ui.screens.settings.integrations.spotify.SpotifyRoute
 import com.mochyy.mochymusic.ui.screens.settings.modules.ModulesRoute
 import com.mochyy.mochymusic.ui.screens.settings.storage.StorageRoute
 import com.mochyy.mochymusic.ui.theme.InterFontFamily
@@ -57,15 +54,14 @@ val SettingsPaneRoutes = setOf(
     StorageRoute,
     SecuritySettingsRoute,
     IntegrationsRoute,
-    AppleMusicIntegrationRoute,
-    SpotifyRoute,
-    NavidromeIntegrationRoute,
+    com.mochyy.mochymusic.ui.screens.settings.integrations.IntegrationManageRoutePattern,
     DiscordRoute,
     ScrobbleServiceRoute,
     BackupRoute,
     ProxySettingsRoute,
     ModulesRoute,
     "module/{id}",
+    com.mochyy.mochymusic.ui.screens.settings.modules.ModuleCategoryRoutePattern,
     "cipher_settings",
     "experimental_settings",
     "playback_diagnostics",
@@ -121,7 +117,7 @@ fun SettingsListPane(navController: NavController, selectedRoute: String?, modif
                 .align(Alignment.CenterEnd)
                 .width(0.8.dp)
                 .fillMaxHeight()
-                .background(com.mochyy.mochymusic.ui.theme.AppPalette.ink.copy(alpha = 0.1f)),
+                .background(Color.White.copy(alpha = 0.1f)),
         )
     }
 }
@@ -132,7 +128,7 @@ fun SettingsPanePlaceholder() {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(com.mochyy.mochymusic.ui.theme.AppPalette.page),
+            .background(Color.Black),
         contentAlignment = Alignment.Center,
     ) {
         Column(
@@ -141,9 +137,9 @@ fun SettingsPanePlaceholder() {
             modifier = Modifier.padding(horizontal = 40.dp),
         ) {
             Icon(
-                painter = com.mochyy.mochymusic.ui.component.geneMarkPainter(),
+                painter = painterResource(R.drawable.ic_mochy_mark),
                 contentDescription = null,
-                tint = androidx.compose.ui.graphics.Color.Unspecified,
+                tint = Color.White.copy(alpha = 0.35f),
                 modifier = Modifier.size(40.dp),
             )
             Text(
@@ -151,7 +147,7 @@ fun SettingsPanePlaceholder() {
                 fontFamily = InterFontFamily,
                 fontWeight = FontWeight.Medium,
                 fontSize = 15.sp,
-                color = com.mochyy.mochymusic.ui.theme.AppPalette.ink.copy(alpha = 0.5f),
+                color = Color.White.copy(alpha = 0.5f),
                 textAlign = TextAlign.Center,
             )
         }

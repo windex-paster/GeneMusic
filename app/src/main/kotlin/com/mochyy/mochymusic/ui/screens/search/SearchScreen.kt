@@ -132,6 +132,17 @@ fun SearchScreen(
     val playerConnection = LocalPlayerConnection.current
     val pauseSearchHistory by rememberPreference(PauseSearchHistoryKey, defaultValue = false)
     val offlineMode by rememberPreference(com.mochyy.mochymusic.constants.OfflineModeKey, defaultValue = false)
+    val catalogAvailable by com.mochyy.mochymusic.backend.CatalogBackend.isAvailable.collectAsState()
+    // the app graph's search stack decides who search opens on; a sign in or out can change it too
+    val routePlan by com.mochyy.mochymusic.modules.graph.AppRoutes.plan.collectAsState()
+    val svcVersion by com.mochyy.mochymusic.backend.ServiceIntegrationBackend.stateVersion.collectAsState()
+    val activeServiceName = remember(routePlan, svcVersion) {
+        com.mochyy.mochymusic.viewmodels.ServiceHomeProvider.activeSearchModule()?.info?.name
+    }
+    // nothing in the search stack can answer (unplugged, emptied, or no catalog and no service): search stays on your library
+    val localOnlySearch = remember(offlineMode, routePlan, svcVersion, catalogAvailable) {
+        offlineMode || com.mochyy.mochymusic.modules.graph.AppRoutes.searchSources().isEmpty()
+    }
     val profilePicStr by rememberPreference(ProfilePicUriKey, defaultValue = "")
 
     var query by rememberSaveable(stateSaver = TextFieldValue.Saver) {
@@ -275,8 +286,10 @@ fun SearchScreen(
         }
     }
 
+    // only lets go of focus this page's own field holds, a page leaving after the next one opened must not close that one's keyboard
+    var fieldFocused by remember { mutableStateOf(false) }
     DisposableEffect(Unit) {
-        onDispose { focusManager.clearFocus() }
+        onDispose { if (fieldFocused) focusManager.clearFocus() }
     }
 
     val showBrowse by remember { derivedStateOf { activeProgress.value < 0.995f } }
@@ -425,7 +438,10 @@ fun SearchScreen(
                     }
                 },
                 focusRequester = focusRequester,
-                onFocusChanged = { focused -> if (focused) active = true },
+                onFocusChanged = { focused ->
+                    fieldFocused = focused
+                    if (focused) active = true
+                },
                 // the place to search and the song listener are round buttons beside the field
                 outside = {
                     SearchSourcePill(
@@ -537,9 +553,17 @@ private fun SearchBrowseContent(
                                     coverKey(item.endpoint.browseId, item.endpoint.params)
                                 ].orEmpty(),
                                 onClick = {
-                                    navController.navigate(
-                                        "genre/${item.endpoint.browseId}?params=${item.endpoint.params}"
-                                    )
+                                    if (item.endpoint.browseId.startsWith(com.mochyy.mochymusic.viewmodels.SERVICE_CATEGORY_PREFIX)) {
+                                        val categoryQuery = com.mochyy.mochymusic.viewmodels.parseServiceCategoryQuery(
+                                            item.endpoint.browseId,
+                                            item.title,
+                                        )
+                                        navController.navigate(searchRoute(categoryQuery))
+                                    } else {
+                                        navController.navigate(
+                                            "genre/${item.endpoint.browseId}?params=${item.endpoint.params}"
+                                        )
+                                    }
                                 },
                                 modifier = Modifier.weight(1f),
                             )

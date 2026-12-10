@@ -35,12 +35,8 @@ import com.mochyy.mochymusic.ui.screens.update.openUrl
 // the band ends around her chest, above where her fade starts (56%), or the letters show through her
 private const val BandEndsOnCharacter = 0.53f
 
-/** shows the support sheet, donate us! pushes the donate sheet on top of it */
+/** Disabled in Gene: never opens the support sheet. */
 fun PopupSheetState.showSupportSheet() {
-    val popup = this
-    show(fullBleed = true, topFade = false, buttonBar = { SupportButtons(popup) }) {
-        SupportSheetContent()
-    }
 }
 
 @Composable

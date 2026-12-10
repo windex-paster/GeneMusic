@@ -585,7 +585,8 @@ internal fun SettingsSections(
         SettingsGroup {
             SettingsLinkRow(stringResource(R.string.integrations), stringResource(R.string.mset_integrations_sub), R.drawable.integration, selected == IntegrationsRoute, { open(IntegrationsRoute) })
             SettingsLinkRow(stringResource(R.string.devices_title), stringResource(R.string.mset_devices_sub), R.drawable.cast_connected, false, { open(com.mochyy.mochymusic.ui.screens.devices.DeviceIntegrationRoute) })
-            SettingsLinkRow(stringResource(R.string.settings_modules_category), stringResource(R.string.mset_modules_sub), R.drawable.library_add, selected == "modules", { open("modules") }, last = true)
+            SettingsLinkRow(stringResource(R.string.settings_modules_category), stringResource(R.string.mset_modules_sub), R.drawable.library_add, selected == "modules", { open("modules") })
+            SettingsLinkRow(stringResource(R.string.app_manager), stringResource(R.string.app_nodes), R.drawable.network_node, selected == com.mochyy.mochymusic.ui.screens.settings.appmanager.AppManagerRoute, { open(com.mochyy.mochymusic.ui.screens.settings.appmanager.AppManagerRoute) }, last = true)
         }
 
         // pages the modules that are on bring to settings, right under modules

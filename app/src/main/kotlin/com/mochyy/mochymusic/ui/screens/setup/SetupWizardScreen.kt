@@ -373,9 +373,9 @@ fun SetupWizardScreen(
 
     val card = restoredCard ?: CardInfo(username = username, photo = profilePicUri, cardNumber = vm.cardNumber, joinedText = stringResource(R.string.profile_joined_at, vm.joinedDateText))
 
-    // someone who already has an essential pack (setup run again, say) goes straight on to the tutorial
+    // Skip external module pack installer in Gene during onboarding.
     fun afterSettings(replaceCurrent: Boolean = false) {
-        scope.launch { go(if (essentials.hasOne()) Step.TutorialEditor else Step.ModulePack, replaceCurrent = replaceCurrent) }
+        scope.launch { go(Step.TutorialEditor, replaceCurrent = replaceCurrent) }
     }
 
     // after hello: the blur warning only on a phone that struggles with it, then on to the packs
@@ -539,24 +539,13 @@ fun SetupWizardScreen(
                                 onBack = { if (sessionState is AccountImportState.Reading) session?.cancelReading() else back() },
                             )
 
-                            Step.Profile -> ProfilePage(
-                                username = username,
-                                onUsernameChange = { username = it },
-                                photo = profilePicUri,
-                                onPhotoClick = {
-                                    val existing = lastPickedUri
-                                    if (existing != null) selectedUncroppedUri = existing else openPhotoPicker()
-                                },
-                                cardNumber = vm.cardNumber,
-                                joinedText = stringResource(R.string.profile_joined_at, vm.joinedDateText),
-                                onNext = { if (username.isNotBlank()) go(Step.Hello) },
-                            )
-
-                            Step.Hello -> HelloCardStep(
-                                card = card,
-                                onProbe = vm::onBlurProbe,
-                                onFinished = ::afterHello,
-                            )
+                            // the profile card's name page and the hello card are gone: the account's own name (or Gene) is used and the flow moves straight on
+                            Step.Profile, Step.Hello -> LaunchedEffect(Unit) {
+                                if (username.isBlank()) vm.accountName()?.let { username = it }
+                                if (username.isBlank()) username = "Gene"
+                                if (profilePicUri == null) vm.accountPhoto()?.let { profilePicUri = it }
+                                go(if (vm.blur?.verdict == BlurCapability.Verdict.Laggy) Step.BlurWarning else Step.TutorialEditor, replaceCurrent = true)
+                            }
 
                             Step.BlurWarning -> BlurWarningPage(
                                 disableBlur = disableBlur,

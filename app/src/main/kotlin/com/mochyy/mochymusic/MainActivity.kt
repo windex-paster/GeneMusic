@@ -518,23 +518,7 @@ class MainActivity : ComponentActivity() {
         val enableHighRefreshRate by rememberPreference(EnableHighRefreshRateKey, defaultValue = true)
         val context = LocalContext.current
 
-        LaunchedEffect(Unit) {
-            if (getAutoUpdateCheckSetting(context)) {
-
-                delay(2000L)
-                // same cached lookup the version sheet and home prompt use, this app's own releases, launch time only and nothing about updates runs in the background
-                val channel = com.mochyy.mochymusic.core.updater.updateChannel(context)
-                val release = com.mochyy.mochymusic.core.updater.getLatestRelease(channel).getOrNull()
-                val isAvailable = release != null &&
-                    com.mochyy.mochymusic.core.updater.isNewerThanInstalled(release.version)
-                saveUpdateAvailableState(context, isAvailable)
-
-                if (release != null && isAvailable && getUpdateNotificationsSetting(context)) {
-                    // At most three reminders per release (now, +2 weeks, +3 months).
-                    com.mochyy.mochymusic.ui.screens.update.maybeNotifyUpdate(context, release)
-                }
-            }
-        }
+        // Launch-time upstream Mochy update notifications and popups are disabled in Gene.
 
         // keep screen on from the player's menu or a chevron button, the window flag only holds whlie the app is in front which is the point
         val keepScreenOn by rememberPreference(com.mochyy.mochymusic.constants.KeepScreenOn, defaultValue = false)
@@ -968,27 +952,8 @@ class MainActivity : ComponentActivity() {
                 val profileSheet = remember { com.mochyy.mochymusic.ui.screens.profiles.ProfileSheetController() }
                 // a restore from setup restarts mochy with setup already marked done, so setup comes back once for the tutorial and the card
                 var finishingSetup by remember { mutableStateOf(com.mochyy.mochymusic.viewmodels.OnboardingViewModel.isResumingAfterRestore(context)) }
-                var showModulePackPrompt by remember { mutableStateOf(false) }
-
-                // Existing users updating to BYOS without any modulepack installed are sent once to the modulepack picker
-                LaunchedEffect(setupCompleted, onboardedHere, modulePackPrompted) {
-                    if (!setupCompleted || !onboardedHere || modulePackPrompted) {
-                        showModulePackPrompt = false
-                        return@LaunchedEffect
-                    }
-                    if (essentialPacks.hasAnyPack()) {
-                        dataStore.updateData { prefs ->
-                            prefs.toMutablePreferences().apply {
-                                set(com.mochyy.mochymusic.constants.ModulePackPromptedKey, true)
-                            }
-                        }
-                        showModulePackPrompt = false
-                    } else {
-                        com.mochyy.mochymusic.ui.launch.LaunchGate.awaitIntro()
-                        delay(120)
-                        showModulePackPrompt = true
-                    }
-                }
+                // Module pack onboarding prompt is disabled in Gene.
+                val showModulePackPrompt = false
 
 
                 CompositionLocalProvider(
@@ -1040,27 +1005,14 @@ class MainActivity : ComponentActivity() {
                             navController.navigate("developer_space?person=$personIndex")
                         },
                     )
-                    com.mochyy.mochymusic.ui.screens.donate.DonatePromptScheduler(
-                        enabled = setupCompleted && onboardedHere && !forceShowSetup && !finishingSetup && !showModulePackPrompt,
-                    )
                         SetupWizardContainer(
-                            isVisible = !setupCompleted || !onboardedHere || forceShowSetup || finishingSetup || showModulePackPrompt,
-                            modulePackOnly = showModulePackPrompt && setupCompleted && onboardedHere && !forceShowSetup && !finishingSetup,
-                            onModulePackDone = {
-                                showModulePackPrompt = false
-                                coroutineScope.launch(Dispatchers.IO) {
-                                    dataStore.updateData { prefs ->
-                                        prefs.toMutablePreferences().apply {
-                                            set(com.mochyy.mochymusic.constants.ModulePackPromptedKey, true)
-                                        }
-                                    }
-                                }
-                            },
+                            isVisible = !setupCompleted || !onboardedHere || forceShowSetup || finishingSetup,
+                            modulePackOnly = false,
+                            onModulePackDone = {},
                             onSetupCompleted = { username, uri ->
                                 markOnboardedOnThisInstall(context)
                                 onboardedHere = true
                                 finishingSetup = false
-                                showModulePackPrompt = false
                                 coroutineScope.launch(Dispatchers.IO) {
                                     val savedUriStr = uri?.let { com.mochyy.mochymusic.ui.screens.profile.ProfileStore.copyPhoto(context, it) }.orEmpty()
 
@@ -1159,7 +1111,11 @@ class MainActivity : ComponentActivity() {
 
                                 val navBarTotalHeight = bottomInset + navRowHeight
 
-                                if (currentRoute != "wrapped" && currentRoute != "update") {
+                                // full-screen canvas and standalone flows hide the bottom nav bar and miniplayer
+                                val hideBottomChrome = currentRoute == "wrapped" ||
+                                    currentRoute == "update" ||
+                                    currentRoute?.startsWith(com.mochyy.mochymusic.ui.screens.settings.appmanager.AppManagerRoute) == true
+                                if (!hideBottomChrome) {
 
                                     Box {
 
@@ -1477,8 +1433,6 @@ class MainActivity : ComponentActivity() {
 
                     // "share song" from any menu opens here, over the app and the player
                     com.mochyy.mochymusic.ui.player.share.song.SongShareHost()
-
-                    HomeUpdatePrompt(currentRoute = currentRoute)
 
                     // holding the id card on the Mochy page opens this, the card flies into it
                     com.mochyy.mochymusic.ui.screens.profiles.ProfileSheetHost(profileSheet)

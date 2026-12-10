@@ -48,7 +48,9 @@ constructor(
     val initialSource: String? = com.mochyy.mochymusic.ui.screens.search.SearchSourceHandoff.take()
     val filter = MutableStateFlow<SearchFilter?>(null)
     var summaryPage by mutableStateOf<SearchSummaryPage?>(null)
+    var summaryFailed by mutableStateOf(false)
     val viewStateMap = mutableStateMapOf<String, ItemsPage?>()
+    val failedFilters = mutableStateMapOf<String, Boolean>()
 
     // the sources with a search of their own (SoundCloud), a chip each; YouTube Music stays the default
     val sources: List<BrowsableSourceModule> get() = sourceModules.searchable()
@@ -134,48 +136,67 @@ constructor(
 
     init {
         viewModelScope.launch {
-            filter.collect { filter ->
-                if (filter == null) {
-                    if (summaryPage == null) {
-                        CatalogBackend
-                            .searchSummary(query)
-                            .onSuccess {
-                                val hideExplicit = context.dataStore.get(HideExplicitKey, false)
-                                val hideVideoSongs = context.dataStore.get(HideVideoSongsKey, false)
-                                val hideYoutubeShorts = context.dataStore.get(HideYoutubeShortsKey, true)
-                                summaryPage =
-                                    it.filterExplicit(
-                                        hideExplicit,
-                                    ).filterVideoSongs(hideVideoSongs).filterYoutubeShorts(hideYoutubeShorts).withoutRepeats()
-                            }.onFailure {
-                                reportException(it)
-                            }
-                    }
-                } else {
-                    if (viewStateMap[filter.value] == null) {
-                        CatalogBackend
-                            .search(query, filter)
-                            .onSuccess { result ->
-                                val hideExplicit = context.dataStore.get(HideExplicitKey, false)
-                                val hideVideoSongs = context.dataStore.get(HideVideoSongsKey, false)
-                                val hideYoutubeShorts = context.dataStore.get(HideYoutubeShortsKey, true)
-                                viewStateMap[filter.value] =
-                                    ItemsPage(
-                                        result.items
-                                            .distinctBy { it.id }
-                                            .filterExplicit(
-                                                hideExplicit,
-                                            )
-                                            .filterVideoSongs(hideVideoSongs)
-                                            .filterYoutubeShorts(hideYoutubeShorts),
-                                        result.continuation,
-                                    )
-                            }.onFailure {
-                                reportException(it)
-                            }
-                    }
-                }
+            filter.collect { activeFilter ->
+                loadFilter(activeFilter)
             }
+        }
+    }
+
+    fun retry() {
+        val activeFilter = filter.value
+        if (activeFilter == null) {
+            summaryFailed = false
+        } else {
+            failedFilters[activeFilter.value] = false
+        }
+        viewModelScope.launch {
+            loadFilter(activeFilter)
+        }
+    }
+
+    private suspend fun loadFilter(activeFilter: com.mochyy.mochymusic.module.catalog.SearchFilter?) {
+        if (activeFilter == null) {
+            if (summaryPage != null || summaryFailed) return
+            CatalogBackend
+                .searchSummary(query)
+                .onSuccess {
+                    val hideExplicit = context.dataStore.get(HideExplicitKey, false)
+                    val hideVideoSongs = context.dataStore.get(HideVideoSongsKey, false)
+                    val hideYoutubeShorts = context.dataStore.get(HideYoutubeShortsKey, true)
+                    summaryFailed = false
+                    summaryPage =
+                        it.filterExplicit(
+                            hideExplicit,
+                        ).filterVideoSongs(hideVideoSongs).filterYoutubeShorts(hideYoutubeShorts).withoutRepeats()
+                }.onFailure {
+                    summaryFailed = true
+                    reportException(it)
+                }
+        } else {
+            val key = activeFilter.value
+            if (viewStateMap[key] != null || failedFilters[key] == true) return
+            CatalogBackend
+                .search(query, activeFilter)
+                .onSuccess { result ->
+                    val hideExplicit = context.dataStore.get(HideExplicitKey, false)
+                    val hideVideoSongs = context.dataStore.get(HideVideoSongsKey, false)
+                    val hideYoutubeShorts = context.dataStore.get(HideYoutubeShortsKey, true)
+                    failedFilters[key] = false
+                    viewStateMap[key] =
+                        ItemsPage(
+                            result.items
+                                .distinctBy { it.id }
+                                .filterExplicit(
+                                    hideExplicit,
+                                )
+                                .filterVideoSongs(hideVideoSongs)
+                                .filterYoutubeShorts(hideYoutubeShorts),
+                            result.continuation,
+                        )
+                }.onFailure {
+                    failedFilters[key] = true
+                    reportException(it)
+                }
         }
     }
 

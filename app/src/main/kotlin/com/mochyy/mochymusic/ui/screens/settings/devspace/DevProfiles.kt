@@ -140,21 +140,13 @@ internal fun DevProfilePage(
                 Rule()
             }
 
-            if (person.takesDonations || person.socials.isNotEmpty()) {
+            if (person.socials.isNotEmpty()) {
                 Column(Modifier.rise(2).padding(top = 22.dp)) {
-                    if (person.takesDonations) {
-                        val popup = LocalZoomOutOverlayState.current
-                        SectionTitle("Donate")
-                        DevLinkRow("Donate me!") { popup.showDonateSheet() }
-                        Spacer(Modifier.height(14.dp))
-                    }
-                    if (person.socials.isNotEmpty()) {
-                        val context = LocalContext.current
-                        SectionTitle("Socials")
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            person.socials.forEach { social ->
-                                DevLinkRow(social.label) { context.openDevUrl(social.url) }
-                            }
+                    val context = LocalContext.current
+                    SectionTitle("Socials")
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        person.socials.forEach { social ->
+                            DevLinkRow(social.label) { context.openDevUrl(social.url) }
                         }
                     }
                     Rule(Modifier.padding(top = 22.dp))

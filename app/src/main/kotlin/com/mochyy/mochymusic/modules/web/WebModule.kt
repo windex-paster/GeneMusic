@@ -16,6 +16,7 @@ import com.mochyy.mochymusic.module.LyricsModule
 import com.mochyy.mochymusic.module.MatchedTrack
 import com.mochyy.mochymusic.module.MetadataModule
 import com.mochyy.mochymusic.module.ModuleArt
+import com.mochyy.mochymusic.module.ModuleIdentity
 import com.mochyy.mochymusic.module.ModuleChoice
 import com.mochyy.mochymusic.module.ModuleField
 import com.mochyy.mochymusic.module.ModuleFields
@@ -57,7 +58,7 @@ internal class WebModule(
     private val resources: Resources,
     // the pictures and fonts a zip brought, when it came as one
     files: File? = null,
-) : SourceModule, BrowsableSourceModule, LyricsModule, LookModule, MetadataModule, ModuleArt, ModuleFields, SkinSource, FieldRanges {
+) : SourceModule, BrowsableSourceModule, LyricsModule, LookModule, MetadataModule, ModuleArt, ModuleFields, ModuleIdentity, SkinSource, FieldRanges {
 
     private val siteName = runCatching { URI(base).host }.getOrNull().orEmpty()
 
@@ -79,6 +80,12 @@ internal class WebModule(
     override val icon: String? = resolveModuleArt(manifest.icon, files, base)
 
     override val banner: String? = resolveModuleArt(manifest.banner, files, base)
+
+    override val category: String? = manifest.categoryName
+
+    override val subcategory: String? = manifest.subcategoryName
+
+    override val flairs: List<String> = manifest.flairNames
 
     override val adds: Set<ModuleFeature> = buildSet {
         if (manifest.playsSongs) add(ModuleFeature.AudioSource)
