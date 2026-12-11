@@ -85,8 +85,8 @@ object AppPalette {
     val tile: Color get() = customSurface ?: if (dark) Color(0xFF262626) else Color(0xFFE8E8ED)
 
     /** accent and soft accent */
-    val accent: Color get() = customAccent ?: Color(0xFFF24E1E)
-    val accentSoft: Color get() = customAccentSoft ?: if (dark) Color(0xFF3A231E) else Color(0xFFFCE4DC)
+    val accent: Color get() = customAccent ?: if (dark) Color.White else Color(0xFF121212)
+    val accentSoft: Color get() = customAccentSoft ?: if (dark) Color(0xFF2C2C30) else Color(0xFFE8E8ED)
 
     /** buttons */
     val button: Color get() = customButton ?: if (dark) Color.White else Color(0xFF121212)

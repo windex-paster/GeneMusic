@@ -294,8 +294,8 @@ fun AppearanceEditorHost(
     val hideCategoryStrip = isQuickFullColorPicker
 
     val targetPanelHeight = when {
-        isQuickFullColorPicker -> 294.dp
-        activeCategory == AppearanceCategory.QUICK && quickTool == QuickSubTool.FONT -> 158.dp
+        isQuickFullColorPicker -> 304.dp
+        activeCategory == AppearanceCategory.QUICK && quickTool == QuickSubTool.FONT -> 168.dp
         activeCategory == AppearanceCategory.QUICK -> 112.dp
         activeCategory == AppearanceCategory.COLOR && editingColorToken != null -> 196.dp
         activeCategory == AppearanceCategory.COLOR -> 134.dp
@@ -401,6 +401,7 @@ fun AppearanceEditorHost(
                         text = "Оформление",
                         color = Color.White,
                         fontSize = 20.sp,
+                        lineHeight = 24.sp,
                         fontWeight = FontWeight.Bold,
                     )
                     Spacer(Modifier.height(2.dp))
@@ -415,9 +416,9 @@ fun AppearanceEditorHost(
                                     .clip(CircleShape)
                                     .background(EditorOrange),
                             )
-                            Text("Не сохранено", color = EditorMuted, fontSize = 12.5.sp)
+                            Text("Не сохранено", color = EditorMuted, fontSize = 12.5.sp, lineHeight = 15.sp)
                         } else {
-                            Text("Всё сохранено", color = EditorMuted, fontSize = 12.5.sp)
+                            Text("Всё сохранено", color = EditorMuted, fontSize = 12.5.sp, lineHeight = 15.sp)
                         }
                     }
                 }
@@ -440,6 +441,7 @@ fun AppearanceEditorHost(
                         text = "Готово",
                         color = Color.Black,
                         fontSize = 15.5.sp,
+                        lineHeight = 18.sp,
                         fontWeight = FontWeight.Medium,
                     )
                 }
@@ -697,6 +699,7 @@ fun AppearanceEditorHost(
                                 text = "Все",
                                 color = Color.White,
                                 fontSize = 13.5.sp,
+                                lineHeight = 16.sp,
                                 fontWeight = FontWeight.Medium,
                             )
                         }
@@ -730,6 +733,7 @@ fun AppearanceEditorHost(
                                         text = cat.label,
                                         color = if (sel) Color.Black else Color(0xFFE5E5EA),
                                         fontSize = 13.5.sp,
+                                        lineHeight = 16.sp,
                                         fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Medium,
                                         maxLines = 1,
                                     )

@@ -50,8 +50,8 @@ enum class ColorToken(
     TEXT_LINES("text_lines", "Линии", ColorSubCategory.TEXT, 0xFF333333.toInt(), 0xFFDCDCE0.toInt()),
 
     // 3. Акцент
-    ACCENT("accent", "Акцент", ColorSubCategory.ACCENT, 0xFFF24E1E.toInt(), 0xFFF24E1E.toInt()),
-    ACCENT_SOFT("accent_soft", "Мягкий", ColorSubCategory.ACCENT, 0xFF3A231E.toInt(), 0xFFFCE4DC.toInt()),
+    ACCENT("accent", "Акцент", ColorSubCategory.ACCENT, 0xFFFFFFFF.toInt(), 0xFF121212.toInt()),
+    ACCENT_SOFT("accent_soft", "Мягкий", ColorSubCategory.ACCENT, 0xFF2C2C30.toInt(), 0xFFE8E8ED.toInt()),
 
     // 4. Кнопки
     BUTTON_BG("button_bg", "Кнопка", ColorSubCategory.BUTTONS, 0xFFFFFFFF.toInt(), 0xFF121212.toInt()),

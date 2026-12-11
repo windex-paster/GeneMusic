@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -215,6 +216,7 @@ private fun QuickOverviewStrip(
                             color = Color.White,
                             fontFamily = headingFamily,
                             fontSize = 18.sp,
+                            lineHeight = 20.sp,
                             fontWeight = FontWeight.SemiBold,
                         )
                     }
@@ -233,6 +235,7 @@ private fun QuickOverviewStrip(
                     text = tool.label,
                     color = Color(0xFFB8B8BE),
                     fontSize = 11.5.sp,
+                    lineHeight = 14.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     textAlign = TextAlign.Center,
@@ -296,7 +299,7 @@ private fun QuickFontPicker(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 14.dp)
-                .height(42.dp),
+                .heightIn(min = 42.dp),
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -312,12 +315,14 @@ private fun QuickFontPicker(
                         text = "Быстро",
                         color = QuickMuted,
                         fontSize = 12.sp,
+                        lineHeight = 14.sp,
                         fontWeight = FontWeight.Medium,
                     )
                     Text(
                         text = "Шрифт",
                         color = Color.White,
                         fontSize = 17.sp,
+                        lineHeight = 20.sp,
                         fontWeight = FontWeight.Bold,
                     )
                 }
@@ -356,6 +361,7 @@ private fun QuickFontPicker(
                             text = font.name,
                             fontFamily = font.family,
                             fontSize = 24.sp,
+                            lineHeight = 28.sp,
                             color = if (selected) Color.White else Color(0xFFA0A0A6),
                             fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
                             maxLines = 1,
@@ -379,6 +385,7 @@ private fun QuickFontPicker(
             text = "Текст и цифры подберутся в пару",
             color = QuickMuted,
             fontSize = 13.5.sp,
+            lineHeight = 16.sp,
             modifier = Modifier.padding(horizontal = 16.dp),
         )
     }
@@ -473,7 +480,7 @@ private fun QuickFullColorPicker(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 14.dp)
-                .height(44.dp),
+                .heightIn(min = 44.dp),
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -489,12 +496,14 @@ private fun QuickFullColorPicker(
                         text = "Быстро",
                         color = QuickMuted,
                         fontSize = 12.sp,
+                        lineHeight = 14.sp,
                         fontWeight = FontWeight.Medium,
                     )
                     Text(
                         text = tool.label,
                         color = Color.White,
                         fontSize = 17.sp,
+                        lineHeight = 20.sp,
                         fontWeight = FontWeight.Bold,
                     )
                 }
@@ -515,6 +524,7 @@ private fun QuickFullColorPicker(
                     text = hexText,
                     color = Color.White,
                     fontSize = 15.5.sp,
+                    lineHeight = 18.sp,
                     fontWeight = FontWeight.SemiBold,
                 )
             }
@@ -526,7 +536,7 @@ private fun QuickFullColorPicker(
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(142.dp)
+                .height(134.dp)
                 .padding(horizontal = 12.dp)
                 .pointerInput(token.id, selectedHueIdx) {
                     fun pickAt(pos: Offset) {
@@ -673,7 +683,7 @@ private fun QuickFullColorPicker(
             }
         }
 
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(6.dp))
 
         // Bottom Tools Row: [Обложка] [Экран] [Фото] ...... [Читается · Lc XX / Подправить]
         Row(
@@ -681,16 +691,16 @@ private fun QuickFullColorPicker(
             horizontalArrangement = Arrangement.SpaceBetween,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp)
-                .height(48.dp),
+                .padding(horizontal = 12.dp)
+                .heightIn(min = 42.dp),
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
                         .clickable { latestOnPickColor(artworkColor.toArgb()) }
@@ -698,8 +708,8 @@ private fun QuickFullColorPicker(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(20.dp)
-                            .clip(RoundedCornerShape(5.dp))
+                            .size(18.dp)
+                            .clip(RoundedCornerShape(4.dp))
                             .background(artworkColor),
                     ) {
                         if (coverUrl != null) {
@@ -711,31 +721,52 @@ private fun QuickFullColorPicker(
                             )
                         }
                     }
-                    Text("Обложка", color = Color(0xFFD0D0D6), fontSize = 13.sp, maxLines = 1)
+                    Text(
+                        text = "Обложка",
+                        color = Color(0xFFD0D0D6),
+                        fontSize = 11.5.sp,
+                        lineHeight = 14.sp,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
                 }
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
                         .clickable { onStartScreenSample() }
                         .padding(vertical = 4.dp, horizontal = 2.dp),
                 ) {
-                    EditorPhoneIcon(Color(0xFFD0D0D6), size = 18.dp)
-                    Text("Экран", color = Color(0xFFD0D0D6), fontSize = 13.sp, maxLines = 1)
+                    EditorPhoneIcon(Color(0xFFD0D0D6), size = 16.dp)
+                    Text(
+                        text = "Экран",
+                        color = Color(0xFFD0D0D6),
+                        fontSize = 11.5.sp,
+                        lineHeight = 14.sp,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
                 }
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
                         .clickable { photoLauncher.launch("image/*") }
                         .padding(vertical = 4.dp, horizontal = 2.dp),
                 ) {
-                    EditorPhotoPickerIcon(Color(0xFFD0D0D6), size = 18.dp)
-                    Text("Фото", color = Color(0xFFD0D0D6), fontSize = 13.sp, maxLines = 1)
+                    EditorPhotoPickerIcon(Color(0xFFD0D0D6), size = 16.dp)
+                    Text(
+                        text = "Фото",
+                        color = Color(0xFFD0D0D6),
+                        fontSize = 11.5.sp,
+                        lineHeight = 14.sp,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
                 }
             }
 
@@ -743,21 +774,25 @@ private fun QuickFullColorPicker(
                 Text(
                     text = if (readable) "Читается · Lc $lc" else "Читается плохо · Lc $lc",
                     color = if (readable) Color(0xFFC8C8CE) else Color(0xFFD8D8DE),
-                    fontSize = 12.5.sp,
+                    fontSize = 11.5.sp,
+                    lineHeight = 14.sp,
                     maxLines = 1,
+                    softWrap = false,
                 )
                 if (lc < 72) {
                     Text(
                         text = "Подправить",
                         color = Color.White,
-                        fontSize = 13.sp,
+                        fontSize = 12.sp,
+                        lineHeight = 15.sp,
                         fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
                         modifier = Modifier
                             .clip(RoundedCornerShape(6.dp))
                             .clickable {
                                 latestOnPickColor(autoFixColorForContrast(token, draft, isDarkNow))
                             }
-                            .padding(vertical = 2.dp, horizontal = 2.dp),
+                            .padding(vertical = 1.dp, horizontal = 2.dp),
                     )
                 }
             }

@@ -175,6 +175,7 @@ fun AppearanceColorTab(
                         text = sub.label,
                         color = if (selected) Color.White else ColorMuted,
                         fontSize = 14.sp,
+                        lineHeight = 18.sp,
                         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                         maxLines = 1,
                     )
@@ -291,6 +292,7 @@ private fun InspectorFindItem(
             text = "Найти",
             color = if (active) Color.White else Color(0xFFB8B8BE),
             fontSize = 11.5.sp,
+            lineHeight = 14.sp,
             fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
             maxLines = 1,
             textAlign = TextAlign.Center,
@@ -357,6 +359,7 @@ private fun TokenSwatchItem(
             text = label,
             color = if (isHighlighted) Color.White else Color(0xFFB8B8BE),
             fontSize = 11.5.sp,
+            lineHeight = 14.sp,
             fontWeight = if (isHighlighted) FontWeight.SemiBold else FontWeight.Normal,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -409,6 +412,7 @@ private fun InlineTokenColorPicker(
                     text = token.label,
                     color = Color.White,
                     fontSize = 13.5.sp,
+                    lineHeight = 17.sp,
                     fontWeight = FontWeight.SemiBold,
                 )
             }
@@ -437,6 +441,7 @@ private fun InlineTokenColorPicker(
                         text = hexLabel,
                         color = Color(0xFFE5E5EA),
                         fontSize = 11.5.sp,
+                        lineHeight = 14.sp,
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.Medium,
                     )
@@ -457,6 +462,7 @@ private fun InlineTokenColorPicker(
                             text = "Сброс",
                             color = Color.White.copy(alpha = 0.88f),
                             fontSize = 11.sp,
+                            lineHeight = 14.sp,
                             fontWeight = FontWeight.Medium,
                         )
                     }

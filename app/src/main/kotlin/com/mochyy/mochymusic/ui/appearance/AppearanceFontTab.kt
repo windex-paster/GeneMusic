@@ -247,6 +247,7 @@ fun AppearanceFontTab(
                             text = role.label,
                             color = if (selected) Color.White else FontMuted,
                             fontSize = 13.5.sp,
+                            lineHeight = 16.sp,
                             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                             maxLines = 1,
                         )
@@ -273,6 +274,7 @@ fun AppearanceFontTab(
                     text = "Сбросить",
                     color = resetTint,
                     fontSize = 12.5.sp,
+                    lineHeight = 15.sp,
                     fontWeight = FontWeight.Medium,
                     maxLines = 1,
                 )
@@ -354,6 +356,7 @@ fun AppearanceFontTab(
                         text = param.label,
                         color = if (selected) Color.White else FontMuted,
                         fontSize = 13.sp,
+                        lineHeight = 16.sp,
                         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                         maxLines = 1,
                     )
@@ -492,6 +495,7 @@ private fun FontFamilyScrollList(
                             fontWeight = AppearanceFonts.adjustedWeight(FontWeight.SemiBold, weightDelta),
                             letterSpacing = trackingEm.em,
                             fontSize = 19.sp,
+                            lineHeight = 22.sp,
                             color = if (isPairedActive) Color.White else Color.White.copy(alpha = 0.56f),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -500,6 +504,7 @@ private fun FontFamilyScrollList(
                             text = subPreview,
                             fontFamily = pairedFamily,
                             fontSize = 11.5.sp,
+                            lineHeight = 15.sp,
                             color = if (isPairedActive) Color.White.copy(alpha = 0.68f) else Color.White.copy(alpha = 0.34f),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -521,6 +526,7 @@ private fun FontFamilyScrollList(
                             text = "В паре",
                             color = if (isPairedActive) Color.White else FontMuted,
                             fontSize = 12.5.sp,
+                            lineHeight = 15.sp,
                             fontWeight = if (isPairedActive) FontWeight.SemiBold else FontWeight.Medium,
                         )
                     }
@@ -550,6 +556,7 @@ private fun FontFamilyScrollList(
                             fontWeight = AppearanceFonts.adjustedWeight(FontWeight.SemiBold, weightDelta),
                             letterSpacing = trackingEm.em,
                             fontSize = 19.sp,
+                            lineHeight = 22.sp,
                             color = if (selected) Color.White else Color.White.copy(alpha = 0.44f),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -560,6 +567,7 @@ private fun FontFamilyScrollList(
                             fontWeight = AppearanceFonts.adjustedWeight(FontWeight.Normal, weightDelta),
                             letterSpacing = trackingEm.em,
                             fontSize = 11.5.sp,
+                            lineHeight = 15.sp,
                             color = if (selected) Color.White.copy(alpha = 0.66f) else Color.White.copy(alpha = 0.28f),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -581,6 +589,7 @@ private fun FontFamilyScrollList(
                             text = font.name,
                             color = if (selected) Color.White else FontMuted,
                             fontSize = 12.5.sp,
+                            lineHeight = 15.sp,
                             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                             maxLines = 1,
                         )
@@ -621,6 +630,7 @@ private fun FontWeightEditor(
             fontWeight = AppearanceFonts.adjustedWeight(FontWeight.SemiBold, weightDelta),
             letterSpacing = trackingEm.em,
             fontSize = 22.sp,
+            lineHeight = 26.sp,
             color = Color.White,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -631,6 +641,7 @@ private fun FontWeightEditor(
             fontWeight = AppearanceFonts.adjustedWeight(FontWeight.Normal, weightDelta),
             letterSpacing = trackingEm.em,
             fontSize = 12.5.sp,
+            lineHeight = 16.sp,
             color = FontMuted,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -641,8 +652,8 @@ private fun FontWeightEditor(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Text("Насыщенность", color = FontMuted, fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
-            Text(valueText, color = Color.White, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
+            Text("Насыщенность", color = FontMuted, fontSize = 13.5.sp, lineHeight = 17.sp, fontWeight = FontWeight.Medium)
+            Text(valueText, color = Color.White, fontSize = 13.5.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold)
         }
         Spacer(Modifier.height(8.dp))
         CenteredZeroSlider(
@@ -709,8 +720,8 @@ private fun FontTrackingEditor(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Text("Трекинг", color = FontMuted, fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
-            Text(valueText, color = Color.White, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
+            Text("Трекинг", color = FontMuted, fontSize = 13.5.sp, lineHeight = 17.sp, fontWeight = FontWeight.Medium)
+            Text(valueText, color = Color.White, fontSize = 13.5.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold)
         }
         Spacer(Modifier.height(8.dp))
         CenteredZeroSlider(
@@ -862,6 +873,7 @@ private fun FontCaseEditor(
                     fontWeight = AppearanceFonts.adjustedWeight(FontWeight.SemiBold, weightDelta),
                     letterSpacing = trackingEm.em,
                     fontSize = 14.5.sp,
+                    lineHeight = 18.sp,
                     color = if (selected) Color.White else Color.White.copy(alpha = 0.58f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -870,6 +882,7 @@ private fun FontCaseEditor(
                     text = caption,
                     color = if (selected) Color.White.copy(alpha = 0.88f) else FontMuted,
                     fontSize = 11.5.sp,
+                    lineHeight = 14.sp,
                     fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
                     maxLines = 1,
                 )

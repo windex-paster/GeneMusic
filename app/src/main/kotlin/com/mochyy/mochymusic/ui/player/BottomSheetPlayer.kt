@@ -247,19 +247,6 @@ private fun PlayerSheet(
     val showLyrics by remember { derivedStateOf { transition.page == PlayerPage.LYRICS } }
     val showQueue by remember { derivedStateOf { transition.page == PlayerPage.QUEUE } }
 
-    LaunchedEffect(showLyrics) {
-        com.mochyy.mochymusic.ui.appearance.AppearanceEditorController.lyricsPageOpen = showLyrics
-    }
-    val editorLyricsTick = com.mochyy.mochymusic.ui.appearance.AppearanceEditorController.lyricsRequestTick
-    LaunchedEffect(editorLyricsTick) {
-        val req = com.mochyy.mochymusic.ui.appearance.AppearanceEditorController.requestedLyricsState ?: return@LaunchedEffect
-        if (req) {
-            if (transition.page != PlayerPage.LYRICS) transition.open(PlayerPage.LYRICS)
-        } else {
-            if (transition.page != PlayerPage.NONE) transition.close()
-        }
-        com.mochyy.mochymusic.ui.appearance.AppearanceEditorController.requestedLyricsState = null
-    }
     // a wide window on its side: the flagships lay the cover beside the controls (FlagshipLandscape)
     val landscapeWindow = com.mochyy.mochymusic.ui.utils.isLandscapeWindow()
     likeBurst.slotProvider = {
@@ -505,6 +492,25 @@ private fun PlayerSheet(
     var styleLyricsOpen by remember { mutableStateOf(false) }
     // the queue, opened over the poster from its chevron menu
     var styleQueueOpen by remember { mutableStateOf(false) }
+    LaunchedEffect(showLyrics, styleLyricsOpen) {
+        com.mochyy.mochymusic.ui.appearance.AppearanceEditorController.lyricsPageOpen = showLyrics || styleLyricsOpen
+    }
+    val editorLyricsTick = com.mochyy.mochymusic.ui.appearance.AppearanceEditorController.lyricsRequestTick
+    LaunchedEffect(editorLyricsTick, playerStyle) {
+        val req = com.mochyy.mochymusic.ui.appearance.AppearanceEditorController.requestedLyricsState ?: return@LaunchedEffect
+        if (req) {
+            if (playerStyle.flagshipFamily) {
+                if (transition.page != PlayerPage.LYRICS) transition.open(PlayerPage.LYRICS)
+            } else {
+                styleQueueOpen = false
+                styleLyricsOpen = true
+            }
+        } else {
+            if (transition.page != PlayerPage.NONE) transition.close()
+            styleLyricsOpen = false
+        }
+        com.mochyy.mochymusic.ui.appearance.AppearanceEditorController.requestedLyricsState = null
+    }
     // a glass skin's panel pulled up: how far toward the next page (null when nobody is pulling), and whether it shows over the lyrics and the queue
     var pagePull by remember { mutableStateOf<Float?>(null) }
     var panelShown by remember { mutableStateOf(false) }
@@ -1123,9 +1129,9 @@ private fun PlayerSheet(
                         )
                     }
                 }
-                // closed with the player, so it isn't still up the next time it opens
-                LaunchedEffect(styleOpen) {
-                    if (!styleOpen) {
+                // closed with the player, so it isn't still up the next time it opens (without clearing during expand from collapsed state)
+                LaunchedEffect(styleOpen, state.isExpandedOrExpanding) {
+                    if (!styleOpen && !state.isExpandedOrExpanding) {
                         styleLyricsOpen = false
                         styleQueueOpen = false
                     }
