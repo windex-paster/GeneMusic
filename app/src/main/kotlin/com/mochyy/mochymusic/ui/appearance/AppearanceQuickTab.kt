@@ -15,9 +15,12 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.snapping.SnapPosition
+import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -44,6 +47,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -65,6 +69,9 @@ import coil3.compose.AsyncImage
 import com.mochyy.mochymusic.LocalArtworkColor
 import com.mochyy.mochymusic.LocalPlayerConnection
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.abs
@@ -242,9 +249,40 @@ private fun QuickFontPicker(
     onPickFont: (String) -> Unit,
 ) {
     val listState = rememberLazyListState()
-    LaunchedEffect(selectedFontId) {
-        val idx = AppearanceFonts.catalog.indexOfFirst { it.id == selectedFontId }
-        if (idx >= 0) listState.animateScrollToItem(idx)
+    val snapBehavior = rememberSnapFlingBehavior(listState, SnapPosition.Center)
+    val scope = rememberCoroutineScope()
+    val latestOnPickFont by rememberUpdatedState(onPickFont)
+    var ready by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        ready = false
+        val idx = AppearanceFonts.catalog.indexOfFirst { it.id == selectedFontId }.coerceAtLeast(0)
+        listState.scrollToItem(idx)
+        ready = true
+    }
+
+    LaunchedEffect(listState) {
+        snapshotFlow {
+            if (!ready) return@snapshotFlow null
+            val info = listState.layoutInfo
+            val visible = info.visibleItemsInfo
+            if (visible.isEmpty()) return@snapshotFlow null
+            val viewportCenter = (info.viewportStartOffset + info.viewportEndOffset) / 2
+            val centered = visible.minByOrNull { item ->
+                abs((item.offset + item.size / 2) - viewportCenter)
+            } ?: return@snapshotFlow null
+            centered.index to listState.isScrollInProgress
+        }
+            .filter { it != null && it.second }
+            .map { it!!.first }
+            .distinctUntilChanged()
+            .collect { centeredIdx ->
+                AppearanceFonts.catalog.getOrNull(centeredIdx)?.let { font ->
+                    if (font.id != selectedFontId) {
+                        latestOnPickFont(font.id)
+                    }
+                }
+            }
     }
 
     Column(
@@ -288,42 +326,50 @@ private fun QuickFontPicker(
 
         Spacer(Modifier.height(10.dp))
 
-        // Horizontal font showcase row with white diamond under selected
-        LazyRow(
-            state = listState,
-            contentPadding = PaddingValues(horizontal = 20.dp),
-            horizontalArrangement = Arrangement.spacedBy(26.dp),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            items(AppearanceFonts.catalog, key = { it.id }) { font ->
-                val selected = font.id == selectedFontId
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                        ) { onPickFont(font.id) }
-                        .padding(vertical = 2.dp),
-                ) {
-                    Text(
-                        text = font.name,
-                        fontFamily = font.family,
-                        fontSize = 24.sp,
-                        color = if (selected) Color.White else Color(0xFFA0A0A6),
-                        fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
-                        maxLines = 1,
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Box(
+        // Horizontal font showcase carousel auto-selecting centered item
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val sidePad = (maxWidth / 2f - 60.dp).coerceAtLeast(24.dp)
+            LazyRow(
+                state = listState,
+                flingBehavior = snapBehavior,
+                contentPadding = PaddingValues(horizontal = sidePad),
+                horizontalArrangement = Arrangement.spacedBy(26.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                items(AppearanceFonts.catalog.size, key = { AppearanceFonts.catalog[it].id }) { idx ->
+                    val font = AppearanceFonts.catalog[idx]
+                    val selected = font.id == selectedFontId
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier
-                            .size(5.5.dp)
-                            .graphicsLayer { rotationZ = 45f }
-                            .background(
-                                if (selected) Color(0xFFC8C8CE) else Color.Transparent,
-                            ),
-                    )
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                            ) {
+                                latestOnPickFont(font.id)
+                                scope.launch { listState.animateScrollToItem(idx) }
+                            }
+                            .padding(vertical = 2.dp),
+                    ) {
+                        Text(
+                            text = font.name,
+                            fontFamily = font.family,
+                            fontSize = 24.sp,
+                            color = if (selected) Color.White else Color(0xFFA0A0A6),
+                            fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
+                            maxLines = 1,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Box(
+                            modifier = Modifier
+                                .size(5.5.dp)
+                                .graphicsLayer { rotationZ = 45f }
+                                .background(
+                                    if (selected) Color(0xFFC8C8CE) else Color.Transparent,
+                                ),
+                        )
+                    }
                 }
             }
         }

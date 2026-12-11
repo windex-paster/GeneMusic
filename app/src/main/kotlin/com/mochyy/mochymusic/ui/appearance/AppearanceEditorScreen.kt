@@ -601,7 +601,7 @@ fun AppearanceEditorHost(
                                 },
                                 onPickFont = { fontId ->
                                     val base = AppearanceEditorController.liveDraft ?: draft
-                                    updateDraft(applyQuickFont(base, fontId))
+                                    updateDraft(applyQuickFont(base, fontId), coalesceKey = "quick_font")
                                 },
                                 onStartScreenSample = { token ->
                                     quickScreenSampleTarget = token

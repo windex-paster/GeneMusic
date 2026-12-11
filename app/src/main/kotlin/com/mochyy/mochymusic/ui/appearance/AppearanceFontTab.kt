@@ -11,9 +11,12 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.snapping.SnapPosition
+import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -34,8 +37,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -50,6 +57,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -281,11 +292,14 @@ fun AppearanceFontTab(
                 FontSubParam.FONT -> FontFamilyScrollList(
                     draft = draft,
                     role = activeRole,
-                    onPickPaired = {
-                        onUpdateAppearance(applyPairedFonts(currentDraft), null)
+                    onPickPaired = { fromScroll ->
+                        onUpdateAppearance(applyPairedFonts(currentDraft), if (fromScroll) "font_scroll_${activeRole.id}" else null)
                     },
-                    onPickFont = { fontId ->
-                        onUpdateAppearance(withRoleFont(currentDraft, activeRole, fontId), null)
+                    onPickFont = { fontId, fromScroll ->
+                        onUpdateAppearance(
+                            withRoleFont(currentDraft, activeRole, fontId),
+                            if (fromScroll) "font_scroll_${activeRole.id}" else null,
+                        )
                     },
                 )
                 FontSubParam.WEIGHT -> FontWeightEditor(
@@ -372,8 +386,8 @@ private fun SmallDropTriangle(tint: Color) {
 private fun FontFamilyScrollList(
     draft: GeneAppearance,
     role: FontTargetRole,
-    onPickPaired: () -> Unit,
-    onPickFont: (String) -> Unit,
+    onPickPaired: (fromScroll: Boolean) -> Unit,
+    onPickFont: (fontId: String, fromScroll: Boolean) -> Unit,
 ) {
     val activeFontId = draft.roleFont(role)
     val weightDelta = draft.roleWeight(role)
@@ -388,128 +402,189 @@ private fun FontFamilyScrollList(
         draft.bodyFont == pairedBodyId && draft.numbersFont == pairedBodyId
 
     val listState = rememberLazyListState()
-    LaunchedEffect(role, activeFontId) {
-        val idx = AppearanceFonts.fontTabCatalog.indexOfFirst { it.id == activeFontId }
-        if (idx >= 0) {
-            listState.animateScrollToItem(idx + 1)
+    val snapBehavior = rememberSnapFlingBehavior(listState, SnapPosition.Center)
+    val scope = rememberCoroutineScope()
+    val latestOnPickPaired by rememberUpdatedState(onPickPaired)
+    val latestOnPickFont by rememberUpdatedState(onPickFont)
+    var readyRole by remember { mutableStateOf<FontTargetRole?>(null) }
+
+    LaunchedEffect(role) {
+        readyRole = null
+        val targetIdx = if (isPairedActive) {
+            0
+        } else {
+            val found = AppearanceFonts.fontTabCatalog.indexOfFirst { it.id == activeFontId }
+            if (found >= 0) found + 1 else 1
         }
+        listState.scrollToItem(targetIdx)
+        readyRole = role
+    }
+
+    // Automatically select whichever item sits in the vertical center while scrolling/snapping
+    LaunchedEffect(listState, role) {
+        snapshotFlow {
+            if (readyRole != role) return@snapshotFlow null
+            val info = listState.layoutInfo
+            val visible = info.visibleItemsInfo
+            if (visible.isEmpty()) return@snapshotFlow null
+            val viewportCenter = (info.viewportStartOffset + info.viewportEndOffset) / 2
+            val centered = visible.minByOrNull { item ->
+                abs((item.offset + item.size / 2) - viewportCenter)
+            } ?: return@snapshotFlow null
+            centered.index to listState.isScrollInProgress
+        }
+            .filter { it != null && it.second }
+            .map { it!!.first }
+            .distinctUntilChanged()
+            .collect { centeredIdx ->
+                if (centeredIdx == 0) {
+                    latestOnPickPaired(true)
+                } else {
+                    AppearanceFonts.fontTabCatalog.getOrNull(centeredIdx - 1)?.let { font ->
+                        latestOnPickFont(font.id, true)
+                    }
+                }
+            }
     }
 
     val titlePreview = remember(textCase) { AppearanceFonts.applyCase("WindeXXL", textCase) }
     val subPreview = remember(textCase) { AppearanceFonts.applyCase("Risk Analysis (Original Mix)", textCase) }
+    val rowHeight = 56.dp
 
-    LazyColumn(
-        state = listState,
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-        modifier = Modifier.fillMaxSize(),
-    ) {
-        // First item: "• В паре"
-        item(key = "paired_fonts") {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(if (isPairedActive) Color.White.copy(alpha = 0.06f) else Color.Transparent)
-                    .clickable(onClick = onPickPaired)
-                    .padding(horizontal = 6.dp, vertical = 8.dp),
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = titlePreview,
-                        fontFamily = headFamily,
-                        fontWeight = AppearanceFonts.adjustedWeight(FontWeight.SemiBold, weightDelta),
-                        letterSpacing = trackingEm.em,
-                        fontSize = 19.sp,
-                        color = if (isPairedActive) Color.White else Color.White.copy(alpha = 0.72f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = subPreview,
-                        fontFamily = pairedFamily,
-                        fontSize = 11.5.sp,
-                        color = if (isPairedActive) Color.White.copy(alpha = 0.72f) else Color.White.copy(alpha = 0.42f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val verticalPad = ((maxHeight - rowHeight) / 2f).coerceAtLeast(0.dp)
+
+        // Centered focus capsule indicating active selection slot
+        Box(
+            modifier = Modifier
+                .align(Alignment.Center)
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp)
+                .height(rowHeight)
+                .clip(RoundedCornerShape(14.dp))
+                .background(Color.White.copy(alpha = 0.07f)),
+        )
+
+        LazyColumn(
+            state = listState,
+            flingBehavior = snapBehavior,
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = verticalPad),
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            // First item (index 0): "• В паре"
+            item(key = "paired_fonts") {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(rowHeight)
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable {
+                            latestOnPickPaired(false)
+                            scope.launch { listState.animateScrollToItem(0) }
+                        }
+                        .padding(horizontal = 8.dp),
                 ) {
-                    if (isPairedActive) {
-                        Box(
-                            Modifier
-                                .size(5.dp)
-                                .graphicsLayer { rotationZ = 45f }
-                                .background(Color.White),
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = titlePreview,
+                            fontFamily = headFamily,
+                            fontWeight = AppearanceFonts.adjustedWeight(FontWeight.SemiBold, weightDelta),
+                            letterSpacing = trackingEm.em,
+                            fontSize = 19.sp,
+                            color = if (isPairedActive) Color.White else Color.White.copy(alpha = 0.56f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = subPreview,
+                            fontFamily = pairedFamily,
+                            fontSize = 11.5.sp,
+                            color = if (isPairedActive) Color.White.copy(alpha = 0.68f) else Color.White.copy(alpha = 0.34f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    Text(
-                        text = "В паре",
-                        color = if (isPairedActive) Color.White else FontMuted,
-                        fontSize = 12.5.sp,
-                        fontWeight = if (isPairedActive) FontWeight.SemiBold else FontWeight.Medium,
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        if (isPairedActive) {
+                            Box(
+                                Modifier
+                                    .size(5.dp)
+                                    .graphicsLayer { rotationZ = 45f }
+                                    .background(Color.White),
+                            )
+                        }
+                        Text(
+                            text = "В паре",
+                            color = if (isPairedActive) Color.White else FontMuted,
+                            fontSize = 12.5.sp,
+                            fontWeight = if (isPairedActive) FontWeight.SemiBold else FontWeight.Medium,
+                        )
+                    }
                 }
             }
-        }
 
-        // All 20 bundled fonts
-        items(AppearanceFonts.fontTabCatalog, key = { it.id }) { font ->
-            val selected = font.id == activeFontId
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(if (selected) Color.White.copy(alpha = 0.06f) else Color.Transparent)
-                    .clickable { onPickFont(font.id) }
-                    .padding(horizontal = 6.dp, vertical = 8.dp),
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = titlePreview,
-                        fontFamily = font.family,
-                        fontWeight = AppearanceFonts.adjustedWeight(FontWeight.SemiBold, weightDelta),
-                        letterSpacing = trackingEm.em,
-                        fontSize = 19.sp,
-                        color = if (selected) Color.White else Color.White.copy(alpha = 0.50f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = subPreview,
-                        fontFamily = font.family,
-                        fontWeight = AppearanceFonts.adjustedWeight(FontWeight.Normal, weightDelta),
-                        letterSpacing = trackingEm.em,
-                        fontSize = 11.5.sp,
-                        color = if (selected) Color.White.copy(alpha = 0.68f) else Color.White.copy(alpha = 0.30f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+            // All 20 bundled fonts (indices 1..20)
+            items(AppearanceFonts.fontTabCatalog.size, key = { AppearanceFonts.fontTabCatalog[it].id }) { listIdx ->
+                val font = AppearanceFonts.fontTabCatalog[listIdx]
+                val selected = font.id == activeFontId && !isPairedActive
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(rowHeight)
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable {
+                            latestOnPickFont(font.id, false)
+                            scope.launch { listState.animateScrollToItem(listIdx + 1) }
+                        }
+                        .padding(horizontal = 8.dp),
                 ) {
-                    if (selected) {
-                        Box(
-                            Modifier
-                                .size(5.dp)
-                                .graphicsLayer { rotationZ = 45f }
-                                .background(Color.White),
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = titlePreview,
+                            fontFamily = font.family,
+                            fontWeight = AppearanceFonts.adjustedWeight(FontWeight.SemiBold, weightDelta),
+                            letterSpacing = trackingEm.em,
+                            fontSize = 19.sp,
+                            color = if (selected) Color.White else Color.White.copy(alpha = 0.44f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = subPreview,
+                            fontFamily = font.family,
+                            fontWeight = AppearanceFonts.adjustedWeight(FontWeight.Normal, weightDelta),
+                            letterSpacing = trackingEm.em,
+                            fontSize = 11.5.sp,
+                            color = if (selected) Color.White.copy(alpha = 0.66f) else Color.White.copy(alpha = 0.28f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    Text(
-                        text = font.name,
-                        color = if (selected) Color.White else FontMuted,
-                        fontSize = 12.5.sp,
-                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                        maxLines = 1,
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        if (selected) {
+                            Box(
+                                Modifier
+                                    .size(5.dp)
+                                    .graphicsLayer { rotationZ = 45f }
+                                    .background(Color.White),
+                            )
+                        }
+                        Text(
+                            text = font.name,
+                            color = if (selected) Color.White else FontMuted,
+                            fontSize = 12.5.sp,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                            maxLines = 1,
+                        )
+                    }
                 }
             }
         }
