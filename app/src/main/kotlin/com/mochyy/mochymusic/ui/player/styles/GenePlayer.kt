@@ -95,6 +95,8 @@ import com.mochyy.mochymusic.modules.skin.ButtonKind
 import com.mochyy.mochymusic.modules.skin.SheetKind
 import com.mochyy.mochymusic.playback.ExoDownloadService
 import com.mochyy.mochymusic.playback.PlayerConnection
+import com.mochyy.mochymusic.ui.appearance.ColorToken
+import com.mochyy.mochymusic.ui.appearance.colorInspectTarget
 import com.mochyy.mochymusic.ui.component.RemoteFocus
 import com.mochyy.mochymusic.ui.component.SeekBarStyle
 import com.mochyy.mochymusic.ui.component.SeekBarTrack
@@ -299,27 +301,38 @@ internal fun GenePlayerStyle(actions: StyleActions, modifier: Modifier, preview:
         else -> false
     }
 
-    val deep = remember(seed) { lerp(seed, Color.Black, 0.5f) }
-    Box(modifier = modifier.fillMaxSize()) {
+    val deep = remember(seed, appearance.playerColorArgb) {
+        if (appearance.playerColorArgb != 0) Color(appearance.playerColorArgb) else lerp(seed, Color.Black, 0.5f)
+    }
+    val hasCustomPlayerBg = appearance.playerColorArgb != 0
+    val coverTitleColor = appearance.coverTextColorArgb.takeIf { it != 0 }?.let(::Color) ?: Color.White
+    val coverSubtitleColor = appearance.coverCaptionColorArgb.takeIf { it != 0 }?.let(::Color)
+        ?: Color.White.copy(alpha = 0.65f)
+    val progressActiveColor = appearance.accentColorArgb.takeIf { it != 0 }?.let(::Color) ?: Color.White
+    Box(modifier = modifier.fillMaxSize().colorInspectTarget(ColorToken.PLAYER_BACKDROP)) {
         // ---- what lies behind
-        when (backdrop) {
-            GeneBackdrop.NONE -> Box(Modifier.fillMaxSize().background(Color(0xFF0A0A0A)))
-            GeneBackdrop.TINT -> Box(
-                Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(lerp(seed, Color.Black, 0.25f), deep, Color(0xFF050505)))),
-            )
-            GeneBackdrop.COMBINED -> Box(
-                Modifier.fillMaxSize().background(Brush.linearGradient(listOf(lerp(seed, Color.Black, 0.3f), Color(0xFF060606), deep))),
-            )
-            GeneBackdrop.COVER -> {
-                AsyncImage(
-                    model = track.artwork,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize().blur(48.dp),
+        if (hasCustomPlayerBg) {
+            Box(Modifier.fillMaxSize().background(deep))
+        } else {
+            when (backdrop) {
+                GeneBackdrop.NONE -> Box(Modifier.fillMaxSize().background(Color(0xFF0A0A0A)))
+                GeneBackdrop.TINT -> Box(
+                    Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(lerp(seed, Color.Black, 0.25f), deep, Color(0xFF050505)))),
                 )
-                Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.5f)))
+                GeneBackdrop.COMBINED -> Box(
+                    Modifier.fillMaxSize().background(Brush.linearGradient(listOf(lerp(seed, Color.Black, 0.3f), Color(0xFF060606), deep))),
+                )
+                GeneBackdrop.COVER -> {
+                    AsyncImage(
+                        model = track.artwork,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize().blur(48.dp),
+                    )
+                    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.5f)))
+                }
+                GeneBackdrop.COLOR -> Box(Modifier.fillMaxSize().background(deep))
             }
-            GeneBackdrop.COLOR -> Box(Modifier.fillMaxSize().background(deep))
         }
 
         Column(
@@ -423,12 +436,13 @@ internal fun GenePlayerStyle(actions: StyleActions, modifier: Modifier, preview:
                         fontSize = 28.sp,
                         lineHeight = 32.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color.White,
+                        color = coverTitleColor,
                         textAlign = textAlign,
                         maxLines = 1,
                         softWrap = false,
                         modifier = Modifier
                             .weight(1f)
+                            .colorInspectTarget(ColorToken.COVER_TEXT)
                             .padding(end = 12.dp)
                             .basicMarquee(iterations = Int.MAX_VALUE),
                     )
@@ -458,12 +472,13 @@ internal fun GenePlayerStyle(actions: StyleActions, modifier: Modifier, preview:
                     Text(
                         listOf(track.artist, track.album).filter { it.isNotBlank() }.joinToString(" — "),
                         fontSize = 18.sp,
-                        color = Color.White.copy(alpha = 0.65f),
+                        color = coverSubtitleColor,
                         textAlign = textAlign,
                         maxLines = 1,
                         softWrap = false,
                         modifier = Modifier
                             .weight(1f)
+                            .colorInspectTarget(ColorToken.COVER_CAPTION)
                             .padding(end = 12.dp)
                             .clip(RoundedCornerShape(8.dp))
                             .then(
@@ -553,7 +568,7 @@ internal fun GenePlayerStyle(actions: StyleActions, modifier: Modifier, preview:
                 SeekBarTrack(
                     style = seekStyle,
                     fractionProvider = { if (scrub >= 0f) scrub else smoothFraction },
-                    activeColor = Color.White,
+                    activeColor = progressActiveColor,
                     inactiveColor = Color.White.copy(alpha = 0.28f),
                     animateWave = playing,
                     active = scrub >= 0f,

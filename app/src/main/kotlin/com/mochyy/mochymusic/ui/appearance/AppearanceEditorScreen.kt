@@ -3,6 +3,7 @@ package com.mochyy.mochymusic.ui.appearance
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
@@ -51,11 +52,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
@@ -69,6 +75,7 @@ import com.mochyy.mochymusic.constants.ShowLyricsKey
 import com.mochyy.mochymusic.ui.component.BottomSheetState
 import com.mochyy.mochymusic.ui.screens.Screens
 import com.mochyy.mochymusic.utils.dataStore
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private val EditorBg = Color(0xFF0D0D0E)
@@ -104,14 +111,30 @@ fun AppearanceEditorHost(
     }
     val undoStack = remember { mutableStateListOf<GeneAppearance>() }
     val redoStack = remember { mutableStateListOf<GeneAppearance>() }
-    var activeCategory by remember { mutableStateOf(AppearanceCategory.QUICK) }
+    var lastUndoKey by remember { mutableStateOf<String?>(null) }
+    var lastUndoTimeMs by remember { mutableStateOf(0L) }
+    var activeCategory by remember { mutableStateOf(AppearanceCategory.COLOR) }
+    var activeColorSub by remember { mutableStateOf(ColorSubCategory.SURFACES) }
+    var editingColorToken by remember { mutableStateOf<ColorToken?>(null) }
+    var inspectorActive by remember { mutableStateOf(false) }
+    var highlightedToken by remember { mutableStateOf<ColorToken?>(null) }
+    var inspectorBanner by remember { mutableStateOf<String?>(null) }
     var activeScreen by remember { mutableStateOf(PreviewScreen.HOME) }
     var showAllSettings by remember { mutableStateOf(false) }
     var showResetDialog by remember { mutableStateOf(false) }
     var showExitSheet by remember { mutableStateOf(false) }
     var comparingOriginal by remember { mutableStateOf(false) }
+    var hostTopLeftInRoot by remember { mutableStateOf(Offset.Zero) }
+    var viewportBoundsInRoot by remember { mutableStateOf(Rect.Zero) }
 
     val categoryListState = rememberLazyListState()
+
+    LaunchedEffect(inspectorBanner) {
+        if (inspectorBanner != null) {
+            delay(1800)
+            inspectorBanner = null
+        }
+    }
 
     // Sync activeScreen indicator with real app state while open
     LaunchedEffect(
@@ -141,19 +164,31 @@ fun AppearanceEditorHost(
             AppearanceEditorController.liveDraft = savedAppearance
             undoStack.clear()
             redoStack.clear()
+            editingColorToken = null
+            inspectorActive = false
+            highlightedToken = null
+            inspectorBanner = null
             showAllSettings = false
             showResetDialog = false
             showExitSheet = false
+        } else {
+            ColorInspectorRegistry.clear()
         }
     }
 
     val isDirty = draft != savedAppearance
     val modifiedSet = remember(draft) { AppearanceStore.modifiedCategories(draft) }
 
-    fun updateDraft(next: GeneAppearance) {
+    fun updateDraft(next: GeneAppearance, coalesceKey: String? = null) {
         if (next == draft) return
-        undoStack.add(draft)
-        if (undoStack.size > 40) undoStack.removeAt(0)
+        val now = android.os.SystemClock.elapsedRealtime()
+        val sameBurst = coalesceKey != null && coalesceKey == lastUndoKey && (now - lastUndoTimeMs) < 450L && undoStack.isNotEmpty()
+        if (!sameBurst) {
+            undoStack.add(draft)
+            if (undoStack.size > 40) undoStack.removeAt(0)
+        }
+        lastUndoKey = coalesceKey
+        lastUndoTimeMs = now
         redoStack.clear()
         draft = next
         AppearanceEditorController.liveDraft = next
@@ -205,6 +240,10 @@ fun AppearanceEditorHost(
 
     fun selectCategory(cat: AppearanceCategory) {
         activeCategory = cat
+        if (cat != AppearanceCategory.COLOR) {
+            editingColorToken = null
+            inspectorActive = false
+        }
         val idx = AppearanceCategory.entries.indexOf(cat)
         if (idx >= 0) {
             scope.launch { categoryListState.animateScrollToItem(idx) }
@@ -218,6 +257,8 @@ fun AppearanceEditorHost(
     if (isOpen) {
         BackHandler {
             when {
+                editingColorToken != null -> editingColorToken = null
+                inspectorActive -> inspectorActive = false
                 showAllSettings -> showAllSettings = false
                 showResetDialog -> showResetDialog = false
                 showExitSheet -> showExitSheet = false
@@ -229,23 +270,35 @@ fun AppearanceEditorHost(
     val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
+    val targetPanelHeight = when {
+        activeCategory == AppearanceCategory.COLOR && editingColorToken != null -> 196.dp
+        activeCategory == AppearanceCategory.COLOR -> 134.dp
+        else -> 112.dp
+    }
+    val animPanelHeight by animateDpAsState(
+        targetValue = targetPanelHeight,
+        animationSpec = spring(dampingRatio = 0.88f, stiffness = Spring.StiffnessMediumLow),
+        label = "editor_panel_h",
+    )
+
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .background(EditorBg),
+            .background(EditorBg)
+            .onGloballyPositioned { hostTopLeftInRoot = it.positionInRoot() },
     ) {
         val fullW = maxWidth
         val fullH = maxHeight
 
-        // Exact viewport band between TopBar and Bottom (Empty settings slot + Category bar)
+        // Exact viewport band between TopBar and Bottom (active panel slot + Category bar)
         val topChromeH = topInset + 72.dp
-        val bottomChromeH = bottomInset + 178.dp // 112dp empty settings space + 66dp bottom bar
+        val bottomChromeH = bottomInset + animPanelHeight + 66.dp
         val sideChromeW = 70.dp // 10dp margin + 48dp rail + 12dp gap
         val availW = (fullW - sideChromeW * 2).coerceAtLeast(140.dp)
-        val availH = (fullH - topChromeH - bottomChromeH).coerceAtLeast(240.dp)
+        val availH = (fullH - topChromeH - bottomChromeH).coerceAtLeast(220.dp)
 
         val targetScale = if (isOpen) {
-            minOf(availW / fullW, availH / fullH).coerceIn(0.46f, 0.72f)
+            minOf(availW / fullW, availH / fullH).coerceIn(0.42f, 0.72f)
         } else 1f
         val targetCenterY = if (isOpen) topChromeH + availH / 2f else fullH / 2f
 
@@ -275,6 +328,9 @@ fun AppearanceEditorHost(
                         shape = RectangleShape
                         clip = false
                     }
+                }
+                .onGloballyPositioned {
+                    if (isOpen && it.isAttached) viewportBoundsInRoot = it.boundsInRoot()
                 },
         ) {
             appContent()
@@ -485,15 +541,53 @@ fun AppearanceEditorHost(
                 }
             }
 
-            // BOTTOM AREA: Empty reserved settings space (Part 1) + Hairline + Exact Category Strip
+            // BOTTOM AREA: Dynamic Settings Content Slot + Hairline + Category Strip
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
                     .padding(bottom = bottomInset),
             ) {
-                // Intentionally empty settings area reserved for Part 2+
-                Spacer(modifier = Modifier.fillMaxWidth().height(112.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(animPanelHeight),
+                ) {
+                    if (activeCategory == AppearanceCategory.COLOR) {
+                        AppearanceColorTab(
+                            draft = draft,
+                            isDarkNow = isDarkNow,
+                            activeSubCategory = activeColorSub,
+                            editingToken = editingColorToken,
+                            highlightedToken = highlightedToken,
+                            inspectorActive = inspectorActive,
+                            onSelectSubCategory = { sub ->
+                                activeColorSub = sub
+                                editingColorToken = null
+                            },
+                            onToggleInspector = {
+                                inspectorActive = !inspectorActive
+                                if (inspectorActive) editingColorToken = null
+                            },
+                            onOpenTokenPicker = { token ->
+                                inspectorActive = false
+                                highlightedToken = token
+                                editingColorToken = token
+                            },
+                            onCloseTokenPicker = {
+                                editingColorToken = null
+                            },
+                            onPickColor = { token, argb ->
+                                val base = AppearanceEditorController.liveDraft ?: draft
+                                updateDraft(applyColorWithInheritance(base, token, argb, isDarkNow), coalesceKey = "color_${token.id}")
+                            },
+                            onUnlockToken = { token ->
+                                val base = AppearanceEditorController.liveDraft ?: draft
+                                updateDraft(unlockColorToken(base, token, isDarkNow))
+                            },
+                        )
+                    }
+                }
 
                 // Subtle hairline divider above category bar (exact match to f_000 / f_122)
                 Box(
@@ -636,6 +730,89 @@ fun AppearanceEditorHost(
                 )
             }
 
+            // Eyedropper inspector mode overlay over preview viewport
+            if (inspectorActive) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(bottom = bottomChromeH)
+                        .pointerInput(activeScreen, viewportBoundsInRoot, hostTopLeftInRoot) {
+                            detectTapGestures { localTap ->
+                                val rootTap = hostTopLeftInRoot + localTap
+                                val matched = if (viewportBoundsInRoot.contains(rootTap)) {
+                                    val direct = ColorInspectorRegistry.hitTest(rootTap)
+                                    val nx = ((rootTap.x - viewportBoundsInRoot.left) / viewportBoundsInRoot.width.coerceAtLeast(1f)).coerceIn(0f, 1f)
+                                    val ny = ((rootTap.y - viewportBoundsInRoot.top) / viewportBoundsInRoot.height.coerceAtLeast(1f)).coerceIn(0f, 1f)
+                                    direct ?: fallbackInspectToken(activeScreen, nx, ny)
+                                } else null
+                                inspectorActive = false
+                                if (matched != null) {
+                                    activeColorSub = matched.subCategory
+                                    highlightedToken = matched
+                                    editingColorToken = null
+                                    inspectorBanner = "${matched.subCategory.label} · ${matched.label}"
+                                }
+                            }
+                        },
+                ) {
+                    // Subtle border highlight around the scaled live viewport
+                    val viewW = fullW * animScale
+                    val viewH = fullH * animScale
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .padding(top = (targetCenterY - viewH / 2f).coerceAtLeast(0.dp))
+                            .width(viewW)
+                            .height(viewH)
+                            .border(2.dp, EditorOrange, RoundedCornerShape(30.dp)),
+                    )
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .padding(top = topChromeH + 8.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(Color(0xE6151517))
+                            .border(1.dp, EditorOrange.copy(alpha = 0.7f), RoundedCornerShape(50))
+                            .padding(start = 12.dp, end = 6.dp, top = 5.dp, bottom = 5.dp),
+                    ) {
+                        EditorEyedropperIcon(EditorOrange, size = 15.dp)
+                        Text(
+                            text = "Нажмите на элемент",
+                            color = Color.White,
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.Medium,
+                        )
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(Color.White.copy(alpha = 0.14f))
+                                .clickable { inspectorActive = false }
+                                .padding(horizontal = 10.dp, vertical = 4.dp),
+                        ) {
+                            Text("Отмена", color = Color.White, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+            }
+
+            // Tooltip after eyedropper picks a token
+            inspectorBanner?.let { banner ->
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = topChromeH + 10.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(Color(0xE618181B))
+                        .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(50))
+                        .padding(horizontal = 14.dp, vertical = 6.dp),
+                ) {
+                    Text(banner, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                }
+            }
+
             // Hold-to-compare indicator pill over viewport
             if (comparingOriginal) {
                 Box(
@@ -647,49 +824,6 @@ fun AppearanceEditorHost(
                         .padding(horizontal = 14.dp, vertical = 6.dp),
                 ) {
                     Text("До изменений", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-                }
-            }
-
-            // Blocking "in the next update" plaque (locks all editor interactions until next update)
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color(0xB8000000))
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                    ) {},
-                contentAlignment = Alignment.Center,
-            ) {
-                Column(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(24.dp))
-                        .background(Color(0xFF1A1A1E))
-                        .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(24.dp))
-                        .padding(horizontal = 32.dp, vertical = 24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    Text(
-                        text = "in the next update",
-                        color = Color.White,
-                        fontSize = 19.sp,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(Color.White.copy(alpha = 0.12f))
-                            .clickable { AppearanceEditorController.close() }
-                            .padding(horizontal = 20.dp, vertical = 8.dp),
-                    ) {
-                        Text(
-                            text = "Закрыть",
-                            color = Color.White.copy(alpha = 0.85f),
-                            fontSize = 13.5.sp,
-                            fontWeight = FontWeight.Medium,
-                        )
-                    }
                 }
             }
         }
@@ -942,54 +1076,158 @@ private fun LiveShowcaseViewportOverlay(
     dark: Boolean,
     appearance: GeneAppearance,
 ) {
-    val bg = AppearanceStore.resolvedBg(appearance, dark)
-    val surface = AppearanceStore.resolvedSurface(appearance, dark)
-    val text = AppearanceStore.resolvedText(appearance, dark)
-    val sub = AppearanceStore.resolvedSecondaryText(appearance, dark)
-    val accent = AppearanceStore.resolvedAccent(appearance, dark)
+    val bg = ColorToken.PAGE.resolvedColor(appearance, dark)
+    val surface = ColorToken.TILE.resolvedColor(appearance, dark)
+    val recess = ColorToken.RECESS.resolvedColor(appearance, dark)
+    val text = ColorToken.TEXT_PRIMARY.resolvedColor(appearance, dark)
+    val sub = ColorToken.TEXT_SECONDARY.resolvedColor(appearance, dark)
+    val tertiary = ColorToken.TEXT_TERTIARY.resolvedColor(appearance, dark)
+    val lines = ColorToken.TEXT_LINES.resolvedColor(appearance, dark)
+    val accent = ColorToken.ACCENT.resolvedColor(appearance, dark)
+    val accentSoft = ColorToken.ACCENT_SOFT.resolvedColor(appearance, dark)
+    val btnBg = ColorToken.BUTTON_BG.resolvedColor(appearance, dark)
+    val onBtn = ColorToken.ON_BUTTON.resolvedColor(appearance, dark)
+    val btnSec = ColorToken.BUTTON_SECONDARY.resolvedColor(appearance, dark)
+    val btnOutline = ColorToken.BUTTON_OUTLINE.resolvedColor(appearance, dark)
+    val glass = ColorToken.GLASS_FILL.resolvedColor(appearance, dark)
+    val glassStroke = ColorToken.GLASS_STROKE.resolvedColor(appearance, dark)
+    val skeleton = ColorToken.LOAD_PLACEHOLDER.resolvedColor(appearance, dark)
+    val shimmer = ColorToken.LOAD_SHIMMER.resolvedColor(appearance, dark)
+    val coverRaster = ColorToken.COVER_RASTER.resolvedColor(appearance, dark)
+    val coverText = ColorToken.COVER_TEXT.resolvedColor(appearance, dark)
+    val coverCaption = ColorToken.COVER_CAPTION.resolvedColor(appearance, dark)
     val cardShape = edgeShapeFor(appearance)
 
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(bg)
-            .padding(horizontal = 20.dp, vertical = 48.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+            .colorInspectTarget(ColorToken.PAGE)
+            .padding(horizontal = 20.dp, vertical = 44.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text("Витрина", color = text, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-        Text("Здесь видны поверхности, кнопки, переключатели и материалы", color = sub, fontSize = 14.sp)
-        Box(
+        Text(
+            "Витрина",
+            color = text,
+            fontSize = 24.sp,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.colorInspectTarget(ColorToken.TEXT_PRIMARY),
+        )
+        Text(
+            "Все 9 групп цветов на одном экране",
+            color = sub,
+            fontSize = 13.5.sp,
+            modifier = Modifier.colorInspectTarget(ColorToken.TEXT_SECONDARY),
+        )
+
+        // Surface + Recess + Divider
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(cardShape)
                 .background(surface)
-                .padding(18.dp),
+                .colorInspectTarget(ColorToken.TILE)
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Пример плитки", color = text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-                Text("Скругления, текстура, свет и тени", color = sub, fontSize = 13.5.sp)
+            Text("Плитка и углубление", color = text, fontSize = 15.5.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.colorInspectTarget(ColorToken.TEXT_PRIMARY))
+            Text("Третий текст и разделитель", color = tertiary, fontSize = 12.5.sp, modifier = Modifier.colorInspectTarget(ColorToken.TEXT_TERTIARY))
+            Box(Modifier.fillMaxWidth().height(1.dp).background(lines).colorInspectTarget(ColorToken.TEXT_LINES))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(recess)
+                    .colorInspectTarget(ColorToken.RECESS)
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+            ) {
+                Text("Углубление", color = sub, fontSize = 12.5.sp)
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+
+        // Accent + Buttons
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .height(48.dp)
+                    .height(42.dp)
                     .clip(cardShape)
-                    .background(accent),
+                    .background(btnBg)
+                    .border(1.dp, btnOutline, cardShape)
+                    .colorInspectTarget(ColorToken.BUTTON_BG),
                 contentAlignment = Alignment.Center,
             ) {
-                Text("Кнопка", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                Text("Кнопка", color = onBtn, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.colorInspectTarget(ColorToken.ON_BUTTON))
             }
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .height(48.dp)
+                    .height(42.dp)
                     .clip(cardShape)
-                    .background(surface),
+                    .background(btnSec)
+                    .colorInspectTarget(ColorToken.BUTTON_SECONDARY),
                 contentAlignment = Alignment.Center,
             ) {
-                Text("Вторичная", color = text, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                Text("Вторая", color = text, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+            }
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(42.dp)
+                    .clip(cardShape)
+                    .background(accentSoft)
+                    .border(1.dp, accent, cardShape)
+                    .colorInspectTarget(ColorToken.ACCENT),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text("Акцент", color = accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            }
+        }
+
+        // Glass pill + Loading skeleton
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(glass)
+                    .border(1.dp, glassStroke, RoundedCornerShape(18.dp))
+                    .colorInspectTarget(ColorToken.GLASS_FILL)
+                    .padding(14.dp),
+            ) {
+                Text("Стекло", color = text, fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
+            }
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(skeleton)
+                    .colorInspectTarget(ColorToken.LOAD_PLACEHOLDER)
+                    .padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Box(Modifier.size(16.dp).clip(CircleShape).background(shimmer).colorInspectTarget(ColorToken.LOAD_SHIMMER))
+                Text("Загрузка", color = tertiary, fontSize = 13.sp)
+            }
+        }
+
+        // Over-covers mini preview card
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(64.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .background(coverRaster)
+                .colorInspectTarget(ColorToken.COVER_RASTER)
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+        ) {
+            Column(verticalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxHeight()) {
+                Text("Текст на обложке", color = coverText, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.colorInspectTarget(ColorToken.COVER_TEXT))
+                Text("Подпись на обложке", color = coverCaption, fontSize = 12.sp, modifier = Modifier.colorInspectTarget(ColorToken.COVER_CAPTION))
             }
         }
     }

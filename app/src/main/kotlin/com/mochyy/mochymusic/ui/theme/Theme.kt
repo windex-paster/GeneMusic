@@ -105,18 +105,42 @@ fun MochyTheme(
     val colorScheme = remember(baseColorScheme, pureBlack, darkTheme, look, appearance) {
         val base = (if (darkTheme && pureBlack) baseColorScheme.pureBlack(true) else baseColorScheme).withLook(look)
         val customBg = appearance.bgColorArgb.takeIf { it != 0 }?.let(::Color)
+        val customCanvas = appearance.canvasColorArgb.takeIf { it != 0 }?.let(::Color)
         val customSurface = appearance.surfaceColorArgb.takeIf { it != 0 }?.let(::Color)
+        val customSheet = appearance.sheetColorArgb.takeIf { it != 0 }?.let(::Color)
+        val customRecess = appearance.recessColorArgb.takeIf { it != 0 }?.let(::Color)
         val customText = appearance.textColorArgb.takeIf { it != 0 }?.let(::Color)
+        val customSubText = appearance.secondaryTextColorArgb.takeIf { it != 0 }?.let(::Color)
+        val customLine = appearance.borderColorArgb.takeIf { it != 0 }?.let(::Color)
         val customAccent = appearance.accentColorArgb.takeIf { it != 0 }?.let(::Color)
+        val customAccentSoft = appearance.accentSoftColorArgb.takeIf { it != 0 }?.let(::Color)
+        val customButton = appearance.buttonColorArgb.takeIf { it != 0 }?.let(::Color)
+        val customOnButton = appearance.onButtonColorArgb.takeIf { it != 0 }?.let(::Color)
+        val customSecondaryBtn = appearance.secondaryButtonColorArgb.takeIf { it != 0 }?.let(::Color)
+        val customBtnOutline = appearance.buttonOutlineColorArgb.takeIf { it != 0 }?.let(::Color)
+        val customScrim = appearance.sheetScrimColorArgb.takeIf { it != 0 }?.let(::Color)
+        val primaryCol = customButton ?: customAccent ?: base.primary
+        val onPrimaryCol = customOnButton ?: (customButton ?: customAccent)?.let {
+            if (it.luminance() > 0.55f) Color.Black else Color.White
+        } ?: base.onPrimary
         base.copy(
-            background = customBg ?: base.background,
-            surface = customBg ?: base.surface,
+            background = customBg ?: customCanvas ?: base.background,
+            surface = customSheet ?: customBg ?: base.surface,
             surfaceVariant = customSurface ?: base.surfaceVariant,
+            surfaceContainer = customSheet ?: customSurface ?: base.surfaceContainer,
+            surfaceContainerHigh = customRecess ?: customSurface ?: base.surfaceContainerHigh,
             onBackground = customText ?: base.onBackground,
             onSurface = customText ?: base.onSurface,
-            onSurfaceVariant = customText ?: base.onSurfaceVariant,
-            primary = customAccent ?: base.primary,
-            onPrimary = customAccent?.let { if (it.luminance() > 0.55f) Color.Black else Color.White } ?: base.onPrimary,
+            onSurfaceVariant = customSubText ?: customText ?: base.onSurfaceVariant,
+            outline = customBtnOutline ?: customLine ?: base.outline,
+            outlineVariant = customLine ?: base.outlineVariant,
+            primary = primaryCol,
+            onPrimary = onPrimaryCol,
+            primaryContainer = customAccentSoft ?: base.primaryContainer,
+            tertiary = customAccent ?: base.tertiary,
+            secondary = customSecondaryBtn ?: base.secondary,
+            secondaryContainer = customRecess ?: customSecondaryBtn ?: base.secondaryContainer,
+            scrim = customScrim ?: base.scrim,
         )
     }
 

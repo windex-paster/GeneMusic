@@ -36,6 +36,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavController
 import androidx.navigation.NavGraph.Companion.findStartDestination
+import com.mochyy.mochymusic.ui.appearance.ColorToken
+import com.mochyy.mochymusic.ui.appearance.colorInspectTarget
 import com.mochyy.mochymusic.ui.screens.Screens
 import androidx.compose.runtime.getValue
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -260,6 +262,7 @@ fun AppNavigationBar(
                     .height(NavBarHeight)
                     .clip(MinimalNavShape)
                     .background(MinimalNavSurface)
+                    .colorInspectTarget(ColorToken.GLASS_FILL)
                     .padding(horizontal = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -282,8 +285,8 @@ private val MinimalNavShape = RoundedCornerShape(24.dp)
 private val MinimalNavTileShape = RoundedCornerShape(17.dp)
 private val MinimalNavSurface get() = com.mochyy.mochymusic.ui.theme.AppPalette.navSurface
 private val MinimalNavTileLit get() = com.mochyy.mochymusic.ui.theme.AppPalette.tile
-private val MinimalNavAccent get() = if (com.mochyy.mochymusic.ui.theme.AppPalette.dark) Color(0xFFA8C7FA) else Color(0xFF1A5FD0)
-private val MinimalNavIdle = Color(0xFF8E8E93)
+private val MinimalNavAccent get() = com.mochyy.mochymusic.ui.theme.AppPalette.customAccent ?: if (com.mochyy.mochymusic.ui.theme.AppPalette.dark) Color(0xFFA8C7FA) else Color(0xFF1A5FD0)
+private val MinimalNavIdle get() = com.mochyy.mochymusic.ui.theme.AppPalette.customTertiaryInk ?: Color(0xFF8E8E93)
 
 private fun minimalNavIcon(screen: Screens): Int = when (screen) {
     Screens.Home -> com.mochyy.mochymusic.R.drawable.nav_tab_home
@@ -310,6 +313,7 @@ private fun RowScope.MinimalNavTab(
         modifier = Modifier
             .width(60.dp)
             .fillMaxHeight()
+            .then(if (isSelected) Modifier.colorInspectTarget(ColorToken.ACCENT) else Modifier)
             .pressBounce(interactionSource, pressedScale = 0.88f)
             .clickable(
                 interactionSource = interactionSource,

@@ -64,6 +64,8 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.em
+import com.mochyy.mochymusic.ui.appearance.ColorToken
+import com.mochyy.mochymusic.ui.appearance.colorInspectTarget
 import com.mochyy.mochymusic.ui.component.BlurEffectCache
 import com.mochyy.mochymusic.ui.theme.InterFontFamily
 import androidx.compose.material3.Card
@@ -1342,6 +1344,7 @@ fun HomeScreen(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
+                    .colorInspectTarget(ColorToken.PAGE)
             ) {
                 val backgroundColor = com.mochyy.mochymusic.ui.theme.AppPalette.page
                 CompositionLocalProvider(

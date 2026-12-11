@@ -3,6 +3,8 @@
 package com.mochyy.mochymusic.ui.screens.settings
 
 import com.mochyy.mochymusic.modules.browser.ModuleFeed
+import com.mochyy.mochymusic.ui.appearance.ColorToken
+import com.mochyy.mochymusic.ui.appearance.colorInspectTarget
 import com.mochyy.mochymusic.ui.screens.settings.modules.ModuleBrowserRoute
 import com.mochyy.mochymusic.ui.component.navigateToTab
 import androidx.activity.compose.BackHandler
@@ -134,7 +136,8 @@ fun MochySettingsScreen(navController: NavController, pane: SettingsPane? = null
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(if (customBg) Color.Transparent else com.mochyy.mochymusic.ui.theme.AppPalette.page),
+            .background(if (customBg) Color.Transparent else com.mochyy.mochymusic.ui.theme.AppPalette.page)
+            .colorInspectTarget(ColorToken.PAGE),
     ) {
         Box(
             modifier = Modifier

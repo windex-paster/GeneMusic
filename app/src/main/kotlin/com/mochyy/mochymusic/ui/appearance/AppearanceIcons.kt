@@ -655,3 +655,51 @@ private fun IconBookmark(tint: Color, size: Dp) = Canvas(Modifier.size(size)) {
     }
     drawPath(p, tint, style = stroke())
 }
+
+@Composable
+fun EditorEyedropperIcon(tint: Color, size: Dp = 22.dp) = Canvas(Modifier.size(size)) {
+    val w = this.size.width; val h = this.size.height
+    val st = stroke(0.088f)
+    val body = Path().apply {
+        moveTo(w * 0.16f, h * 0.84f)
+        lineTo(w * 0.22f, h * 0.65f)
+        lineTo(w * 0.56f, h * 0.31f)
+        lineTo(w * 0.69f, h * 0.44f)
+        lineTo(w * 0.35f, h * 0.78f)
+        close()
+    }
+    drawPath(body, tint, style = st)
+    drawLine(tint, Offset(w * 0.50f, h * 0.25f), Offset(w * 0.75f, h * 0.50f), st.width * 1.15f, StrokeCap.Round)
+    drawLine(tint, Offset(w * 0.64f, h * 0.36f), Offset(w * 0.77f, h * 0.23f), st.width * 2.1f, StrokeCap.Round)
+}
+
+@Composable
+fun EditorLockIcon(tint: Color, size: Dp = 11.dp) = Canvas(Modifier.size(size)) {
+    val w = this.size.width; val h = this.size.height
+    val sw = (this.size.minDimension * 0.14f).coerceAtLeast(1.1.dp.toPx())
+    val shackle = Path().apply {
+        moveTo(w * 0.32f, h * 0.46f)
+        lineTo(w * 0.32f, h * 0.32f)
+        cubicTo(w * 0.32f, h * 0.14f, w * 0.68f, h * 0.14f, w * 0.68f, h * 0.32f)
+        lineTo(w * 0.68f, h * 0.46f)
+    }
+    drawPath(shackle, tint, style = Stroke(width = sw, cap = StrokeCap.Round))
+    drawRoundRect(
+        color = tint,
+        topLeft = Offset(w * 0.22f, h * 0.46f),
+        size = Size(w * 0.56f, h * 0.42f),
+        cornerRadius = CornerRadius(w * 0.12f),
+    )
+}
+
+@Composable
+fun EditorBackArrowIcon(tint: Color, size: Dp = 18.dp) = Canvas(Modifier.size(size)) {
+    val w = this.size.width; val h = this.size.height
+    val st = stroke(0.11f)
+    val p = Path().apply {
+        moveTo(w * 0.60f, h * 0.22f)
+        lineTo(w * 0.30f, h * 0.50f)
+        lineTo(w * 0.60f, h * 0.78f)
+    }
+    drawPath(p, tint, style = st)
+}

@@ -567,10 +567,38 @@ class MainActivity : ComponentActivity() {
             else -> systemDarkTheme
         }
         androidx.compose.runtime.SideEffect {
-            com.mochyy.mochymusic.ui.theme.AppPalette.dark = useDarkTheme
-            com.mochyy.mochymusic.ui.theme.AppPalette.customBg = appearance.bgColorArgb.takeIf { it != 0 }?.let(::Color)
-            com.mochyy.mochymusic.ui.theme.AppPalette.customInk = appearance.textColorArgb.takeIf { it != 0 }?.let(::Color)
-            com.mochyy.mochymusic.ui.theme.AppPalette.customSurface = appearance.surfaceColorArgb.takeIf { it != 0 }?.let(::Color)
+            val p = com.mochyy.mochymusic.ui.theme.AppPalette
+            fun optColor(argb: Int): Color? = argb.takeIf { it != 0 }?.let(::Color)
+            p.dark = useDarkTheme
+            p.customBg = optColor(appearance.bgColorArgb)
+            p.customSurface = optColor(appearance.surfaceColorArgb)
+            p.customSheet = optColor(appearance.sheetColorArgb)
+            p.customRecess = optColor(appearance.recessColorArgb)
+            p.customCanvas = optColor(appearance.canvasColorArgb)
+            p.customInk = optColor(appearance.textColorArgb)
+            p.customSecondaryInk = optColor(appearance.secondaryTextColorArgb)
+            p.customTertiaryInk = optColor(appearance.tertiaryTextColorArgb)
+            p.customLine = optColor(appearance.borderColorArgb)
+            p.customAccent = optColor(appearance.accentColorArgb)
+            p.customAccentSoft = optColor(appearance.accentSoftColorArgb)
+            p.customButton = optColor(appearance.buttonColorArgb)
+            p.customOnButton = optColor(appearance.onButtonColorArgb)
+            p.customButtonOutline = optColor(appearance.buttonOutlineColorArgb)
+            p.customSecondaryButton = optColor(appearance.secondaryButtonColorArgb)
+            p.customPlayer = optColor(appearance.playerColorArgb)
+            p.customGlass = optColor(appearance.glassColorArgb)
+            p.customGlassStroke = optColor(appearance.glassStrokeColorArgb)
+            p.customGlassRim = optColor(appearance.glassRimColorArgb)
+            p.customShadow = optColor(appearance.shadowColorArgb)
+            p.customSheetScrim = optColor(appearance.sheetScrimColorArgb)
+            p.customMediaScrim = optColor(appearance.mediaScrimColorArgb)
+            p.customDarkOverlay = optColor(appearance.darkOverlayColorArgb)
+            p.customSkeleton = optColor(appearance.skeletonColorArgb)
+            p.customShimmer = optColor(appearance.shimmerColorArgb)
+            p.customCoverText = optColor(appearance.coverTextColorArgb)
+            p.customCoverCaption = optColor(appearance.coverCaptionColorArgb)
+            p.customCoverRaster = optColor(appearance.coverRasterColorArgb)
+            p.customCoverQuietRaster = optColor(appearance.coverQuietRasterColorArgb)
         }
 
         LaunchedEffect(useDarkTheme, com.mochyy.mochymusic.ui.appearance.AppearanceEditorController.isOpen) {

@@ -49,17 +49,36 @@ data class GeneAppearance(
     // 1–2. Theme & Colors (Быстро / Цвет)
     val themeMode: String = "AUTO",             // DARK, LIGHT, AUTO
     val colorVersions: String = "BOTH",         // BOTH, DARK_ONLY, LIGHT_ONLY
-    val bgColorArgb: Int = 0,                   // 0 = default
-    val surfaceColorArgb: Int = 0,
-    val sheetColorArgb: Int = 0,
-    val recessColorArgb: Int = 0,
-    val textColorArgb: Int = 0,
-    val secondaryTextColorArgb: Int = 0,
-    val accentColorArgb: Int = 0,
-    val buttonColorArgb: Int = 0,
-    val playerColorArgb: Int = 0,
-    val glassColorArgb: Int = 0,
-    val borderColorArgb: Int = 0,
+    val bgColorArgb: Int = 0,                   // Поверхности -> Страница
+    val surfaceColorArgb: Int = 0,              // Поверхности -> Плитка
+    val sheetColorArgb: Int = 0,                // Поверхности -> Шторка
+    val recessColorArgb: Int = 0,               // Поверхности -> Углубление
+    val canvasColorArgb: Int = 0,               // Поверхности -> Холст
+    val textColorArgb: Int = 0,                 // Текст -> Основной
+    val secondaryTextColorArgb: Int = 0,        // Текст -> Второй
+    val tertiaryTextColorArgb: Int = 0,         // Текст -> Третий
+    val accentColorArgb: Int = 0,               // Акцент -> Акцент
+    val accentSoftColorArgb: Int = 0,           // Акцент -> Мягкий
+    val buttonColorArgb: Int = 0,               // Кнопки -> Кнопка
+    val onButtonColorArgb: Int = 0,             // Кнопки -> На кнопке
+    val buttonOutlineColorArgb: Int = 0,        // Кнопки -> Контур
+    val secondaryButtonColorArgb: Int = 0,      // Кнопки -> Вторая
+    val playerColorArgb: Int = 0,               // Плеер -> Подложка
+    val glassColorArgb: Int = 0,                // Стекло -> Стекло
+    val glassStrokeColorArgb: Int = 0,          // Стекло -> Обводка
+    val glassRimColorArgb: Int = 0,             // Стекло -> Кромка
+    val borderColorArgb: Int = 0,               // Текст -> Линии
+    val shadowColorArgb: Int = 0,               // Затемнения -> Тень
+    val sheetScrimColorArgb: Int = 0,           // Затемнения -> Под шторкой
+    val mediaScrimColorArgb: Int = 0,           // Затемнения -> Над медиа
+    val darkOverlayColorArgb: Int = 0,          // Затемнения -> Тёмное
+    val skeletonColorArgb: Int = 0,             // Загрузка -> Заглушка
+    val shimmerColorArgb: Int = 0,              // Загрузка -> Блик
+    val coverTextColorArgb: Int = 0,            // Поверх обложек -> Текст
+    val coverCaptionColorArgb: Int = 0,         // Поверх обложек -> Подпись
+    val coverRasterColorArgb: Int = 0,          // Поверх обложек -> Растр
+    val coverQuietRasterColorArgb: Int = 0,     // Поверх обложек -> Тихий растр
+    val lockedColorTokens: String = "",         // Comma-separated locked ColorToken IDs
     val chameleonCover: Boolean = false,
 
     // 3. Fonts (Шрифт: Заголовки / Текст / Цифры / Текст песен)
@@ -689,13 +708,32 @@ object AppearanceStore {
         put("surfaceColorArgb", a.surfaceColorArgb)
         put("sheetColorArgb", a.sheetColorArgb)
         put("recessColorArgb", a.recessColorArgb)
+        put("canvasColorArgb", a.canvasColorArgb)
         put("textColorArgb", a.textColorArgb)
         put("secondaryTextColorArgb", a.secondaryTextColorArgb)
+        put("tertiaryTextColorArgb", a.tertiaryTextColorArgb)
         put("accentColorArgb", a.accentColorArgb)
+        put("accentSoftColorArgb", a.accentSoftColorArgb)
         put("buttonColorArgb", a.buttonColorArgb)
+        put("onButtonColorArgb", a.onButtonColorArgb)
+        put("buttonOutlineColorArgb", a.buttonOutlineColorArgb)
+        put("secondaryButtonColorArgb", a.secondaryButtonColorArgb)
         put("playerColorArgb", a.playerColorArgb)
         put("glassColorArgb", a.glassColorArgb)
+        put("glassStrokeColorArgb", a.glassStrokeColorArgb)
+        put("glassRimColorArgb", a.glassRimColorArgb)
         put("borderColorArgb", a.borderColorArgb)
+        put("shadowColorArgb", a.shadowColorArgb)
+        put("sheetScrimColorArgb", a.sheetScrimColorArgb)
+        put("mediaScrimColorArgb", a.mediaScrimColorArgb)
+        put("darkOverlayColorArgb", a.darkOverlayColorArgb)
+        put("skeletonColorArgb", a.skeletonColorArgb)
+        put("shimmerColorArgb", a.shimmerColorArgb)
+        put("coverTextColorArgb", a.coverTextColorArgb)
+        put("coverCaptionColorArgb", a.coverCaptionColorArgb)
+        put("coverRasterColorArgb", a.coverRasterColorArgb)
+        put("coverQuietRasterColorArgb", a.coverQuietRasterColorArgb)
+        put("lockedColorTokens", a.lockedColorTokens)
         put("chameleonCover", a.chameleonCover)
 
         put("headingFont", a.headingFont)
@@ -945,13 +983,32 @@ object AppearanceStore {
                 surfaceColorArgb = j.optInt("surfaceColorArgb", d.surfaceColorArgb),
                 sheetColorArgb = j.optInt("sheetColorArgb", d.sheetColorArgb),
                 recessColorArgb = j.optInt("recessColorArgb", d.recessColorArgb),
+                canvasColorArgb = j.optInt("canvasColorArgb", d.canvasColorArgb),
                 textColorArgb = j.optInt("textColorArgb", d.textColorArgb),
                 secondaryTextColorArgb = j.optInt("secondaryTextColorArgb", d.secondaryTextColorArgb),
+                tertiaryTextColorArgb = j.optInt("tertiaryTextColorArgb", d.tertiaryTextColorArgb),
                 accentColorArgb = j.optInt("accentColorArgb", d.accentColorArgb),
+                accentSoftColorArgb = j.optInt("accentSoftColorArgb", d.accentSoftColorArgb),
                 buttonColorArgb = j.optInt("buttonColorArgb", d.buttonColorArgb),
+                onButtonColorArgb = j.optInt("onButtonColorArgb", d.onButtonColorArgb),
+                buttonOutlineColorArgb = j.optInt("buttonOutlineColorArgb", d.buttonOutlineColorArgb),
+                secondaryButtonColorArgb = j.optInt("secondaryButtonColorArgb", d.secondaryButtonColorArgb),
                 playerColorArgb = j.optInt("playerColorArgb", d.playerColorArgb),
                 glassColorArgb = j.optInt("glassColorArgb", d.glassColorArgb),
+                glassStrokeColorArgb = j.optInt("glassStrokeColorArgb", d.glassStrokeColorArgb),
+                glassRimColorArgb = j.optInt("glassRimColorArgb", d.glassRimColorArgb),
                 borderColorArgb = j.optInt("borderColorArgb", d.borderColorArgb),
+                shadowColorArgb = j.optInt("shadowColorArgb", d.shadowColorArgb),
+                sheetScrimColorArgb = j.optInt("sheetScrimColorArgb", d.sheetScrimColorArgb),
+                mediaScrimColorArgb = j.optInt("mediaScrimColorArgb", d.mediaScrimColorArgb),
+                darkOverlayColorArgb = j.optInt("darkOverlayColorArgb", d.darkOverlayColorArgb),
+                skeletonColorArgb = j.optInt("skeletonColorArgb", d.skeletonColorArgb),
+                shimmerColorArgb = j.optInt("shimmerColorArgb", d.shimmerColorArgb),
+                coverTextColorArgb = j.optInt("coverTextColorArgb", d.coverTextColorArgb),
+                coverCaptionColorArgb = j.optInt("coverCaptionColorArgb", d.coverCaptionColorArgb),
+                coverRasterColorArgb = j.optInt("coverRasterColorArgb", d.coverRasterColorArgb),
+                coverQuietRasterColorArgb = j.optInt("coverQuietRasterColorArgb", d.coverQuietRasterColorArgb),
+                lockedColorTokens = j.optString("lockedColorTokens", d.lockedColorTokens),
                 chameleonCover = j.optBoolean("chameleonCover", d.chameleonCover),
 
                 headingFont = j.optString("headingFont", j.optString("fontFamily", d.headingFont)),
@@ -1199,9 +1256,19 @@ object AppearanceStore {
             set += AppearanceCategory.COLOR
         }
         if (a.colorVersions != d.colorVersions || a.surfaceColorArgb != d.surfaceColorArgb || a.sheetColorArgb != d.sheetColorArgb ||
-            a.recessColorArgb != d.recessColorArgb || a.secondaryTextColorArgb != d.secondaryTextColorArgb ||
-            a.buttonColorArgb != d.buttonColorArgb || a.playerColorArgb != d.playerColorArgb ||
-            a.glassColorArgb != d.glassColorArgb || a.borderColorArgb != d.borderColorArgb || a.chameleonCover != d.chameleonCover
+            a.recessColorArgb != d.recessColorArgb || a.canvasColorArgb != d.canvasColorArgb ||
+            a.secondaryTextColorArgb != d.secondaryTextColorArgb || a.tertiaryTextColorArgb != d.tertiaryTextColorArgb ||
+            a.accentSoftColorArgb != d.accentSoftColorArgb || a.buttonColorArgb != d.buttonColorArgb ||
+            a.onButtonColorArgb != d.onButtonColorArgb || a.buttonOutlineColorArgb != d.buttonOutlineColorArgb ||
+            a.secondaryButtonColorArgb != d.secondaryButtonColorArgb || a.playerColorArgb != d.playerColorArgb ||
+            a.glassColorArgb != d.glassColorArgb || a.glassStrokeColorArgb != d.glassStrokeColorArgb ||
+            a.glassRimColorArgb != d.glassRimColorArgb || a.borderColorArgb != d.borderColorArgb ||
+            a.shadowColorArgb != d.shadowColorArgb || a.sheetScrimColorArgb != d.sheetScrimColorArgb ||
+            a.mediaScrimColorArgb != d.mediaScrimColorArgb || a.darkOverlayColorArgb != d.darkOverlayColorArgb ||
+            a.skeletonColorArgb != d.skeletonColorArgb || a.shimmerColorArgb != d.shimmerColorArgb ||
+            a.coverTextColorArgb != d.coverTextColorArgb || a.coverCaptionColorArgb != d.coverCaptionColorArgb ||
+            a.coverRasterColorArgb != d.coverRasterColorArgb || a.coverQuietRasterColorArgb != d.coverQuietRasterColorArgb ||
+            a.lockedColorTokens.isNotBlank() || a.chameleonCover != d.chameleonCover
         ) set += AppearanceCategory.COLOR
         if (a.headingFont != d.headingFont || a.headingWeightDelta != d.headingWeightDelta || a.headingTracking != d.headingTracking || a.headingCase != d.headingCase ||
             a.bodyFont != d.bodyFont || a.bodyWeightDelta != d.bodyWeightDelta || a.bodyTracking != d.bodyTracking || a.bodyCase != d.bodyCase ||
