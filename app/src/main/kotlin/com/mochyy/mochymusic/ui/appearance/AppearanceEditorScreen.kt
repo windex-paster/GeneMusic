@@ -48,6 +48,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -113,7 +114,9 @@ fun AppearanceEditorHost(
     val redoStack = remember { mutableStateListOf<GeneAppearance>() }
     var lastUndoKey by remember { mutableStateOf<String?>(null) }
     var lastUndoTimeMs by remember { mutableStateOf(0L) }
-    var activeCategory by remember { mutableStateOf(AppearanceCategory.COLOR) }
+    var activeCategory by remember { mutableStateOf(AppearanceCategory.QUICK) }
+    var quickTool by remember { mutableStateOf<QuickSubTool?>(null) }
+    var quickScreenSampleTarget by remember { mutableStateOf<ColorToken?>(null) }
     var activeColorSub by remember { mutableStateOf(ColorSubCategory.SURFACES) }
     var editingColorToken by remember { mutableStateOf<ColorToken?>(null) }
     var inspectorActive by remember { mutableStateOf(false) }
@@ -165,6 +168,8 @@ fun AppearanceEditorHost(
             undoStack.clear()
             redoStack.clear()
             editingColorToken = null
+            quickTool = null
+            quickScreenSampleTarget = null
             inspectorActive = false
             highlightedToken = null
             inspectorBanner = null
@@ -242,6 +247,12 @@ fun AppearanceEditorHost(
         activeCategory = cat
         if (cat != AppearanceCategory.COLOR) {
             editingColorToken = null
+        }
+        if (cat != AppearanceCategory.QUICK) {
+            quickTool = null
+            quickScreenSampleTarget = null
+        }
+        if (cat != AppearanceCategory.COLOR && cat != AppearanceCategory.QUICK) {
             inspectorActive = false
         }
         val idx = AppearanceCategory.entries.indexOf(cat)
@@ -257,8 +268,12 @@ fun AppearanceEditorHost(
     if (isOpen) {
         BackHandler {
             when {
+                inspectorActive -> {
+                    inspectorActive = false
+                    quickScreenSampleTarget = null
+                }
+                quickTool != null -> quickTool = null
                 editingColorToken != null -> editingColorToken = null
-                inspectorActive -> inspectorActive = false
                 showAllSettings -> showAllSettings = false
                 showResetDialog -> showResetDialog = false
                 showExitSheet -> showExitSheet = false
@@ -270,7 +285,14 @@ fun AppearanceEditorHost(
     val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
+    val isQuickFullColorPicker = activeCategory == AppearanceCategory.QUICK &&
+        (quickTool == QuickSubTool.BG || quickTool == QuickSubTool.TEXT || quickTool == QuickSubTool.ACCENT)
+    val hideCategoryStrip = isQuickFullColorPicker
+
     val targetPanelHeight = when {
+        isQuickFullColorPicker -> 294.dp
+        activeCategory == AppearanceCategory.QUICK && quickTool == QuickSubTool.FONT -> 158.dp
+        activeCategory == AppearanceCategory.QUICK -> 112.dp
         activeCategory == AppearanceCategory.COLOR && editingColorToken != null -> 196.dp
         activeCategory == AppearanceCategory.COLOR -> 134.dp
         else -> 112.dp
@@ -290,15 +312,16 @@ fun AppearanceEditorHost(
         val fullW = maxWidth
         val fullH = maxHeight
 
-        // Exact viewport band between TopBar and Bottom (active panel slot + Category bar)
+        // Exact viewport band between TopBar and Bottom (active panel slot + optional Category bar)
         val topChromeH = topInset + 72.dp
-        val bottomChromeH = bottomInset + animPanelHeight + 66.dp
+        val categoryBarH = if (hideCategoryStrip) 0.dp else 66.dp
+        val bottomChromeH = bottomInset + animPanelHeight + categoryBarH
         val sideChromeW = 70.dp // 10dp margin + 48dp rail + 12dp gap
         val availW = (fullW - sideChromeW * 2).coerceAtLeast(140.dp)
-        val availH = (fullH - topChromeH - bottomChromeH).coerceAtLeast(220.dp)
+        val availH = (fullH - topChromeH - bottomChromeH).coerceAtLeast(180.dp)
 
         val targetScale = if (isOpen) {
-            minOf(availW / fullW, availH / fullH).coerceIn(0.42f, 0.72f)
+            minOf(availW / fullW, availH / fullH).coerceIn(0.38f, 0.72f)
         } else 1f
         val targetCenterY = if (isOpen) topChromeH + availH / 2f else fullH / 2f
 
@@ -553,117 +576,149 @@ fun AppearanceEditorHost(
                         .fillMaxWidth()
                         .height(animPanelHeight),
                 ) {
-                    if (activeCategory == AppearanceCategory.COLOR) {
-                        AppearanceColorTab(
-                            draft = draft,
-                            isDarkNow = isDarkNow,
-                            activeSubCategory = activeColorSub,
-                            editingToken = editingColorToken,
-                            highlightedToken = highlightedToken,
-                            inspectorActive = inspectorActive,
-                            onSelectSubCategory = { sub ->
-                                activeColorSub = sub
-                                editingColorToken = null
-                            },
-                            onToggleInspector = {
-                                inspectorActive = !inspectorActive
-                                if (inspectorActive) editingColorToken = null
-                            },
-                            onOpenTokenPicker = { token ->
-                                inspectorActive = false
-                                highlightedToken = token
-                                editingColorToken = token
-                            },
-                            onCloseTokenPicker = {
-                                editingColorToken = null
-                            },
-                            onPickColor = { token, argb ->
-                                val base = AppearanceEditorController.liveDraft ?: draft
-                                updateDraft(applyColorWithInheritance(base, token, argb, isDarkNow), coalesceKey = "color_${token.id}")
-                            },
-                            onUnlockToken = { token ->
-                                val base = AppearanceEditorController.liveDraft ?: draft
-                                updateDraft(unlockColorToken(base, token, isDarkNow))
-                            },
-                        )
+                    when (activeCategory) {
+                        AppearanceCategory.QUICK -> {
+                            AppearanceQuickTab(
+                                draft = draft,
+                                isDarkNow = isDarkNow,
+                                activeTool = quickTool,
+                                onSelectTool = { tool ->
+                                    quickTool = tool
+                                    if (tool == null) {
+                                        quickScreenSampleTarget = null
+                                        inspectorActive = false
+                                    }
+                                },
+                                onPickColor = { token, argb ->
+                                    val base = AppearanceEditorController.liveDraft ?: draft
+                                    updateDraft(applyColorWithInheritance(base, token, argb, isDarkNow), coalesceKey = "quick_${token.id}")
+                                },
+                                onPickFont = { fontId ->
+                                    val base = AppearanceEditorController.liveDraft ?: draft
+                                    updateDraft(applyQuickFont(base, fontId))
+                                },
+                                onStartScreenSample = { token ->
+                                    quickScreenSampleTarget = token
+                                    inspectorActive = true
+                                },
+                            )
+                        }
+                        AppearanceCategory.COLOR -> {
+                            AppearanceColorTab(
+                                draft = draft,
+                                isDarkNow = isDarkNow,
+                                activeSubCategory = activeColorSub,
+                                editingToken = editingColorToken,
+                                highlightedToken = highlightedToken,
+                                inspectorActive = inspectorActive,
+                                onSelectSubCategory = { sub ->
+                                    activeColorSub = sub
+                                    editingColorToken = null
+                                },
+                                onToggleInspector = {
+                                    quickScreenSampleTarget = null
+                                    inspectorActive = !inspectorActive
+                                    if (inspectorActive) editingColorToken = null
+                                },
+                                onOpenTokenPicker = { token ->
+                                    inspectorActive = false
+                                    highlightedToken = token
+                                    editingColorToken = token
+                                },
+                                onCloseTokenPicker = {
+                                    editingColorToken = null
+                                },
+                                onPickColor = { token, argb ->
+                                    val base = AppearanceEditorController.liveDraft ?: draft
+                                    updateDraft(applyColorWithInheritance(base, token, argb, isDarkNow), coalesceKey = "color_${token.id}")
+                                },
+                                onUnlockToken = { token ->
+                                    val base = AppearanceEditorController.liveDraft ?: draft
+                                    updateDraft(unlockColorToken(base, token, isDarkNow))
+                                },
+                            )
+                        }
+                        else -> Unit
                     }
                 }
 
-                // Subtle hairline divider above category bar (exact match to f_000 / f_122)
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(0.8.dp)
-                        .background(EditorDivider),
-                )
+                if (!hideCategoryStrip) {
+                    // Subtle hairline divider above category bar (exact match to f_000 / f_122)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(0.8.dp)
+                            .background(EditorDivider),
+                    )
 
-                // Bottom category strip: fixed "Все" pill + scrollable 30 categories
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 12.dp, bottom = 10.dp, start = 12.dp, end = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    // Fixed "Все" pill
+                    // Bottom category strip: fixed "Все" pill + scrollable 30 categories
                     Row(
                         modifier = Modifier
-                            .height(40.dp)
-                            .clip(RoundedCornerShape(50))
-                            .background(EditorPillBg)
-                            .clickable { showAllSettings = true }
-                            .padding(horizontal = 14.dp),
+                            .fillMaxWidth()
+                            .padding(top = 12.dp, bottom = 10.dp, start = 12.dp, end = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        EditorAllGridIcon(Color.White, size = 17.dp)
-                        Text(
-                            text = "Все",
-                            color = Color.White,
-                            fontSize = 13.5.sp,
-                            fontWeight = FontWeight.Medium,
-                        )
-                    }
+                        // Fixed "Все" pill
+                        Row(
+                            modifier = Modifier
+                                .height(40.dp)
+                                .clip(RoundedCornerShape(50))
+                                .background(EditorPillBg)
+                                .clickable { showAllSettings = true }
+                                .padding(horizontal = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(7.dp),
+                        ) {
+                            EditorAllGridIcon(Color.White, size = 17.dp)
+                            Text(
+                                text = "Все",
+                                color = Color.White,
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.Medium,
+                            )
+                        }
 
-                    // Scrollable categories: white pill when active, transparent clean icon+text when inactive
-                    LazyRow(
-                        state = categoryListState,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        contentPadding = PaddingValues(end = 14.dp),
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        items(AppearanceCategory.entries, key = { it.id }) { cat ->
-                            val sel = cat == activeCategory
-                            val mod = cat in modifiedSet
-                            Row(
-                                modifier = Modifier
-                                    .height(40.dp)
-                                    .clip(RoundedCornerShape(50))
-                                    .background(if (sel) Color.White else Color.Transparent)
-                                    .clickable { selectCategory(cat) }
-                                    .padding(horizontal = if (sel) 15.dp else 11.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(7.dp),
-                            ) {
-                                CategoryVectorIcon(
-                                    category = cat,
-                                    tint = if (sel) Color.Black else Color(0xFFE5E5EA),
-                                    size = 18.dp,
-                                )
-                                Text(
-                                    text = cat.label,
-                                    color = if (sel) Color.Black else Color(0xFFE5E5EA),
-                                    fontSize = 13.5.sp,
-                                    fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Medium,
-                                    maxLines = 1,
-                                )
-                                if (mod) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(6.dp)
-                                            .clip(CircleShape)
-                                            .background(EditorOrange),
+                        // Scrollable categories: white pill when active, transparent clean icon+text when inactive
+                        LazyRow(
+                            state = categoryListState,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            contentPadding = PaddingValues(end = 14.dp),
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            items(AppearanceCategory.entries, key = { it.id }) { cat ->
+                                val sel = cat == activeCategory
+                                val mod = cat in modifiedSet
+                                Row(
+                                    modifier = Modifier
+                                        .height(40.dp)
+                                        .clip(RoundedCornerShape(50))
+                                        .background(if (sel) Color.White else Color.Transparent)
+                                        .clickable { selectCategory(cat) }
+                                        .padding(horizontal = if (sel) 15.dp else 11.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                                ) {
+                                    CategoryVectorIcon(
+                                        category = cat,
+                                        tint = if (sel) Color.Black else Color(0xFFE5E5EA),
+                                        size = 18.dp,
                                     )
+                                    Text(
+                                        text = cat.label,
+                                        color = if (sel) Color.Black else Color(0xFFE5E5EA),
+                                        fontSize = 13.5.sp,
+                                        fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Medium,
+                                        maxLines = 1,
+                                    )
+                                    if (mod) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(6.dp)
+                                                .clip(CircleShape)
+                                                .background(EditorOrange),
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -732,6 +787,8 @@ fun AppearanceEditorHost(
 
             // Eyedropper inspector mode overlay over preview viewport
             if (inspectorActive) {
+                val latestSampleTarget by rememberUpdatedState(quickScreenSampleTarget)
+                val latestDark by rememberUpdatedState(isDarkNow)
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -745,12 +802,21 @@ fun AppearanceEditorHost(
                                     val ny = ((rootTap.y - viewportBoundsInRoot.top) / viewportBoundsInRoot.height.coerceAtLeast(1f)).coerceIn(0f, 1f)
                                     direct ?: fallbackInspectToken(activeScreen, nx, ny)
                                 } else null
+                                val target = latestSampleTarget
                                 inspectorActive = false
+                                quickScreenSampleTarget = null
                                 if (matched != null) {
-                                    activeColorSub = matched.subCategory
-                                    highlightedToken = matched
-                                    editingColorToken = null
-                                    inspectorBanner = "${matched.subCategory.label} · ${matched.label}"
+                                    if (target != null) {
+                                        val base = AppearanceEditorController.liveDraft ?: draft
+                                        val sampledArgb = matched.resolvedArgb(base, latestDark)
+                                        updateDraft(applyColorWithInheritance(base, target, sampledArgb, latestDark))
+                                        inspectorBanner = "${target.label}: взят цвет «${matched.label}»"
+                                    } else {
+                                        activeColorSub = matched.subCategory
+                                        highlightedToken = matched
+                                        editingColorToken = null
+                                        inspectorBanner = "${matched.subCategory.label} · ${matched.label}"
+                                    }
                                 }
                             }
                         },
@@ -789,7 +855,10 @@ fun AppearanceEditorHost(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(50))
                                 .background(Color.White.copy(alpha = 0.14f))
-                                .clickable { inspectorActive = false }
+                                .clickable {
+                                    inspectorActive = false
+                                    quickScreenSampleTarget = null
+                                }
                                 .padding(horizontal = 10.dp, vertical = 4.dp),
                         ) {
                             Text("Отмена", color = Color.White, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)

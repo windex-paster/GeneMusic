@@ -528,3 +528,93 @@ fun fallbackInspectToken(screen: PreviewScreen, nx: Float, ny: Float): ColorToke
         }
     }
 }
+
+// 19 curated spectrum hues shared between Color and Quick pickers
+internal val SpectrumHues = floatArrayOf(
+    0f, 15f, 28f, 44f, 60f, 82f, 112f, 140f, 165f, 184f,
+    202f, 220f, 242f, 266f, 286f, 306f, 326f, 342f, 354f,
+)
+
+/** Perceptual APCA-style contrast magnitude (Lc 0..108) between foreground/text and background. */
+fun apcaLc(foreground: Color, background: Color): Int {
+    fun srgbY(c: Color): Double {
+        fun lin(v: Float): Double = Math.pow(v.toDouble().coerceIn(0.0, 1.0), 2.4)
+        val y = 0.2126729 * lin(c.red) + 0.7151522 * lin(c.green) + 0.0721750 * lin(c.blue)
+        return if (y < 0.022) y + Math.pow(0.022 - y, 1.414) else y
+    }
+    val yTxt = srgbY(foreground)
+    val yBg = srgbY(background)
+    if (abs(yBg - yTxt) < 0.0005) return 0
+    val raw = if (yBg > yTxt) {
+        (Math.pow(yBg, 0.56) - Math.pow(yTxt, 0.57)) * 1.14
+    } else {
+        (Math.pow(yBg, 0.65) - Math.pow(yTxt, 0.62)) * 1.14
+    }
+    val scaled = if (abs(raw) < 0.1) 0.0 else if (raw > 0) (raw - 0.027) * 100.0 else (-raw - 0.027) * 100.0
+    return scaled.roundToInt().coerceIn(0, 108)
+}
+
+/** Shifts lightness of [target] away from its paired contrast surface until readable (Lc >= 65). */
+fun autoFixColorForContrast(target: ColorToken, current: GeneAppearance, dark: Boolean): Int {
+    val pageColor = ColorToken.PAGE.resolvedColor(current, dark)
+    val textColor = ColorToken.TEXT_PRIMARY.resolvedColor(current, dark)
+    val currentColor = target.resolvedColor(current, dark)
+    val hsl = rgbToHsl(currentColor)
+
+    return when (target) {
+        ColorToken.PAGE -> {
+            val txtIsLight = textColor.luminance() > 0.45f
+            val dir = if (txtIsLight) -1f else 1f
+            var l = hsl.l
+            for (step in 0..24) {
+                val cand = hslToColor(hsl.h, hsl.s, l)
+                if (apcaLc(textColor, cand) >= 65) return cand.toArgb()
+                l = (l + dir * 0.045f).coerceIn(0.04f, 0.96f)
+            }
+            hslToColor(hsl.h, hsl.s, l).toArgb()
+        }
+        ColorToken.TEXT_PRIMARY -> {
+            val bgIsDark = pageColor.luminance() < 0.45f
+            val dir = if (bgIsDark) 1f else -1f
+            var l = hsl.l
+            for (step in 0..24) {
+                val cand = hslToColor(hsl.h, hsl.s, l)
+                if (apcaLc(cand, pageColor) >= 65) return cand.toArgb()
+                l = (l + dir * 0.045f).coerceIn(0.04f, 0.98f)
+            }
+            hslToColor(hsl.h, hsl.s, l).toArgb()
+        }
+        ColorToken.ACCENT -> {
+            val bgIsDark = pageColor.luminance() < 0.45f
+            val dir = if (bgIsDark) 1f else -1f
+            var l = hsl.l
+            for (step in 0..24) {
+                val cand = hslToColor(hsl.h, hsl.s.coerceAtLeast(0.45f), l)
+                if (apcaLc(cand, pageColor) >= 62) return cand.toArgb()
+                l = (l + dir * 0.04f).coerceIn(0.12f, 0.92f)
+            }
+            hslToColor(hsl.h, hsl.s, l).toArgb()
+        }
+        else -> currentColor.toArgb()
+    }
+}
+
+private val DisplayPairingBody = mapOf(
+    "bbh_bartle" to "inter",
+    "yeseva_one" to "literata",
+    "unbounded" to "manrope",
+    "caveat" to "onest",
+    "playfair_display" to "pt_serif",
+    "cormorant" to "ysabeau",
+)
+
+fun applyQuickFont(current: GeneAppearance, fontId: String): GeneAppearance {
+    val pairedBody = DisplayPairingBody[fontId] ?: fontId
+    return current.copy(
+        headingFont = fontId,
+        bodyFont = pairedBody,
+        numbersFont = pairedBody,
+        lyricsFont = fontId,
+        playerTitleFont = fontId,
+    )
+}

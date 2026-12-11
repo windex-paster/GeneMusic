@@ -1255,6 +1255,9 @@ object AppearanceStore {
             set += AppearanceCategory.QUICK
             set += AppearanceCategory.COLOR
         }
+        if (a.headingFont != d.headingFont || a.bodyFont != d.bodyFont) {
+            set += AppearanceCategory.QUICK
+        }
         if (a.colorVersions != d.colorVersions || a.surfaceColorArgb != d.surfaceColorArgb || a.sheetColorArgb != d.sheetColorArgb ||
             a.recessColorArgb != d.recessColorArgb || a.canvasColorArgb != d.canvasColorArgb ||
             a.secondaryTextColorArgb != d.secondaryTextColorArgb || a.tertiaryTextColorArgb != d.tertiaryTextColorArgb ||

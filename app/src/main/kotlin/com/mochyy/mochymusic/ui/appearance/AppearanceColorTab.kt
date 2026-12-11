@@ -63,12 +63,6 @@ private const val MATRIX_COLS = 19
 private val MatrixRowLightness = floatArrayOf(0.92f, 0.74f, 0.55f, 0.35f, 0.14f)
 private val NeutralRowLightness = floatArrayOf(1.00f, 0.78f, 0.54f, 0.30f, 0.07f)
 
-// 19 spectrum hues from red -> orange -> yellow -> olive -> green -> teal -> cyan -> blue -> purple -> pink
-private val SpectrumHues = floatArrayOf(
-    0f, 15f, 28f, 44f, 60f, 82f, 112f, 140f, 165f, 184f,
-    202f, 220f, 242f, 266f, 286f, 306f, 326f, 342f, 354f,
-)
-
 private val ColorMuted = Color(0xFF8E8E93)
 private val ColorOrangeDot = Color(0xFFE85A2A)
 private val SwatchBorderColor = Color.White.copy(alpha = 0.18f)

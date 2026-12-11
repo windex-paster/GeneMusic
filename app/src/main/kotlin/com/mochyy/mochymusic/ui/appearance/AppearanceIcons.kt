@@ -703,3 +703,39 @@ fun EditorBackArrowIcon(tint: Color, size: Dp = 18.dp) = Canvas(Modifier.size(si
     }
     drawPath(p, tint, style = st)
 }
+
+@Composable
+fun EditorPhoneIcon(tint: Color, size: Dp = 18.dp) = Canvas(Modifier.size(size)) {
+    val w = this.size.width; val h = this.size.height
+    val st = stroke(0.092f)
+    drawRoundRect(
+        color = tint,
+        topLeft = Offset(w * 0.24f, h * 0.12f),
+        size = Size(w * 0.52f, h * 0.76f),
+        cornerRadius = CornerRadius(w * 0.12f),
+        style = st,
+    )
+    drawLine(tint, Offset(w * 0.42f, h * 0.75f), Offset(w * 0.58f, h * 0.75f), st.width, StrokeCap.Round)
+}
+
+@Composable
+fun EditorPhotoPickerIcon(tint: Color, size: Dp = 18.dp) = Canvas(Modifier.size(size)) {
+    val w = this.size.width; val h = this.size.height
+    val st = stroke(0.09f)
+    drawRoundRect(
+        color = tint,
+        topLeft = Offset(w * 0.14f, h * 0.18f),
+        size = Size(w * 0.72f, h * 0.64f),
+        cornerRadius = CornerRadius(w * 0.12f),
+        style = st,
+    )
+    drawCircle(tint, radius = w * 0.065f, center = Offset(w * 0.34f, h * 0.38f))
+    val hill = Path().apply {
+        moveTo(w * 0.19f, h * 0.74f)
+        lineTo(w * 0.44f, h * 0.50f)
+        lineTo(w * 0.58f, h * 0.64f)
+        lineTo(w * 0.69f, h * 0.53f)
+        lineTo(w * 0.81f, h * 0.74f)
+    }
+    drawPath(hill, tint, style = st)
+}
