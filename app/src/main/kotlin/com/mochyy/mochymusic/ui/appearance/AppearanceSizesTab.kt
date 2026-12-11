@@ -1,7 +1,6 @@
 package com.mochyy.mochymusic.ui.appearance
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -205,7 +204,7 @@ fun AppearanceSizesTab(
                 }
             }
 
-            AnimatedVisibility(
+            androidx.compose.animation.AnimatedVisibility(
                 visible = anyModified,
                 enter = fadeIn(tween(160)),
                 exit = fadeOut(tween(140)),
