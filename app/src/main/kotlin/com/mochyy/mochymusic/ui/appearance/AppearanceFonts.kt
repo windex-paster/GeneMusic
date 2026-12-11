@@ -125,30 +125,106 @@ object AppearanceFonts {
         Font(R.font.bbh_bartle_regular, FontWeight.Normal),
     )
 
+    private val commissionerFamily = FontFamily(
+        Font(R.font.gf_commissioner_regular, FontWeight.Normal),
+        Font(R.font.gf_commissioner_bold, FontWeight.Bold),
+    )
+
+    private val golosFamily = FontFamily(
+        Font(R.font.gf_golos_regular, FontWeight.Normal),
+        Font(R.font.gf_golos_bold, FontWeight.Bold),
+    )
+
+    private val wixMadeforFamily = FontFamily(
+        Font(R.font.gf_wix_madefor_regular, FontWeight.Normal),
+        Font(R.font.gf_wix_madefor_bold, FontWeight.Bold),
+    )
+
+    private val rubikMonoOneFamily = FontFamily(
+        Font(R.font.gf_rubik_mono_one_regular, FontWeight.Normal),
+        Font(R.font.gf_rubik_mono_one_regular, FontWeight.Bold),
+    )
+
+    private val ibmPlexMonoFamily = FontFamily(
+        Font(R.font.gf_ibm_plex_mono_regular, FontWeight.Normal),
+        Font(R.font.gf_ibm_plex_mono_bold, FontWeight.Bold),
+    )
+
+    private val pressStart2pFamily = FontFamily(
+        Font(R.font.gf_press_start_2p_regular, FontWeight.Normal),
+        Font(R.font.gf_press_start_2p_regular, FontWeight.Bold),
+    )
+
     val catalog: List<FontDescriptor> = listOf(
         FontDescriptor("inter", "Inter", "Весь этот мир", "По умолчанию", interFamily),
         FontDescriptor("onest", "Onest", "Весь этот мир", "Гротеск", onestFamily),
         FontDescriptor("geologica", "Geologica", "Весь этот мир", "Геометрик", geologicaFamily),
+        FontDescriptor("commissioner", "Commissioner", "Весь этот мир", "Гуманист", commissionerFamily),
+        FontDescriptor("manrope", "Manrope", "Весь этот мир", "Чистый", manropeFamily),
+        FontDescriptor("golos", "Golos", "Весь этот мир", "Интерфейс", golosFamily),
+        FontDescriptor("wix_madefor", "Wix Madefor", "Весь этот мир", "Дисплей", wixMadeforFamily),
         FontDescriptor("unbounded", "Unbounded", "Весь этот мир", "Широкий", unboundedFamily),
-        FontDescriptor("literata", "Literata", "Весь этот мир", "Книжный", literataFamily),
-        FontDescriptor("cormorant", "Cormorant", "Весь этот мир", "Элегантный", cormorantFamily),
+        FontDescriptor("oswald", "Oswald", "Весь этот мир", "Узкий", oswaldFamily),
+        FontDescriptor("rubik_mono_one", "Rubik Mono One", "WindeXXL", "Блок", rubikMonoOneFamily),
+        FontDescriptor("playfair_display", "Playfair Display", "Весь этот мир", "Журнал", playfairFamily),
         FontDescriptor("yeseva_one", "Yeseva One", "Весь этот мир", "Антиква", yesevaOneFamily),
         FontDescriptor("ysabeau", "Ysabeau", "Весь этот мир", "Воздушный", ysabeauFamily),
-        FontDescriptor("martian_mono", "Martian Mono", "Весь этот мир", "Моно", martianMonoFamily),
-        FontDescriptor("exo2", "Exo 2", "Весь этот мир", "Техно", exo2Family),
-        FontDescriptor("manrope", "Manrope", "Весь этот мир", "Чистый", manropeFamily),
         FontDescriptor("jetbrains_mono", "JetBrains Mono", "Весь этот мир", "Код", jetbrainsMonoFamily),
+        FontDescriptor("ibm_plex_mono", "IBM Plex Mono", "Весь этот мир", "Техно", ibmPlexMonoFamily),
+        FontDescriptor("martian_mono", "Martian Mono", "Весь этот мир", "Моно", martianMonoFamily),
+        FontDescriptor("exo2", "Exo 2", "Весь этот мир", "Футуризм", exo2Family),
+        FontDescriptor("press_start_2p", "Press Start 2P", "WindeXXL", "Пиксель", pressStart2pFamily),
+        FontDescriptor("caveat", "Caveat", "Весь этот мир", "Рукопись", caveatFamily),
+        FontDescriptor("literata", "Literata", "Весь этот мир", "Книжный", literataFamily),
+        FontDescriptor("cormorant", "Cormorant", "Весь этот мир", "Элегантный", cormorantFamily),
         FontDescriptor("montserrat", "Montserrat", "Весь этот мир", "Классика", montserratFamily),
         FontDescriptor("rubik", "Rubik", "Весь этот мир", "Мягкий", rubikFamily),
-        FontDescriptor("playfair_display", "Playfair Display", "Весь этот мир", "Журнал", playfairFamily),
         FontDescriptor("pt_serif", "PT Serif", "Весь этот мир", "Антиква", ptSerifFamily),
-        FontDescriptor("oswald", "Oswald", "Весь этот мир", "Узкий", oswaldFamily),
         FontDescriptor("comfortaa", "Comfortaa", "Весь этот мир", "Округлый", comfortaaFamily),
-        FontDescriptor("caveat", "Caveat", "Весь этот мир", "Рукопись", caveatFamily),
         FontDescriptor("claude_serif", "Lora Serif", "Весь этот мир", "Сериф", ClaudeSerif),
         FontDescriptor("bbh_bartle", "BBH Bartle", "GeneMusic", "Дисплей", bbhBartleFamily),
         FontDescriptor("system", "Системный", "Весь этот мир", "Android", FontFamily.Default),
     )
+
+    private val fontTabOrder = listOf(
+        "onest", "geologica", "commissioner", "manrope", "golos",
+        "wix_madefor", "unbounded", "oswald", "rubik_mono_one", "playfair_display",
+        "yeseva_one", "ysabeau", "jetbrains_mono", "ibm_plex_mono", "martian_mono",
+        "exo2", "press_start_2p", "caveat", "literata", "cormorant",
+    )
+
+    val fontTabCatalog: List<FontDescriptor> by lazy {
+        val byId = catalog.associateBy { it.id }
+        fontTabOrder.mapNotNull { byId[it] }
+    }
+
+    private val pairingMap = mapOf(
+        "inter" to "inter",
+        "onest" to "golos",
+        "geologica" to "manrope",
+        "commissioner" to "onest",
+        "manrope" to "manrope",
+        "golos" to "onest",
+        "wix_madefor" to "manrope",
+        "unbounded" to "manrope",
+        "oswald" to "onest",
+        "rubik_mono_one" to "manrope",
+        "playfair_display" to "literata",
+        "yeseva_one" to "literata",
+        "ysabeau" to "ysabeau",
+        "jetbrains_mono" to "ibm_plex_mono",
+        "ibm_plex_mono" to "golos",
+        "martian_mono" to "jetbrains_mono",
+        "exo2" to "onest",
+        "press_start_2p" to "ibm_plex_mono",
+        "caveat" to "onest",
+        "literata" to "literata",
+        "cormorant" to "ysabeau",
+        "bbh_bartle" to "inter",
+    )
+
+    fun pairedBodyFontFor(headingFontId: String): String =
+        pairingMap[headingFontId] ?: "inter"
 
     private val customCache = HashMap<String, FontFamily>()
 

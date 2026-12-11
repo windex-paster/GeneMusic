@@ -22,6 +22,8 @@ import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.em
 import androidx.palette.graphics.Palette
 import com.materialkolor.PaletteStyle
 import com.materialkolor.dynamiccolor.ColorSpec
@@ -156,27 +158,59 @@ fun MochyTheme(
     val chosen = appearanceBodyFamily ?: if (appFont == com.mochyy.mochymusic.constants.AppFont.CLAUDE) ClaudeSerif else null
     androidx.compose.runtime.SideEffect { UserFont.family = chosen }
     val resolvedFonts = AppFonts.resolvedFonts()
-    val typography = remember(resolvedFonts, appearance.headingFont, appearance.bodyFont, appearance.customFontPath, appearance.textScale) {
+    val typography = remember(
+        resolvedFonts,
+        appearance.headingFont,
+        appearance.headingWeightDelta,
+        appearance.headingTracking,
+        appearance.bodyFont,
+        appearance.bodyWeightDelta,
+        appearance.bodyTracking,
+        appearance.customFontPath,
+        appearance.textScale,
+    ) {
         val base = appTypography(resolvedFonts)
         val scale = appearance.textScale.coerceIn(0.85f, 1.25f)
         val headFam = if (appearance.headingFont != "inter") {
             com.mochyy.mochymusic.ui.appearance.AppearanceFonts.resolve(appearance.headingFont, appearance.customFontPath)
         } else null
-        if (headFam == null && scale == 1.0f) {
+        val bodyFam = appearanceBodyFamily
+        val headDelta = appearance.headingWeightDelta
+        val bodyDelta = appearance.bodyWeightDelta
+        val headTrack = appearance.headingTracking
+        val bodyTrack = appearance.bodyTracking
+        val customTypography = headFam != null || bodyFam != null || scale != 1.0f ||
+            headDelta != 0 || bodyDelta != 0 || headTrack != 0f || bodyTrack != 0f
+        if (!customTypography) {
             base
         } else {
+            fun headStyle(s: androidx.compose.ui.text.TextStyle) = s.copy(
+                fontFamily = headFam ?: s.fontFamily,
+                fontSize = s.fontSize * scale,
+                fontWeight = if (headDelta != 0) com.mochyy.mochymusic.ui.appearance.AppearanceFonts.adjustedWeight(s.fontWeight ?: FontWeight.SemiBold, headDelta) else s.fontWeight,
+                letterSpacing = if (headTrack != 0f) headTrack.em else s.letterSpacing,
+            )
+            fun bodyStyle(s: androidx.compose.ui.text.TextStyle) = s.copy(
+                fontFamily = bodyFam ?: s.fontFamily,
+                fontSize = s.fontSize * scale,
+                fontWeight = if (bodyDelta != 0) com.mochyy.mochymusic.ui.appearance.AppearanceFonts.adjustedWeight(s.fontWeight ?: FontWeight.Normal, bodyDelta) else s.fontWeight,
+                letterSpacing = if (bodyTrack != 0f) bodyTrack.em else s.letterSpacing,
+            )
             base.copy(
-                displayLarge = base.displayLarge.copy(fontFamily = headFam ?: base.displayLarge.fontFamily, fontSize = base.displayLarge.fontSize * scale),
-                displayMedium = base.displayMedium.copy(fontFamily = headFam ?: base.displayMedium.fontFamily, fontSize = base.displayMedium.fontSize * scale),
-                displaySmall = base.displaySmall.copy(fontFamily = headFam ?: base.displaySmall.fontFamily, fontSize = base.displaySmall.fontSize * scale),
-                headlineLarge = base.headlineLarge.copy(fontFamily = headFam ?: base.headlineLarge.fontFamily, fontSize = base.headlineLarge.fontSize * scale),
-                headlineMedium = base.headlineMedium.copy(fontFamily = headFam ?: base.headlineMedium.fontFamily, fontSize = base.headlineMedium.fontSize * scale),
-                headlineSmall = base.headlineSmall.copy(fontFamily = headFam ?: base.headlineSmall.fontFamily, fontSize = base.headlineSmall.fontSize * scale),
-                titleLarge = base.titleLarge.copy(fontFamily = headFam ?: base.titleLarge.fontFamily, fontSize = base.titleLarge.fontSize * scale),
-                titleMedium = base.titleMedium.copy(fontFamily = headFam ?: base.titleMedium.fontFamily, fontSize = base.titleMedium.fontSize * scale),
-                bodyLarge = base.bodyLarge.copy(fontSize = base.bodyLarge.fontSize * scale),
-                bodyMedium = base.bodyMedium.copy(fontSize = base.bodyMedium.fontSize * scale),
-                bodySmall = base.bodySmall.copy(fontSize = base.bodySmall.fontSize * scale),
+                displayLarge = headStyle(base.displayLarge),
+                displayMedium = headStyle(base.displayMedium),
+                displaySmall = headStyle(base.displaySmall),
+                headlineLarge = headStyle(base.headlineLarge),
+                headlineMedium = headStyle(base.headlineMedium),
+                headlineSmall = headStyle(base.headlineSmall),
+                titleLarge = headStyle(base.titleLarge),
+                titleMedium = headStyle(base.titleMedium),
+                bodyLarge = bodyStyle(base.bodyLarge),
+                bodyMedium = bodyStyle(base.bodyMedium),
+                bodySmall = bodyStyle(base.bodySmall),
+                labelLarge = bodyStyle(base.labelLarge),
+                labelMedium = bodyStyle(base.labelMedium),
+                labelSmall = bodyStyle(base.labelSmall),
             )
         }
     }

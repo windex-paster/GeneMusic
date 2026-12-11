@@ -69,6 +69,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.datastore.preferences.core.edit
 import androidx.navigation.NavHostController
@@ -119,6 +120,8 @@ fun AppearanceEditorHost(
     var quickScreenSampleTarget by remember { mutableStateOf<ColorToken?>(null) }
     var activeColorSub by remember { mutableStateOf(ColorSubCategory.SURFACES) }
     var editingColorToken by remember { mutableStateOf<ColorToken?>(null) }
+    var activeFontRole by remember { mutableStateOf(FontTargetRole.HEADING) }
+    var activeFontParam by remember { mutableStateOf(FontSubParam.FONT) }
     var inspectorActive by remember { mutableStateOf(false) }
     var highlightedToken by remember { mutableStateOf<ColorToken?>(null) }
     var inspectorBanner by remember { mutableStateOf<String?>(null) }
@@ -170,6 +173,7 @@ fun AppearanceEditorHost(
             editingColorToken = null
             quickTool = null
             quickScreenSampleTarget = null
+            activeFontParam = FontSubParam.FONT
             inspectorActive = false
             highlightedToken = null
             inspectorBanner = null
@@ -295,6 +299,8 @@ fun AppearanceEditorHost(
         activeCategory == AppearanceCategory.QUICK -> 112.dp
         activeCategory == AppearanceCategory.COLOR && editingColorToken != null -> 196.dp
         activeCategory == AppearanceCategory.COLOR -> 134.dp
+        activeCategory == AppearanceCategory.FONT && activeFontParam == FontSubParam.FONT -> 228.dp
+        activeCategory == AppearanceCategory.FONT -> 186.dp
         else -> 112.dp
     }
     val animPanelHeight by animateDpAsState(
@@ -635,6 +641,22 @@ fun AppearanceEditorHost(
                                 onUnlockToken = { token ->
                                     val base = AppearanceEditorController.liveDraft ?: draft
                                     updateDraft(unlockColorToken(base, token, isDarkNow))
+                                },
+                            )
+                        }
+                        AppearanceCategory.FONT -> {
+                            AppearanceFontTab(
+                                draft = draft,
+                                activeRole = activeFontRole,
+                                activeParam = activeFontParam,
+                                onSelectRole = { activeFontRole = it },
+                                onSelectParam = { activeFontParam = it },
+                                onUpdateAppearance = { next, coalesceKey ->
+                                    updateDraft(next, coalesceKey = coalesceKey)
+                                },
+                                onResetFonts = {
+                                    val base = AppearanceEditorController.liveDraft ?: draft
+                                    updateDraft(resetAllFontTokens(base))
                                 },
                             )
                         }
@@ -1166,6 +1188,15 @@ private fun LiveShowcaseViewportOverlay(
     val coverText = ColorToken.COVER_TEXT.resolvedColor(appearance, dark)
     val coverCaption = ColorToken.COVER_CAPTION.resolvedColor(appearance, dark)
     val cardShape = edgeShapeFor(appearance)
+    val headFamily = remember(appearance.headingFont, appearance.customFontPath) {
+        AppearanceFonts.resolve(appearance.headingFont, appearance.customFontPath)
+    }
+    val bodyFamily = remember(appearance.bodyFont, appearance.customFontPath) {
+        AppearanceFonts.resolve(appearance.bodyFont, appearance.customFontPath)
+    }
+    val numFamily = remember(appearance.numbersFont, appearance.customFontPath) {
+        AppearanceFonts.resolve(appearance.numbersFont, appearance.customFontPath)
+    }
 
     Column(
         modifier = Modifier
@@ -1175,15 +1206,34 @@ private fun LiveShowcaseViewportOverlay(
             .padding(horizontal = 20.dp, vertical = 44.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        Row(
+            verticalAlignment = Alignment.Bottom,
+            horizontalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(
+                AppearanceFonts.applyCase("Витрина", appearance.headingCase),
+                fontFamily = headFamily,
+                fontWeight = AppearanceFonts.adjustedWeight(FontWeight.Bold, appearance.headingWeightDelta),
+                letterSpacing = appearance.headingTracking.em,
+                color = text,
+                fontSize = 24.sp,
+                modifier = Modifier.colorInspectTarget(ColorToken.TEXT_PRIMARY),
+            )
+            Text(
+                AppearanceFonts.applyCase("03:42", appearance.numbersCase),
+                fontFamily = numFamily,
+                fontWeight = AppearanceFonts.adjustedWeight(FontWeight.SemiBold, appearance.numbersWeightDelta),
+                letterSpacing = appearance.numbersTracking.em,
+                color = sub,
+                fontSize = 14.sp,
+            )
+        }
         Text(
-            "Витрина",
-            color = text,
-            fontSize = 24.sp,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.colorInspectTarget(ColorToken.TEXT_PRIMARY),
-        )
-        Text(
-            "Все 9 групп цветов на одном экране",
+            AppearanceFonts.applyCase("Все цвета и шрифты на одном экране", appearance.bodyCase),
+            fontFamily = bodyFamily,
+            fontWeight = AppearanceFonts.adjustedWeight(FontWeight.Normal, appearance.bodyWeightDelta),
+            letterSpacing = appearance.bodyTracking.em,
             color = sub,
             fontSize = 13.5.sp,
             modifier = Modifier.colorInspectTarget(ColorToken.TEXT_SECONDARY),

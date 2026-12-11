@@ -71,6 +71,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -426,16 +427,27 @@ internal fun GenePlayerStyle(actions: StyleActions, modifier: Modifier, preview:
             val primaryArtistName = mediaMetadata?.artists?.firstOrNull()?.name?.takeIf { it.isNotBlank() }
                 ?: track.artist.substringBefore(',').trim()
             val canOpenArtist = !preview && (artistId != null || primaryArtistName.isNotBlank())
+            val playerHeadFamily = remember(appearance.headingFont, appearance.customFontPath) {
+                com.mochyy.mochymusic.ui.appearance.AppearanceFonts.resolve(appearance.headingFont, appearance.customFontPath)
+            }
+            val playerBodyFamily = remember(appearance.bodyFont, appearance.customFontPath) {
+                com.mochyy.mochymusic.ui.appearance.AppearanceFonts.resolve(appearance.bodyFont, appearance.customFontPath)
+            }
+            val playerNumbersFamily = remember(appearance.numbersFont, appearance.customFontPath) {
+                com.mochyy.mochymusic.ui.appearance.AppearanceFonts.resolve(appearance.numbersFont, appearance.customFontPath)
+            }
             Column(modifier = Modifier.fillMaxWidth()) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.fillMaxWidth().heightIn(min = 28.dp),
                 ) {
                     Text(
-                        track.title,
+                        com.mochyy.mochymusic.ui.appearance.AppearanceFonts.applyCase(track.title, appearance.headingCase),
+                        fontFamily = playerHeadFamily,
                         fontSize = 28.sp,
                         lineHeight = 32.sp,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = com.mochyy.mochymusic.ui.appearance.AppearanceFonts.adjustedWeight(FontWeight.Bold, appearance.headingWeightDelta),
+                        letterSpacing = appearance.headingTracking.em,
                         color = coverTitleColor,
                         textAlign = textAlign,
                         maxLines = 1,
@@ -470,7 +482,13 @@ internal fun GenePlayerStyle(actions: StyleActions, modifier: Modifier, preview:
                     modifier = Modifier.fillMaxWidth().heightIn(min = 28.dp),
                 ) {
                     Text(
-                        listOf(track.artist, track.album).filter { it.isNotBlank() }.joinToString(" — "),
+                        com.mochyy.mochymusic.ui.appearance.AppearanceFonts.applyCase(
+                            listOf(track.artist, track.album).filter { it.isNotBlank() }.joinToString(" — "),
+                            appearance.bodyCase,
+                        ),
+                        fontFamily = playerBodyFamily,
+                        fontWeight = com.mochyy.mochymusic.ui.appearance.AppearanceFonts.adjustedWeight(FontWeight.Normal, appearance.bodyWeightDelta),
+                        letterSpacing = appearance.bodyTracking.em,
                         fontSize = 18.sp,
                         color = coverSubtitleColor,
                         textAlign = textAlign,
@@ -576,8 +594,22 @@ internal fun GenePlayerStyle(actions: StyleActions, modifier: Modifier, preview:
             }
             val displayedPosition = if (scrub >= 0f && duration > 0L) (duration * scrub).toLong() else displayPosition
             Row(modifier = Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(makeTimeString(displayedPosition), fontSize = 16.sp, color = Color.White.copy(alpha = 0.6f))
-                Text("-" + makeTimeString((duration - displayedPosition).coerceAtLeast(0L)), fontSize = 16.sp, color = Color.White.copy(alpha = 0.6f))
+                Text(
+                    makeTimeString(displayedPosition),
+                    fontFamily = playerNumbersFamily,
+                    fontWeight = com.mochyy.mochymusic.ui.appearance.AppearanceFonts.adjustedWeight(FontWeight.Normal, appearance.numbersWeightDelta),
+                    letterSpacing = appearance.numbersTracking.em,
+                    fontSize = 16.sp,
+                    color = Color.White.copy(alpha = 0.6f),
+                )
+                Text(
+                    "-" + makeTimeString((duration - displayedPosition).coerceAtLeast(0L)),
+                    fontFamily = playerNumbersFamily,
+                    fontWeight = com.mochyy.mochymusic.ui.appearance.AppearanceFonts.adjustedWeight(FontWeight.Normal, appearance.numbersWeightDelta),
+                    letterSpacing = appearance.numbersTracking.em,
+                    fontSize = 16.sp,
+                    color = Color.White.copy(alpha = 0.6f),
+                )
             }
 
             // ---- the transport: four places around the play button

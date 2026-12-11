@@ -99,7 +99,7 @@ data class GeneAppearance(
 
     val lyricsFont: String = "inter",
     val lyricsSizeSp: Int = 22,                 // 14..34
-    val lyricsWeightDelta: Int = 100,
+    val lyricsWeightDelta: Int = 0,
     val lyricsTracking: Float = 0f,
     val lyricsCase: String = "DEFAULT",
 
@@ -1275,8 +1275,9 @@ object AppearanceStore {
         ) set += AppearanceCategory.COLOR
         if (a.headingFont != d.headingFont || a.headingWeightDelta != d.headingWeightDelta || a.headingTracking != d.headingTracking || a.headingCase != d.headingCase ||
             a.bodyFont != d.bodyFont || a.bodyWeightDelta != d.bodyWeightDelta || a.bodyTracking != d.bodyTracking || a.bodyCase != d.bodyCase ||
-            a.numbersFont != d.numbersFont || a.numbersWeightDelta != d.numbersWeightDelta || a.numbersTracking != d.numbersTracking ||
-            a.lyricsFont != d.lyricsFont || a.lyricsSizeSp != d.lyricsSizeSp
+            a.numbersFont != d.numbersFont || a.numbersWeightDelta != d.numbersWeightDelta || a.numbersTracking != d.numbersTracking || a.numbersCase != d.numbersCase ||
+            a.lyricsFont != d.lyricsFont || a.lyricsSizeSp != d.lyricsSizeSp || a.lyricsWeightDelta != d.lyricsWeightDelta ||
+            a.lyricsTracking != d.lyricsTracking || a.lyricsCase != d.lyricsCase
         ) set += AppearanceCategory.FONT
         if (a.homeCoverBg != d.homeCoverBg || a.bgScope != d.bgScope || a.bgStyle != d.bgStyle || a.bgImagePath != d.bgImagePath) set += AppearanceCategory.BACKGROUND
         if (a.auraStyle != d.auraStyle || a.auraIntensity != d.auraIntensity || a.auraColorArgb != d.auraColorArgb) set += AppearanceCategory.AURA
