@@ -132,11 +132,13 @@ data class GeneAppearance(
     val edgeHighlight: Float = 0.25f,           // 0..1
 
     // 7. Sizes (Размеры)
-    val textScale: Float = 1.0f,                // 0.85..1.25
-    val density: Float = 1.0f,                  // 0.80..1.30
-    val rowHeightScale: Float = 1.0f,           // 0.80..1.35
+    val textScale: Float = 1.0f,                // 0.85..1.30
+    val density: Float = 1.0f,                  // 0.80..1.20
+    val rowHeightScale: Float = 1.0f,           // 0.85..1.20
     val listCoverSizeDp: Int = 48,              // 36..64
+    val coverListScale: Float = 1.0f,           // 0.80..1.25
     val iconSizeScale: Float = 1.0f,            // 0.80..1.25
+    val iconStrokeWidthDp: Float = 2.0f,        // 1.50..3.00
     val animationsEnabled: Boolean = true,
     val animationSpeed: Float = 1.0f,           // 0.5..1.8
 
@@ -393,9 +395,6 @@ enum class AppearanceCategory(
     QUICK("quick", "Быстро", AppearanceGroup.BASE, "Фон, текст, акцент и шрифт сразу на всех экранах", PreviewScreen.HOME),
     COLOR("color", "Цвет", AppearanceGroup.BASE, "Палитра всех экранов, вплоть до каждого цвета", PreviewScreen.HOME),
     FONT("font", "Шрифт", AppearanceGroup.BASE, "Шрифты заголовков, текста, цифр и текста песен", PreviewScreen.HOME),
-    BACKGROUND("background", "Фон", AppearanceGroup.BASE, "Фон под экранами: общий или свой для каждого", PreviewScreen.HOME),
-    AURA("aura", "Аура", AppearanceGroup.BASE, "Облако точек на главной, в профиле и в плеере", PreviewScreen.HOME),
-    SHAPE("shape", "Форма", AppearanceGroup.BASE, "Скругления, обложки, разделители и стекло", PreviewScreen.SHOWCASE),
     SIZES("sizes", "Размеры", AppearanceGroup.BASE, "Размер текста, плотность и высота строк", PreviewScreen.LIBRARY),
 
     HOME("home", "Главная", AppearanceGroup.SCREENS, "Секции главной и её верхний блок", PreviewScreen.HOME),
@@ -782,7 +781,9 @@ object AppearanceStore {
         put("density", a.density.toDouble())
         put("rowHeightScale", a.rowHeightScale.toDouble())
         put("listCoverSizeDp", a.listCoverSizeDp)
+        put("coverListScale", a.coverListScale.toDouble())
         put("iconSizeScale", a.iconSizeScale.toDouble())
+        put("iconStrokeWidthDp", a.iconStrokeWidthDp.toDouble())
         put("animationsEnabled", a.animationsEnabled)
         put("animationSpeed", a.animationSpeed.toDouble())
 
@@ -1057,7 +1058,9 @@ object AppearanceStore {
                 density = j.optDouble("density", d.density.toDouble()).toFloat(),
                 rowHeightScale = j.optDouble("rowHeightScale", d.rowHeightScale.toDouble()).toFloat(),
                 listCoverSizeDp = j.optInt("listCoverSizeDp", d.listCoverSizeDp),
+                coverListScale = j.optDouble("coverListScale", d.coverListScale.toDouble()).toFloat(),
                 iconSizeScale = j.optDouble("iconSizeScale", d.iconSizeScale.toDouble()).toFloat(),
+                iconStrokeWidthDp = j.optDouble("iconStrokeWidthDp", d.iconStrokeWidthDp.toDouble()).toFloat(),
                 animationsEnabled = j.optBoolean("animationsEnabled", d.animationsEnabled),
                 animationSpeed = j.optDouble("animationSpeed", d.animationSpeed.toDouble()).toFloat(),
 
@@ -1279,15 +1282,11 @@ object AppearanceStore {
             a.lyricsFont != d.lyricsFont || a.lyricsSizeSp != d.lyricsSizeSp || a.lyricsWeightDelta != d.lyricsWeightDelta ||
             a.lyricsTracking != d.lyricsTracking || a.lyricsCase != d.lyricsCase
         ) set += AppearanceCategory.FONT
-        if (a.homeCoverBg != d.homeCoverBg || a.bgScope != d.bgScope || a.bgStyle != d.bgStyle || a.bgImagePath != d.bgImagePath) set += AppearanceCategory.BACKGROUND
-        if (a.auraStyle != d.auraStyle || a.auraIntensity != d.auraIntensity || a.auraColorArgb != d.auraColorArgb) set += AppearanceCategory.AURA
-        if (a.cornerPreset != d.cornerPreset || a.cornerRadiusDp != d.cornerRadiusDp || a.coverCornerStyle != d.coverCornerStyle ||
-            a.coverRadiusDp != d.coverRadiusDp || a.shadowEnabled != d.shadowEnabled || a.dividerStyle != d.dividerStyle ||
-            a.listBlockStyle != d.listBlockStyle || a.glassBlurDp != d.glassBlurDp || a.edgeHighlight != d.edgeHighlight
-        ) set += AppearanceCategory.SHAPE
-        if (a.textScale != d.textScale || a.density != d.density || a.rowHeightScale != d.rowHeightScale ||
-            a.listCoverSizeDp != d.listCoverSizeDp || a.iconSizeScale != d.iconSizeScale ||
-            a.animationsEnabled != d.animationsEnabled || a.animationSpeed != d.animationSpeed
+        if (kotlin.math.abs(a.textScale - d.textScale) > 0.001f ||
+            kotlin.math.abs(a.density - d.density) > 0.001f ||
+            kotlin.math.abs(a.rowHeightScale - d.rowHeightScale) > 0.001f ||
+            kotlin.math.abs(a.coverListScale - d.coverListScale) > 0.001f ||
+            kotlin.math.abs(a.iconStrokeWidthDp - d.iconStrokeWidthDp) > 0.001f
         ) set += AppearanceCategory.SIZES
         if (a.homeSectionsOrder != d.homeSectionsOrder || a.homeSectionsHidden != d.homeSectionsHidden ||
             a.homeHeroStyle != d.homeHeroStyle || a.homeHeroInside != d.homeHeroInside || a.homeShowGreeting != d.homeShowGreeting

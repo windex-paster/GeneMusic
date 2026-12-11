@@ -54,9 +54,11 @@ import com.mochyy.mochymusic.ui.theme.headingTextStyle
 import com.mochyy.mochymusic.ui.theme.subheadingTextStyle
 import coil3.compose.AsyncImage
 
-// spacing and type straight from the Figma home frames (13:11 / 14:212)
-val HomeContentInset = 36.dp
-val HomeCardSpacing = 15.dp
+// spacing and type straight from the Figma home frames (13:11 / 14:212), reactive to AppSizes tokens
+val HomeContentInset: Dp
+    get() = (36f * com.mochyy.mochymusic.ui.theme.AppSizes.densityScale).dp
+val HomeCardSpacing: Dp
+    get() = (15f * com.mochyy.mochymusic.ui.theme.AppSizes.densityScale).dp
 
 private val HomeTracking = (-0.06).em
 
@@ -87,16 +89,19 @@ private val HomeRankStyle: TextStyle get() = HomeRankStyleCache.current()
 
 private val SectionLabelColor get() = com.mochyy.mochymusic.ui.theme.AppPalette.ink.copy(alpha = 0.69f)
 private val HomeRowShape = RoundedCornerShape(14.dp)
-val HomeRowHeight = 54.dp
+val HomeRowHeight: Dp
+    get() = (54f * com.mochyy.mochymusic.ui.theme.AppSizes.rowHeightScale).dp
 
 /**
- * A song row's height: [HomeRowHeight], or taller when a big system font size makes the title and
+ * A song row's height: [HomeRowHeight], or taller when a big font/cover size makes the title and
  * artist lines need more room. A fixed 54dp cut both lines off at the top and bottom.
  */
 @Composable
 fun homeRowHeight(): Dp {
+    val densityScale = com.mochyy.mochymusic.ui.theme.AppSizes.densityScale
+    val coverSize = (54f * com.mochyy.mochymusic.ui.theme.AppSizes.coverListScale).dp
     val linesHeight = with(LocalDensity.current) { (HomeRowTitleLineHeight.value + HomeCardSubtitleStyle.lineHeight.value).sp.toDp() }
-    return maxOf(HomeRowHeight, linesHeight + 14.dp)
+    return maxOf(HomeRowHeight, coverSize, linesHeight + (14f * densityScale).dp)
 }
 
 private val HomeRowTitleLineHeight = 17.sp
@@ -442,7 +447,7 @@ fun HomeTrackRow(
         }
         Box(
             modifier = coverModifier
-                .size(HomeRowHeight)
+                .size((54f * com.mochyy.mochymusic.ui.theme.AppSizes.coverListScale).dp)
                 .clip(coverShape)
                 .background(BoneColor),
         ) {
@@ -457,7 +462,7 @@ fun HomeTrackRow(
         Column(
             modifier = Modifier
                 .weight(1f)
-                .padding(horizontal = 13.dp),
+                .padding(horizontal = (13f * com.mochyy.mochymusic.ui.theme.AppSizes.densityScale).dp),
         ) {
             TitleWithMarks(
                 text = title,
@@ -492,7 +497,7 @@ fun HomeTrackRow(
                     painter = painterResource(R.drawable.more_horiz),
                     contentDescription = stringResource(R.string.more_label),
                     tint = com.mochyy.mochymusic.ui.theme.AppPalette.ink.copy(alpha = 0.85f),
-                    modifier = Modifier.size(17.dp),
+                    modifier = Modifier.size((17f * com.mochyy.mochymusic.ui.theme.AppSizes.iconVisualScale).dp),
                 )
             }
         }

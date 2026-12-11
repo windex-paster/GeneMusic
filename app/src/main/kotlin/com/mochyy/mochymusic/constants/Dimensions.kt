@@ -25,10 +25,13 @@ val MiniPlayerBottomSpacing = 4.dp
 val QueuePeekHeight = 64.dp
 val AppBarHeight = 64.dp
 
-val ListItemHeight = 64.dp
-val SuggestionItemHeight = 56.dp
+val ListItemHeight: Dp
+    get() = (64f * com.mochyy.mochymusic.ui.theme.AppSizes.rowHeightScale).dp
+val SuggestionItemHeight: Dp
+    get() = (56f * com.mochyy.mochymusic.ui.theme.AppSizes.rowHeightScale).dp
 val SearchFilterHeight = 48.dp
-val ListThumbnailSize = 48.dp
+val ListThumbnailSize: Dp
+    get() = (48f * com.mochyy.mochymusic.ui.theme.AppSizes.coverListScale).dp
 val SmallGridThumbnailHeight = 104.dp
 val GridThumbnailHeight = 164.dp
 val AlbumThumbnailSize = 144.dp

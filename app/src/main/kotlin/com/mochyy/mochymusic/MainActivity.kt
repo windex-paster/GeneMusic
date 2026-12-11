@@ -599,6 +599,13 @@ class MainActivity : ComponentActivity() {
             p.customCoverCaption = optColor(appearance.coverCaptionColorArgb)
             p.customCoverRaster = optColor(appearance.coverRasterColorArgb)
             p.customCoverQuietRaster = optColor(appearance.coverQuietRasterColorArgb)
+
+            val s = com.mochyy.mochymusic.ui.theme.AppSizes
+            s.fontScale = appearance.textScale.coerceIn(0.85f, 1.30f)
+            s.densityScale = appearance.density.coerceIn(0.80f, 1.20f)
+            s.rowHeightScale = appearance.rowHeightScale.coerceIn(0.85f, 1.20f)
+            s.coverListScale = appearance.coverListScale.coerceIn(0.80f, 1.25f)
+            s.iconStrokeWidthDp = appearance.iconStrokeWidthDp.coerceIn(1.50f, 3.00f)
         }
 
         LaunchedEffect(useDarkTheme, com.mochyy.mochymusic.ui.appearance.AppearanceEditorController.isOpen) {

@@ -184,9 +184,6 @@ fun CategoryVectorIcon(category: AppearanceCategory, tint: Color, size: Dp = 22.
         AppearanceCategory.FONT -> Box(Modifier.size(size), contentAlignment = Alignment.Center) {
             Text("Aa", color = tint, fontSize = (size.value * 0.68f).sp, fontWeight = FontWeight.Medium)
         }
-        AppearanceCategory.BACKGROUND -> IconPhoto(tint, size)
-        AppearanceCategory.AURA -> IconAuraDots(tint, size)
-        AppearanceCategory.SHAPE -> IconCornerArc(tint, size)
         AppearanceCategory.SIZES -> IconDiagonalArrows(tint, size)
 
         AppearanceCategory.HOME -> IconHome(tint, size)

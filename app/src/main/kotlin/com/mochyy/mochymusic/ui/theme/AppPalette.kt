@@ -119,3 +119,19 @@ object AppPalette {
     val coverRaster: Color get() = customCoverRaster ?: Color(0xFF1A1A1D)
     val coverQuietRaster: Color get() = customCoverQuietRaster ?: Color(0xFF0F0F12)
 }
+
+/**
+ * Live scale / size design tokens updated instantaneously from the «Размеры» editor tab
+ * (--font-scale, --density-scale, --row-height-scale, --cover-list-scale, --icon-stroke-width).
+ */
+object AppSizes {
+    var fontScale by mutableStateOf(1.0f)
+    var densityScale by mutableStateOf(1.0f)
+    var rowHeightScale by mutableStateOf(1.0f)
+    var coverListScale by mutableStateOf(1.0f)
+    var iconStrokeWidthDp by mutableStateOf(2.0f)
+
+    /** Subtle optical weight factor applied to vector / drawable icons across navigation & rows */
+    val iconVisualScale: Float
+        get() = (1f + (iconStrokeWidthDp - 2.0f) * 0.16f).coerceIn(0.88f, 1.22f)
+}

@@ -175,11 +175,12 @@ inline fun ListItem(
     backgroundColor: Color = Color.Unspecified,
     contentPadding: PaddingValues = DefaultListContentPadding,
 ) {
+    val densityScale = com.mochyy.mochymusic.ui.theme.AppSizes.densityScale
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier
             .padding(contentPadding)
-            .height(ListItemHeight)
+            .height(maxOf(ListItemHeight, ListThumbnailSize + (12f * densityScale).dp))
             .clip(shape)
             .background(
                 color = when {
@@ -191,7 +192,12 @@ inline fun ListItem(
             )
     ) {
         Box(
-            modifier = Modifier.padding(start = 12.dp, top = 6.dp, end = 6.dp, bottom = 6.dp),
+            modifier = Modifier.padding(
+                start = (12f * densityScale).dp,
+                top = (6f * densityScale).dp,
+                end = (6f * densityScale).dp,
+                bottom = (6f * densityScale).dp,
+            ),
             contentAlignment = Alignment.Center
         ) {
             thumbnailContent()
@@ -220,7 +226,7 @@ inline fun ListItem(
         Column(
             modifier = Modifier
                 .weight(1f)
-                .padding(horizontal = 6.dp)
+                .padding(horizontal = (6f * densityScale).dp)
         ) {
             Text(
                 text = title,

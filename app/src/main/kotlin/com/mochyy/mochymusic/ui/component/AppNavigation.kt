@@ -338,7 +338,7 @@ private fun RowScope.MinimalNavTab(
                     painter = androidx.compose.ui.res.painterResource(minimalNavIcon(screen)),
                     contentDescription = stringResource(screen.titleId),
                     tint = tint,
-                    modifier = Modifier.size(26.dp),
+                    modifier = Modifier.size((26f * com.mochyy.mochymusic.ui.theme.AppSizes.iconVisualScale).dp),
                 )
             }
             if (screen == Screens.Library) LibraryDownloadIcon { icon() } else icon()
@@ -420,13 +420,14 @@ private fun TabIcons(
     iconSize: androidx.compose.ui.unit.Dp,
     lit: () -> Float,
 ) {
+    val scaledIconSize = iconSize * com.mochyy.mochymusic.ui.theme.AppSizes.iconVisualScale
     Box(contentAlignment = Alignment.Center) {
         Icon(
             painter = unlitIcon,
             contentDescription = stringResource(screen.titleId),
             tint = com.mochyy.mochymusic.ui.theme.AppPalette.ink,
             modifier = Modifier
-                .size(iconSize)
+                .size(scaledIconSize)
                 .graphicsLayer {
                     alpha = UnlitIconAlpha * (1f - lit())
                     compositingStrategy = CompositingStrategy.ModulateAlpha
@@ -437,7 +438,7 @@ private fun TabIcons(
             contentDescription = null,
             tint = com.mochyy.mochymusic.ui.theme.AppPalette.ink,
             modifier = Modifier
-                .size(iconSize)
+                .size(scaledIconSize)
                 .graphicsLayer {
                     alpha = lit()
                     compositingStrategy = CompositingStrategy.ModulateAlpha

@@ -10,6 +10,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -56,8 +57,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
@@ -122,6 +127,7 @@ fun AppearanceEditorHost(
     var editingColorToken by remember { mutableStateOf<ColorToken?>(null) }
     var activeFontRole by remember { mutableStateOf(FontTargetRole.HEADING) }
     var activeFontParam by remember { mutableStateOf(FontSubParam.FONT) }
+    var activeSizeCategory by remember { mutableStateOf(SizeCategory.TEXT) }
     var inspectorActive by remember { mutableStateOf(false) }
     var highlightedToken by remember { mutableStateOf<ColorToken?>(null) }
     var inspectorBanner by remember { mutableStateOf<String?>(null) }
@@ -174,6 +180,7 @@ fun AppearanceEditorHost(
             quickTool = null
             quickScreenSampleTarget = null
             activeFontParam = FontSubParam.FONT
+            activeSizeCategory = SizeCategory.TEXT
             inspectorActive = false
             highlightedToken = null
             inspectorBanner = null
@@ -301,6 +308,7 @@ fun AppearanceEditorHost(
         activeCategory == AppearanceCategory.COLOR -> 134.dp
         activeCategory == AppearanceCategory.FONT && activeFontParam == FontSubParam.FONT -> 228.dp
         activeCategory == AppearanceCategory.FONT -> 186.dp
+        activeCategory == AppearanceCategory.SIZES -> 152.dp
         else -> 112.dp
     }
     val animPanelHeight by animateDpAsState(
@@ -362,14 +370,22 @@ fun AppearanceEditorHost(
                     if (isOpen && it.isAttached) viewportBoundsInRoot = it.boundsInRoot()
                 },
         ) {
-            appContent()
+            val activeTextScale = (if (isOpen && !comparingOriginal) draft.textScale else savedAppearance.textScale).coerceIn(0.85f, 1.30f)
+            androidx.compose.runtime.CompositionLocalProvider(
+                LocalDensity provides androidx.compose.ui.unit.Density(
+                    density = density.density,
+                    fontScale = density.fontScale * activeTextScale,
+                ),
+            ) {
+                appContent()
 
-            // Optional Showcase (Витрина) overlay inside the live viewport when 8th right-rail icon is tapped
-            if (isOpen && AppearanceEditorController.showShowcaseOverlay) {
-                LiveShowcaseViewportOverlay(
-                    dark = isDarkNow,
-                    appearance = draft,
-                )
+                // Optional Showcase (Витрина) overlay inside the live viewport when 8th right-rail icon is tapped
+                if (isOpen && AppearanceEditorController.showShowcaseOverlay) {
+                    LiveShowcaseViewportOverlay(
+                        dark = isDarkNow,
+                        appearance = draft,
+                    )
+                }
             }
         }
 
@@ -659,6 +675,20 @@ fun AppearanceEditorHost(
                                 onResetFonts = {
                                     val base = AppearanceEditorController.liveDraft ?: draft
                                     updateDraft(resetAllFontTokens(base))
+                                },
+                            )
+                        }
+                        AppearanceCategory.SIZES -> {
+                            AppearanceSizesTab(
+                                draft = draft,
+                                activeCategory = activeSizeCategory,
+                                onSelectCategory = { activeSizeCategory = it },
+                                onUpdateAppearance = { next, coalesceKey ->
+                                    updateDraft(next, coalesceKey = coalesceKey)
+                                },
+                                onResetSizes = {
+                                    val base = AppearanceEditorController.liveDraft ?: draft
+                                    updateDraft(resetAllSizeTokens(base))
                                 },
                             )
                         }
@@ -1202,13 +1232,17 @@ private fun LiveShowcaseViewportOverlay(
         AppearanceFonts.resolve(appearance.numbersFont, appearance.customFontPath)
     }
 
+    val showcasePadY = (44f * appearance.density).dp
+    val showcasePadX = (20f * appearance.density).dp
+    val showcaseGap = (12f * appearance.density).dp
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(bg)
             .colorInspectTarget(ColorToken.PAGE)
-            .padding(horizontal = 20.dp, vertical = 44.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+            .padding(horizontal = showcasePadX, vertical = showcasePadY),
+        verticalArrangement = Arrangement.spacedBy(showcaseGap),
     ) {
         Row(
             verticalAlignment = Alignment.Bottom,
@@ -1342,15 +1376,59 @@ private fun LiveShowcaseViewportOverlay(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(64.dp)
+                .height((64f * appearance.rowHeightScale).dp)
                 .clip(RoundedCornerShape(16.dp))
                 .background(coverRaster)
                 .colorInspectTarget(ColorToken.COVER_RASTER)
                 .padding(horizontal = 16.dp, vertical = 10.dp),
         ) {
             Column(verticalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxHeight()) {
-                Text("Текст на обложке", color = coverText, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.colorInspectTarget(ColorToken.COVER_TEXT))
-                Text("Подпись на обложке", color = coverCaption, fontSize = 12.sp, modifier = Modifier.colorInspectTarget(ColorToken.COVER_CAPTION))
+                Text("Текст на обложке", color = coverText, fontSize = 14.5.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.colorInspectTarget(ColorToken.COVER_TEXT))
+                Text("Подпись на обложке", color = coverCaption, fontSize = 12.sp, lineHeight = 15.sp, modifier = Modifier.colorInspectTarget(ColorToken.COVER_CAPTION))
+            }
+        }
+
+        // Vector icons stroke-width showcase (live bound to iconStrokeWidthDp)
+        Row(
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(surface)
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+        ) {
+            val iconStrokeDp = appearance.iconStrokeWidthDp.coerceIn(1.5f, 3.0f)
+            // Heart, Play triangle, Note, Search
+            Canvas(Modifier.size(22.dp)) {
+                val st = Stroke(width = iconStrokeDp.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                val w = size.width; val h = size.height
+                drawCircle(color = text, radius = w * 0.36f, center = Offset(w * 0.44f, h * 0.44f), style = st)
+                drawLine(color = text, start = Offset(w * 0.70f, h * 0.70f), end = Offset(w * 0.90f, h * 0.90f), strokeWidth = st.width, cap = StrokeCap.Round)
+            }
+            Canvas(Modifier.size(22.dp)) {
+                val st = Stroke(width = iconStrokeDp.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                val w = size.width; val h = size.height
+                val p = Path().apply {
+                    moveTo(w * 0.28f, h * 0.18f)
+                    lineTo(w * 0.80f, h * 0.50f)
+                    lineTo(w * 0.28f, h * 0.82f)
+                    close()
+                }
+                drawPath(p, color = accent, style = st)
+            }
+            Canvas(Modifier.size(22.dp)) {
+                val st = Stroke(width = iconStrokeDp.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                val w = size.width; val h = size.height
+                val p = Path().apply {
+                    moveTo(w * 0.50f, h * 0.82f)
+                    cubicTo(w * 0.14f, h * 0.58f, w * 0.14f, h * 0.22f, w * 0.35f, h * 0.22f)
+                    cubicTo(w * 0.44f, h * 0.22f, w * 0.50f, h * 0.32f, w * 0.50f, h * 0.32f)
+                    cubicTo(w * 0.50f, h * 0.32f, w * 0.56f, h * 0.22f, w * 0.65f, h * 0.22f)
+                    cubicTo(w * 0.86f, h * 0.22f, w * 0.86f, h * 0.58f, w * 0.50f, h * 0.82f)
+                    close()
+                }
+                drawPath(p, color = text, style = st)
             }
         }
     }

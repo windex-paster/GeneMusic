@@ -167,10 +167,8 @@ fun MochyTheme(
         appearance.bodyWeightDelta,
         appearance.bodyTracking,
         appearance.customFontPath,
-        appearance.textScale,
     ) {
         val base = appTypography(resolvedFonts)
-        val scale = appearance.textScale.coerceIn(0.85f, 1.25f)
         val headFam = if (appearance.headingFont != "inter") {
             com.mochyy.mochymusic.ui.appearance.AppearanceFonts.resolve(appearance.headingFont, appearance.customFontPath)
         } else null
@@ -179,20 +177,18 @@ fun MochyTheme(
         val bodyDelta = appearance.bodyWeightDelta
         val headTrack = appearance.headingTracking
         val bodyTrack = appearance.bodyTracking
-        val customTypography = headFam != null || bodyFam != null || scale != 1.0f ||
+        val customTypography = headFam != null || bodyFam != null ||
             headDelta != 0 || bodyDelta != 0 || headTrack != 0f || bodyTrack != 0f
         if (!customTypography) {
             base
         } else {
             fun headStyle(s: androidx.compose.ui.text.TextStyle) = s.copy(
                 fontFamily = headFam ?: s.fontFamily,
-                fontSize = s.fontSize * scale,
                 fontWeight = if (headDelta != 0) com.mochyy.mochymusic.ui.appearance.AppearanceFonts.adjustedWeight(s.fontWeight ?: FontWeight.SemiBold, headDelta) else s.fontWeight,
                 letterSpacing = if (headTrack != 0f) headTrack.em else s.letterSpacing,
             )
             fun bodyStyle(s: androidx.compose.ui.text.TextStyle) = s.copy(
                 fontFamily = bodyFam ?: s.fontFamily,
-                fontSize = s.fontSize * scale,
                 fontWeight = if (bodyDelta != 0) com.mochyy.mochymusic.ui.appearance.AppearanceFonts.adjustedWeight(s.fontWeight ?: FontWeight.Normal, bodyDelta) else s.fontWeight,
                 letterSpacing = if (bodyTrack != 0f) bodyTrack.em else s.letterSpacing,
             )
