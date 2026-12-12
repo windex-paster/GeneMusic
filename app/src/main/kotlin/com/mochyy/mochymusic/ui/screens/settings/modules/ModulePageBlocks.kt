@@ -152,7 +152,7 @@ private fun SongRow(index: Int, song: MediaMetadata, block: PageBlock.Songs, act
 @Composable
 private fun PageControlButton(block: PageBlock.Control, page: PageContext) {
     val connection = LocalPlayerConnection.current
-    var playerStyle by rememberEnumPreference(PlayerStyleKey, PlayerStyle.GENE)
+    var playerStyle by rememberEnumPreference(PlayerStyleKey, PlayerStyle.GENE_V2)
     val songs = page.subject.songs
     val label = block.text.ifBlank {
         stringResource(
@@ -229,7 +229,7 @@ private fun PagePlayer(block: PageBlock.Player, page: PageContext) {
 private fun PageStyles(page: PageContext) {
     val mine = ActiveSkin.styles.filter { it.skin.moduleId == page.entry.id }
     if (mine.isEmpty()) return
-    var playerStyle by rememberEnumPreference(PlayerStyleKey, PlayerStyle.GENE)
+    var playerStyle by rememberEnumPreference(PlayerStyleKey, PlayerStyle.GENE_V2)
     val picked = ActiveSkin.style?.key?.takeIf { playerStyle == PlayerStyle.MODULE }
     Row(
         horizontalArrangement = Arrangement.spacedBy(8.dp),

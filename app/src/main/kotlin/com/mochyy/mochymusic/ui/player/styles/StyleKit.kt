@@ -414,6 +414,7 @@ class StyleActions(
     val onEditPlayer: () -> Unit,
     /** opens the song's whole lyrics over the style; no item without it (the selector's cards) */
     val onLyrics: (() -> Unit)? = null,
+    val onCloseLyrics: (() -> Unit)? = null,
     // the full video mode's way back to the style it was opened from
     val onExitVideoMode: () -> Unit = {},
     // the song info sheet's artist and album rows: the page opens and the player closes on the way

@@ -166,6 +166,26 @@ internal fun PlayerStylePreview(style: PlayerStyle) {
             Bar(64.dp, 7.dp, BoneDim)
             Bar(92.dp, 7.dp, BoneDim)
         }
+        // a dark rounded cover, title/artist, dark rounded controls card and two bottom action pills
+        PlayerStyle.GENE_V2 -> Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 14.dp)) {
+            Box(Modifier.size(72.dp).background(ArtFill, RoundedCornerShape(12.dp)))
+            Spacer(Modifier.height(10.dp))
+            Bar(68.dp, 7.dp)
+            Spacer(Modifier.height(4.dp))
+            Bar(40.dp, 5.dp, BoneDim)
+            Spacer(Modifier.height(8.dp))
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(28.dp)
+                    .background(Color.White.copy(alpha = 0.08f), RoundedCornerShape(10.dp)),
+            )
+            Spacer(Modifier.height(6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                Box(Modifier.weight(0.32f).height(14.dp).background(Color.White.copy(alpha = 0.12f), RoundedCornerShape(7.dp)))
+                Box(Modifier.weight(0.68f).height(14.dp).background(Color.White.copy(alpha = 0.12f), RoundedCornerShape(7.dp)))
+            }
+        }
         // a rounded cover, the title over a thin bar, and a row of buttons
         PlayerStyle.GENE -> Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxSize().padding(top = 14.dp)) {
             Box(Modifier.size(72.dp).background(ArtFill, RoundedCornerShape(10.dp)))

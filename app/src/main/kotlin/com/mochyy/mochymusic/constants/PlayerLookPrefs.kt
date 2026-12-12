@@ -33,3 +33,6 @@ val GeneSeekBarStyleKey = stringPreferencesKey("geneSeekBarStyle")
 
 /** the button in each place of the Gene player, as "place=button;place=button"; a place with none says "none" */
 val GeneSlotsKey = stringPreferencesKey("geneSlots")
+
+/** the button in each place of the Gene 2 player, as "place=button;place=button"; a place with none says "none" */
+val GeneV2SlotsKey = stringPreferencesKey("geneV2Slots")

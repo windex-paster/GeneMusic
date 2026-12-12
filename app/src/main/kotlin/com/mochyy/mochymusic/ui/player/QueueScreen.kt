@@ -134,10 +134,11 @@ fun QueueScreen(
     )
     val playerStyle by com.mochyy.mochymusic.utils.rememberEnumPreference(
         com.mochyy.mochymusic.constants.PlayerStyleKey,
-        com.mochyy.mochymusic.constants.PlayerStyle.GENE,
+        com.mochyy.mochymusic.constants.PlayerStyle.GENE_V2,
     )
     // the Gene player's own setting: the other players' queues stay as they were
-    val expanded = playerStyle == com.mochyy.mochymusic.constants.PlayerStyle.GENE &&
+    val expanded = (playerStyle == com.mochyy.mochymusic.constants.PlayerStyle.GENE ||
+        playerStyle == com.mochyy.mochymusic.constants.PlayerStyle.GENE_V2) &&
         queueStyle == com.mochyy.mochymusic.constants.PlayerQueueStyle.EXPANDED
     val rowArtTop = if (expanded) ExpandedRowArtTop else RowArtTop
     val playerConnection = LocalPlayerConnection.current ?: return
