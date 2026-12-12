@@ -143,7 +143,7 @@ data class GeneAppearance(
     val animationSpeed: Float = 1.0f,           // 0.5..1.8
 
     // 8. Home (Главная)
-    val homeSectionsOrder: String = "yours,quick,sotd,time,now,chart,history,releases,artists",
+    val homeSectionsOrder: String = "quick,sotd,time,mixes,now,chart,history,releases,artists,user_playlists,podcasts,top_listeners",
     val homeSectionsHidden: String = "",
     val homeHeroStyle: String = "FULL",         // FULLSCREEN, FULL, COMPACT, NONE
     val homeHeroInside: String = "CLOUD_COVER", // CLOUD_COVER, CLOUD, COVER, BG
@@ -153,12 +153,22 @@ data class GeneAppearance(
     // 9. Library (Медиатека)
     val libTabsOrder: String = "playlists,albums,artists,downloads,local,history",
     val libTabsHidden: String = "",
-    val libDefaultTab: String = "ALL",          // ALL, ARTISTS, DOWNLOADS, LOCAL
+    val libDefaultTab: String = "ALL",          // ALL, PLAYLISTS, ALBUMS, ARTISTS, DOWNLOADS, LOCAL
     val libViewMode: String = "LIST",           // LIST, GRID
     val libCardSize: String = "NORMAL",         // SMALL, NORMAL, LARGE
-    val libSort: String = "RECENT",             // RECENT, NAME, ARTIST
-    val libHeaderStyle: String = "GLOW",        // GLOW, AURA, COVER, NONE
+    val libSort: String = "RECENT",             // RECENT, NAME, ARTIST, TRACK_COUNT
+    val libSortPlaylists: String = "RECENT",
+    val libSortAlbums: String = "RECENT",
+    val libSortArtists: String = "RECENT",
+    val libSortDownloads: String = "RECENT",
+    val libSortLocal: String = "RECENT",
+    val libHeaderStyle: String = "FULL",        // FULL, COMPACT, NONE
     val libHeaderIconScale: Float = 1.0f,       // 0.7..1.4
+    val libHeaderShowStats: Boolean = true,
+    val libHeaderShowSearch: Boolean = true,
+    val libHeaderShowPlay: Boolean = true,
+    val libHeaderShowShuffle: Boolean = true,
+    val libHeaderShowDownloadAll: Boolean = true,
     val rowShowCover: Boolean = true,
     val rowShowIndex: Boolean = false,
     val rowShowDuration: Boolean = true,
@@ -433,6 +443,10 @@ object AppearanceEditorController {
     var lyricsPageOpen by mutableStateOf(false)
     var requestedLyricsState by mutableStateOf<Boolean?>(null)
     var lyricsRequestTick by mutableStateOf(0)
+    var activeCategory by mutableStateOf(AppearanceCategory.QUICK)
+    var homeSubTabId by mutableStateOf("sections")
+    var librarySubTabId by mutableStateOf("tabs")
+    var onLiveDraftMutate by mutableStateOf<((next: GeneAppearance, coalesceKey: String?) -> Unit)?>(null)
 
     fun requestPlayerLyrics(openLyrics: Boolean) {
         lyricsPageOpen = openLyrics
@@ -450,6 +464,7 @@ object AppearanceEditorController {
         liveDraft = null
         showShowcaseOverlay = false
         requestedLyricsState = null
+        onLiveDraftMutate = null
     }
 }
 
@@ -800,8 +815,18 @@ object AppearanceStore {
         put("libViewMode", a.libViewMode)
         put("libCardSize", a.libCardSize)
         put("libSort", a.libSort)
+        put("libSortPlaylists", a.libSortPlaylists)
+        put("libSortAlbums", a.libSortAlbums)
+        put("libSortArtists", a.libSortArtists)
+        put("libSortDownloads", a.libSortDownloads)
+        put("libSortLocal", a.libSortLocal)
         put("libHeaderStyle", a.libHeaderStyle)
         put("libHeaderIconScale", a.libHeaderIconScale.toDouble())
+        put("libHeaderShowStats", a.libHeaderShowStats)
+        put("libHeaderShowSearch", a.libHeaderShowSearch)
+        put("libHeaderShowPlay", a.libHeaderShowPlay)
+        put("libHeaderShowShuffle", a.libHeaderShowShuffle)
+        put("libHeaderShowDownloadAll", a.libHeaderShowDownloadAll)
         put("rowShowCover", a.rowShowCover)
         put("rowShowIndex", a.rowShowIndex)
         put("rowShowDuration", a.rowShowDuration)
@@ -1077,8 +1102,22 @@ object AppearanceStore {
                 libViewMode = j.optString("libViewMode", d.libViewMode),
                 libCardSize = j.optString("libCardSize", d.libCardSize),
                 libSort = j.optString("libSort", d.libSort),
-                libHeaderStyle = j.optString("libHeaderStyle", d.libHeaderStyle),
+                libSortPlaylists = j.optString("libSortPlaylists", d.libSortPlaylists),
+                libSortAlbums = j.optString("libSortAlbums", d.libSortAlbums),
+                libSortArtists = j.optString("libSortArtists", d.libSortArtists),
+                libSortDownloads = j.optString("libSortDownloads", d.libSortDownloads),
+                libSortLocal = j.optString("libSortLocal", d.libSortLocal),
+                libHeaderStyle = when (val hs = j.optString("libHeaderStyle", d.libHeaderStyle)) {
+                    "GLOW", "AURA", "COVER" -> "FULL"
+                    "FULL", "COMPACT", "NONE" -> hs
+                    else -> d.libHeaderStyle
+                },
                 libHeaderIconScale = j.optDouble("libHeaderIconScale", d.libHeaderIconScale.toDouble()).toFloat(),
+                libHeaderShowStats = j.optBoolean("libHeaderShowStats", d.libHeaderShowStats),
+                libHeaderShowSearch = j.optBoolean("libHeaderShowSearch", d.libHeaderShowSearch),
+                libHeaderShowPlay = j.optBoolean("libHeaderShowPlay", d.libHeaderShowPlay),
+                libHeaderShowShuffle = j.optBoolean("libHeaderShowShuffle", d.libHeaderShowShuffle),
+                libHeaderShowDownloadAll = j.optBoolean("libHeaderShowDownloadAll", d.libHeaderShowDownloadAll),
                 rowShowCover = j.optBoolean("rowShowCover", d.rowShowCover),
                 rowShowIndex = j.optBoolean("rowShowIndex", d.rowShowIndex),
                 rowShowDuration = j.optBoolean("rowShowDuration", d.rowShowDuration),
@@ -1293,7 +1332,12 @@ object AppearanceStore {
         ) set += AppearanceCategory.HOME
         if (a.libTabsOrder != d.libTabsOrder || a.libTabsHidden != d.libTabsHidden || a.libDefaultTab != d.libDefaultTab ||
             a.libViewMode != d.libViewMode || a.libCardSize != d.libCardSize || a.libSort != d.libSort ||
-            a.libHeaderStyle != d.libHeaderStyle || a.rowShowCover != d.rowShowCover || a.rowShowIndex != d.rowShowIndex ||
+            a.libSortPlaylists != d.libSortPlaylists || a.libSortAlbums != d.libSortAlbums ||
+            a.libSortArtists != d.libSortArtists || a.libSortDownloads != d.libSortDownloads || a.libSortLocal != d.libSortLocal ||
+            a.libHeaderStyle != d.libHeaderStyle || a.libHeaderShowStats != d.libHeaderShowStats ||
+            a.libHeaderShowSearch != d.libHeaderShowSearch || a.libHeaderShowPlay != d.libHeaderShowPlay ||
+            a.libHeaderShowShuffle != d.libHeaderShowShuffle || a.libHeaderShowDownloadAll != d.libHeaderShowDownloadAll ||
+            a.rowShowCover != d.rowShowCover || a.rowShowIndex != d.rowShowIndex ||
             a.rowShowDuration != d.rowShowDuration || a.rowShowSource != d.rowShowSource
         ) set += AppearanceCategory.LIBRARY
         if (a.miniShape != d.miniShape || a.miniBg != d.miniBg || a.miniProgress != d.miniProgress ||

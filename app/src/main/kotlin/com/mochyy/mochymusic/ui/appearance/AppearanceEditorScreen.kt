@@ -128,12 +128,16 @@ fun AppearanceEditorHost(
     var activeFontRole by remember { mutableStateOf(FontTargetRole.HEADING) }
     var activeFontParam by remember { mutableStateOf(FontSubParam.FONT) }
     var activeSizeCategory by remember { mutableStateOf(SizeCategory.TEXT) }
+    var activeHomeSubTab by remember { mutableStateOf(HomeSubTab.SECTIONS) }
+    var activeLibrarySubTab by remember { mutableStateOf(LibrarySubTab.TABS) }
     var inspectorActive by remember { mutableStateOf(false) }
     var highlightedToken by remember { mutableStateOf<ColorToken?>(null) }
     var inspectorBanner by remember { mutableStateOf<String?>(null) }
     var activeScreen by remember { mutableStateOf(PreviewScreen.HOME) }
     var showAllSettings by remember { mutableStateOf(false) }
     var showResetDialog by remember { mutableStateOf(false) }
+    var showHomeResetDialog by remember { mutableStateOf(false) }
+    var showLibraryResetDialog by remember { mutableStateOf(false) }
     var showExitSheet by remember { mutableStateOf(false) }
     var comparingOriginal by remember { mutableStateOf(false) }
     var hostTopLeftInRoot by remember { mutableStateOf(Offset.Zero) }
@@ -181,15 +185,25 @@ fun AppearanceEditorHost(
             quickScreenSampleTarget = null
             activeFontParam = FontSubParam.FONT
             activeSizeCategory = SizeCategory.TEXT
+            activeHomeSubTab = HomeSubTab.SECTIONS
+            activeLibrarySubTab = LibrarySubTab.TABS
             inspectorActive = false
             highlightedToken = null
             inspectorBanner = null
             showAllSettings = false
             showResetDialog = false
+            showHomeResetDialog = false
+            showLibraryResetDialog = false
             showExitSheet = false
         } else {
             ColorInspectorRegistry.clear()
         }
+    }
+
+    LaunchedEffect(activeCategory, activeHomeSubTab, activeLibrarySubTab) {
+        AppearanceEditorController.activeCategory = activeCategory
+        AppearanceEditorController.homeSubTabId = activeHomeSubTab.id
+        AppearanceEditorController.librarySubTabId = activeLibrarySubTab.id
     }
 
     val isDirty = draft != savedAppearance
@@ -208,6 +222,14 @@ fun AppearanceEditorHost(
         redoStack.clear()
         draft = next
         AppearanceEditorController.liveDraft = next
+    }
+
+    LaunchedEffect(isOpen) {
+        AppearanceEditorController.onLiveDraftMutate = if (isOpen) {
+            { next, key -> updateDraft(next, coalesceKey = key) }
+        } else {
+            null
+        }
     }
 
     fun switchLiveScreen(target: PreviewScreen) {
@@ -270,6 +292,11 @@ fun AppearanceEditorHost(
         if (idx >= 0) {
             scope.launch { categoryListState.animateScrollToItem(idx) }
         }
+        when (cat) {
+            AppearanceCategory.HOME -> if (activeScreen != PreviewScreen.HOME) switchLiveScreen(PreviewScreen.HOME)
+            AppearanceCategory.LIBRARY -> if (activeScreen != PreviewScreen.LIBRARY) switchLiveScreen(PreviewScreen.LIBRARY)
+            else -> Unit
+        }
     }
 
     fun requestClose() {
@@ -286,6 +313,8 @@ fun AppearanceEditorHost(
                 quickTool != null -> quickTool = null
                 editingColorToken != null -> editingColorToken = null
                 showAllSettings -> showAllSettings = false
+                showHomeResetDialog -> showHomeResetDialog = false
+                showLibraryResetDialog -> showLibraryResetDialog = false
                 showResetDialog -> showResetDialog = false
                 showExitSheet -> showExitSheet = false
                 else -> requestClose()
@@ -309,6 +338,11 @@ fun AppearanceEditorHost(
         activeCategory == AppearanceCategory.FONT && activeFontParam == FontSubParam.FONT -> 228.dp
         activeCategory == AppearanceCategory.FONT -> 186.dp
         activeCategory == AppearanceCategory.SIZES -> 152.dp
+        activeCategory == AppearanceCategory.HOME && activeHomeSubTab == HomeSubTab.SECTIONS -> 244.dp
+        activeCategory == AppearanceCategory.HOME -> 176.dp
+        activeCategory == AppearanceCategory.LIBRARY && activeLibrarySubTab == LibrarySubTab.TABS -> 236.dp
+        activeCategory == AppearanceCategory.LIBRARY && activeLibrarySubTab == LibrarySubTab.FIRST -> 164.dp
+        activeCategory == AppearanceCategory.LIBRARY -> 252.dp
         else -> 112.dp
     }
     val animPanelHeight by animateDpAsState(
@@ -692,6 +726,28 @@ fun AppearanceEditorHost(
                                 },
                             )
                         }
+                        AppearanceCategory.HOME -> {
+                            AppearanceHomeTab(
+                                draft = draft,
+                                activeSubTab = activeHomeSubTab,
+                                onSelectSubTab = { activeHomeSubTab = it },
+                                onUpdateAppearance = { next, coalesceKey ->
+                                    updateDraft(next, coalesceKey = coalesceKey)
+                                },
+                                onRequestReset = { showHomeResetDialog = true },
+                            )
+                        }
+                        AppearanceCategory.LIBRARY -> {
+                            AppearanceLibraryTab(
+                                draft = draft,
+                                activeSubTab = activeLibrarySubTab,
+                                onSelectSubTab = { activeLibrarySubTab = it },
+                                onUpdateAppearance = { next, coalesceKey ->
+                                    updateDraft(next, coalesceKey = coalesceKey)
+                                },
+                                onRequestReset = { showLibraryResetDialog = true },
+                            )
+                        }
                         else -> Unit
                     }
                 }
@@ -805,7 +861,35 @@ fun AppearanceEditorHost(
                 )
             }
 
-            // Reset confirmation dialog
+            // Reset confirmation dialogs
+            if (showHomeResetDialog) {
+                EditorConfirmModal(
+                    title = "Сбросить настройки «Главной»?",
+                    message = "Порядок и видимость секций, а также размер верхнего блока «Герой» вернутся к стандартным. Действие можно отменить кнопкой Undo слева.",
+                    primaryText = "Сбросить",
+                    secondaryText = "Не надо",
+                    onPrimary = {
+                        val base = AppearanceEditorController.liveDraft ?: draft
+                        updateDraft(resetHomeAppearance(base))
+                        showHomeResetDialog = false
+                    },
+                    onSecondary = { showHomeResetDialog = false },
+                )
+            }
+            if (showLibraryResetDialog) {
+                EditorConfirmModal(
+                    title = "Сбросить настройки «Медиатеки»?",
+                    message = "Порядок вкладок, стартовая вкладка, вид, сортировка и параметры шапок вернутся к стандартным. Действие можно отменить кнопкой Undo слева.",
+                    primaryText = "Сбросить",
+                    secondaryText = "Не надо",
+                    onPrimary = {
+                        val base = AppearanceEditorController.liveDraft ?: draft
+                        updateDraft(resetLibraryAppearance(base))
+                        showLibraryResetDialog = false
+                    },
+                    onSecondary = { showLibraryResetDialog = false },
+                )
+            }
             if (showResetDialog) {
                 EditorConfirmModal(
                     title = "Сбросить всё оформление?",

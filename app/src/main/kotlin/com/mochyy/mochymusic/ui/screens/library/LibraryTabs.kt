@@ -5,7 +5,9 @@ package com.mochyy.mochymusic.ui.screens.library
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,34 +21,91 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.Placeable
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import com.mochyy.mochymusic.R
+import com.mochyy.mochymusic.ui.appearance.AppearanceCategory
+import com.mochyy.mochymusic.ui.appearance.AppearanceEditorController
+import com.mochyy.mochymusic.ui.appearance.GeneAppearance
+import com.mochyy.mochymusic.ui.appearance.LocalGeneAppearance
+import com.mochyy.mochymusic.ui.appearance.libHiddenTabsSet
+import com.mochyy.mochymusic.ui.appearance.normalizedLibTabsOrder
 import com.mochyy.mochymusic.ui.screens.search.SearchColors
 import com.mochyy.mochymusic.ui.screens.search.SearchHorizontalPadding
 import com.mochyy.mochymusic.ui.theme.RoundedCornerShape
 import com.mochyy.mochymusic.viewmodels.LibraryShelfKind
 import com.mochyy.mochymusic.ui.component.RemoteFocus
 
-// what the library shows, everything, what plays from the phone, what the player has cached or what was imported, and the shelf is the slice of the library a tab is built from if it is one
+// what the library shows, everything, customizable collection tabs, what plays from the phone, cached or imported
 enum class LibraryTab(val labelRes: Int, val shelf: LibraryShelfKind? = null) {
     All(R.string.library_tab_all),
+    Playlists(R.string.playlists),
+    Albums(R.string.albums),
+    Artists(R.string.artists),
     Local(R.string.library_tab_local, LibraryShelfKind.Local),
     Cached(R.string.cached, LibraryShelfKind.Cached),
     History(R.string.history),
     Genres(R.string.library_tab_genres),
     Imported(R.string.library_tab_imported),
+    ;
+
+    fun customId(): String? = when (this) {
+        Playlists -> "playlists"
+        Albums -> "albums"
+        Artists -> "artists"
+        Cached -> "downloads"
+        Local -> "local"
+        History -> "history"
+        else -> null
+    }
+}
+
+fun libraryTabFromDefaultId(id: String): LibraryTab = when (id) {
+    "PLAYLISTS" -> LibraryTab.Playlists
+    "ALBUMS" -> LibraryTab.Albums
+    "ARTISTS" -> LibraryTab.Artists
+    "DOWNLOADS" -> LibraryTab.Cached
+    "LOCAL" -> LibraryTab.Local
+    else -> LibraryTab.All
+}
+
+fun visibleLibraryTabs(appearance: GeneAppearance): List<LibraryTab> {
+    val hidden = libHiddenTabsSet(appearance.libTabsHidden)
+    val ordered = normalizedLibTabsOrder(appearance.libTabsOrder)
+        .filterNot { it in hidden }
+        .mapNotNull { id ->
+            when (id) {
+                "playlists" -> LibraryTab.Playlists
+                "albums" -> LibraryTab.Albums
+                "artists" -> LibraryTab.Artists
+                "downloads" -> LibraryTab.Cached
+                "local" -> LibraryTab.Local
+                "history" -> LibraryTab.History
+                else -> null
+            }
+        }
+    return listOf(LibraryTab.All) + ordered + listOf(LibraryTab.Genres, LibraryTab.Imported)
 }
 
 private val ChipTrack get() = if (com.mochyy.mochymusic.ui.theme.AppPalette.dark) Color(0xFF161618) else Color(0xFFF0F0F3)
@@ -64,20 +123,105 @@ fun LibraryTabChips(
     onSelect: (LibraryTab) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val appearance = LocalGeneAppearance.current
+    val visibleTabs = remember(appearance.libTabsOrder, appearance.libTabsHidden) {
+        visibleLibraryTabs(appearance)
+    }
+    val isEditingTabs = AppearanceEditorController.isOpen &&
+        AppearanceEditorController.activeCategory == AppearanceCategory.LIBRARY &&
+        AppearanceEditorController.librarySubTabId == "tabs"
+    val currentAppearance by rememberUpdatedState(appearance)
+    val haptic = LocalHapticFeedback.current
+    val swapPx = with(LocalDensity.current) { 54.dp.toPx() }
+    var draggingTabId by remember { mutableStateOf<String?>(null) }
+    var dragDeltaX by remember { mutableFloatStateOf(0f) }
+
     // with a big font or display size the pills that don't fit wrap to a row below, each row with its own track so no empty dark patch is left beside it
     Layout(
         modifier = modifier,
         content = {
-            LibraryTab.entries.forEach { _ -> Box(Modifier.background(ChipTrack, RoundedCornerShape(percent = 50))) }
-            LibraryTab.entries.forEach { tab -> LibraryTabChip(tab, isSelected = tab == selected, onSelect = onSelect) }
+            visibleTabs.forEach { _ -> Box(Modifier.background(ChipTrack, RoundedCornerShape(percent = 50))) }
+            visibleTabs.forEach { tab ->
+                val customId = tab.customId()
+                val isDragging = customId != null && draggingTabId == customId
+                val chipMod = if (isEditingTabs && customId != null) {
+                    Modifier
+                        .zIndex(if (isDragging) 10f else 0f)
+                        .graphicsLayer {
+                            translationX = if (isDragging) dragDeltaX else 0f
+                            if (isDragging) {
+                                scaleX = 1.05f
+                                scaleY = 1.05f
+                            }
+                        }
+                        .pointerInput(customId) {
+                            detectHorizontalDragGestures(
+                                onDragStart = {
+                                    draggingTabId = customId
+                                    dragDeltaX = 0f
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                },
+                                onHorizontalDrag = { change, amount ->
+                                    change.consume()
+                                    dragDeltaX += amount
+                                    val fullOrder = normalizedLibTabsOrder(currentAppearance.libTabsOrder).toMutableList()
+                                    val hidden = libHiddenTabsSet(currentAppearance.libTabsHidden)
+                                    val visibleIds = fullOrder.filterNot { it in hidden }
+                                    val vIdx = visibleIds.indexOf(customId)
+                                    val mutate = AppearanceEditorController.onLiveDraftMutate ?: return@detectHorizontalDragGestures
+                                    if (vIdx >= 0 && dragDeltaX > swapPx && vIdx < visibleIds.lastIndex) {
+                                        val nextId = visibleIds[vIdx + 1]
+                                        val a = fullOrder.indexOf(customId)
+                                        val b = fullOrder.indexOf(nextId)
+                                        if (a >= 0 && b >= 0) {
+                                            fullOrder[a] = nextId
+                                            fullOrder[b] = customId
+                                            dragDeltaX -= swapPx
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            mutate(currentAppearance.copy(libTabsOrder = fullOrder.joinToString(",")), "lib_tabs_order")
+                                        }
+                                    } else if (vIdx > 0 && dragDeltaX < -swapPx) {
+                                        val prevId = visibleIds[vIdx - 1]
+                                        val a = fullOrder.indexOf(customId)
+                                        val b = fullOrder.indexOf(prevId)
+                                        if (a >= 0 && b >= 0) {
+                                            fullOrder[a] = prevId
+                                            fullOrder[b] = customId
+                                            dragDeltaX += swapPx
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            mutate(currentAppearance.copy(libTabsOrder = fullOrder.joinToString(",")), "lib_tabs_order")
+                                        }
+                                    }
+                                },
+                                onDragEnd = {
+                                    draggingTabId = null
+                                    dragDeltaX = 0f
+                                },
+                                onDragCancel = {
+                                    draggingTabId = null
+                                    dragDeltaX = 0f
+                                },
+                            )
+                        }
+                } else {
+                    Modifier
+                }
+                LibraryTabChip(
+                    tab = tab,
+                    isSelected = tab == selected,
+                    highlightBorder = isEditingTabs && customId != null,
+                    onSelect = onSelect,
+                    modifier = chipMod,
+                )
+            }
         },
     ) { measurables, constraints ->
-        val tracks = measurables.take(LibraryTab.entries.size)
+        val tracks = measurables.take(visibleTabs.size)
         val pad = ChipTrackPadding.roundToPx()
         val gap = ChipGap.roundToPx()
         val rowGap = ChipRowGap.roundToPx()
         val room = if (constraints.hasBoundedWidth) (constraints.maxWidth - pad * 2).coerceAtLeast(0) else Constraints.Infinity
-        val chips = measurables.drop(LibraryTab.entries.size).map { it.measure(Constraints(maxWidth = room)) }
+        val chips = measurables.drop(visibleTabs.size).map { it.measure(Constraints(maxWidth = room)) }
 
         // a pill stays on the current row while it fits, otherwise it starts the next one
         val rows = mutableListOf(mutableListOf<Placeable>())
@@ -118,17 +262,27 @@ fun LibraryTabChips(
 }
 
 @Composable
-private fun LibraryTabChip(tab: LibraryTab, isSelected: Boolean, onSelect: (LibraryTab) -> Unit) {
+private fun LibraryTabChip(
+    tab: LibraryTab,
+    isSelected: Boolean,
+    highlightBorder: Boolean = false,
+    onSelect: (LibraryTab) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val background by animateColorAsState(
         targetValue = if (isSelected) ChipSelected else Chip,
         animationSpec = tween(220),
         label = "libraryTabChip",
     )
+    val shape = RoundedCornerShape(percent = 50)
     Box(
         contentAlignment = Alignment.Center,
-        modifier = Modifier
-            .clip(RoundedCornerShape(percent = 50))
+        modifier = modifier
+            .clip(shape)
             .background(background)
+            .then(
+                if (highlightBorder) Modifier.border(0.9.dp, Color.White.copy(alpha = 0.42f), shape) else Modifier
+            )
             .clickable(
                 role = Role.Tab,
                 interactionSource = remember { MutableInteractionSource() },

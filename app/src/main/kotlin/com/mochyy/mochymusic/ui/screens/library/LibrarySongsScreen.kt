@@ -102,7 +102,10 @@ fun LibrarySongsScreen(
     @Suppress("UNUSED_PARAMETER") pureBlack: Boolean = false,
 ) {
     val viewModel: LibraryHomeViewModel = hiltViewModel()
-    val songs by viewModel.songs.collectAsState()
+    val songsRaw by viewModel.songs.collectAsState()
+    val appearance = com.mochyy.mochymusic.ui.appearance.LocalGeneAppearance.current
+    val songs = remember(songsRaw, appearance.libSort) { sortSongsByOption(songsRaw, appearance.libSort) }
+    val context = androidx.compose.ui.platform.LocalContext.current
     val playerConnection = LocalPlayerConnection.current ?: return
     val menuState = LocalMenuState.current
     val title = stringResource(R.string.lib_all_songs_title)
@@ -148,6 +151,7 @@ fun LibrarySongsScreen(
             if (isThisQueue) playerConnection.togglePlayPause() else play(layout?.ordered ?: songs, null, shuffle = false)
         },
         onShuffleClick = { play(layout?.ordered ?: songs, null, shuffle = true) },
+        onDownloadAllClick = { downloadSongsBatch(context, layout?.ordered ?: songs) },
         query = query,
         onQueryChange = { query = it },
         searchPlaceholder = stringResource(R.string.lib_songs_search),

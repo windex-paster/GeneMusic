@@ -5,6 +5,8 @@ package com.mochyy.mochymusic.ui.screens.library
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -32,9 +34,11 @@ import com.mochyy.mochymusic.ui.component.GlassState
 import com.mochyy.mochymusic.ui.component.glassRoot
 import com.mochyy.mochymusic.ui.screens.search.SearchColors
 import com.mochyy.mochymusic.ui.screens.search.SearchField
+import com.mochyy.mochymusic.ui.screens.search.SearchFieldHeight
 import com.mochyy.mochymusic.ui.screens.search.SearchGlassTopBar
 import com.mochyy.mochymusic.ui.screens.search.SearchHorizontalPadding
 import com.mochyy.mochymusic.ui.screens.search.searchTopBarHeight
+import com.mochyy.mochymusic.ui.utils.stableStatusBars
 import com.mochyy.mochymusic.viewmodels.ShelfAlbum
 import com.mochyy.mochymusic.module.catalog.AlbumItem
 import com.mochyy.mochymusic.module.catalog.CatalogArtistRef as InnertubeArtist
@@ -60,6 +64,19 @@ fun LibraryScaffold(
     trailing: (@Composable () -> Unit)? = null,
     content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit,
 ) {
+    val appearance = com.mochyy.mochymusic.ui.appearance.LocalGeneAppearance.current
+    val showTitleBlock = appearance.libHeaderStyle != "NONE"
+    val showSearchField = appearance.libHeaderShowSearch
+    val titleHeight = if (subtitle != null) LibraryTitleBlockHeight else 62.dp
+    val topPadding = if (!showTitleBlock && !showSearchField) {
+        WindowInsets.stableStatusBars.asPaddingValues().calculateTopPadding() + 12.dp
+    } else {
+        searchTopBarHeight(
+            withTitle = showTitleBlock,
+            titleBlockHeight = titleHeight,
+        ) - (if (showSearchField) 0.dp else SearchFieldHeight)
+    }
+
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -75,31 +92,32 @@ fun LibraryScaffold(
                 state = listState,
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(
-                    top = searchTopBarHeight(
-                        withTitle = true,
-                        titleBlockHeight = if (subtitle != null) LibraryTitleBlockHeight else 62.dp,
-                    ),
+                    top = topPadding,
                     bottom = bottomInset + 24.dp,
                 ),
                 content = content,
             )
         }
 
-        SearchGlassTopBar(
-            glassState = glassState,
-            progressProvider = collapseProvider,
-            pureBlack = pureBlack,
-            title = title,
-            subtitle = subtitle,
-            titleBlockHeight = if (subtitle != null) LibraryTitleBlockHeight else 62.dp,
-            trailing = trailing,
-        ) {
-            SearchField(
-                value = query,
-                onValueChange = onQueryChange,
-                onSearch = {},
-                placeholder = searchPlaceholder,
-            )
+        if (showTitleBlock || showSearchField) {
+            SearchGlassTopBar(
+                glassState = glassState,
+                progressProvider = collapseProvider,
+                pureBlack = pureBlack,
+                title = if (showTitleBlock) title else null,
+                subtitle = if (showTitleBlock) subtitle else null,
+                titleBlockHeight = titleHeight,
+                trailing = if (showTitleBlock) trailing else null,
+            ) {
+                if (showSearchField) {
+                    SearchField(
+                        value = query,
+                        onValueChange = onQueryChange,
+                        onSearch = {},
+                        placeholder = searchPlaceholder,
+                    )
+                }
+            }
         }
     }
 }

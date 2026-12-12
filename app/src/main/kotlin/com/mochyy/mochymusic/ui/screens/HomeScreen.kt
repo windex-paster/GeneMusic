@@ -98,6 +98,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.graphics.TransformOrigin
 
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -788,9 +789,10 @@ fun HomeScreen(
 
     val lazylistState = rememberLazyListState()
 
+    val appearance = com.mochyy.mochymusic.ui.appearance.LocalGeneAppearance.current
     val carouselHeightDp = com.mochyy.mochymusic.ui.component.heroHeight()
     val collapseDistancePx = with(LocalDensity.current) {
-        if (homeStyle == HomeStyle.MOCHYY) carouselHeightDp.toPx() else 140.dp.toPx()
+        if (homeStyle == HomeStyle.MOCHYY && appearance.homeHeroStyle != "NONE") carouselHeightDp.coerceAtLeast(140.dp).toPx() else 140.dp.toPx()
     }
 
     val firstItemScrollOffset by remember(collapseDistancePx) {
@@ -1222,6 +1224,33 @@ fun HomeScreen(
         }
     }
 
+    val visibleHomeSlots = remember(appearance.homeSectionsOrder, appearance.homeSectionsHidden) {
+        val hidden = com.mochyy.mochymusic.ui.appearance.homeHiddenSet(appearance.homeSectionsHidden)
+        com.mochyy.mochymusic.ui.appearance.normalizedHomeSectionsOrder(appearance.homeSectionsOrder).filterNot { it in hidden }
+    }
+    val isEditingHomeSections = com.mochyy.mochymusic.ui.appearance.AppearanceEditorController.isOpen &&
+        com.mochyy.mochymusic.ui.appearance.AppearanceEditorController.activeCategory == com.mochyy.mochymusic.ui.appearance.AppearanceCategory.HOME &&
+        com.mochyy.mochymusic.ui.appearance.AppearanceEditorController.homeSubTabId == "sections"
+
+    fun mutateHomeSlotOrder(fromSlot: String, delta: Int) {
+        val mutate = com.mochyy.mochymusic.ui.appearance.AppearanceEditorController.onLiveDraftMutate ?: return
+        val fullOrder = com.mochyy.mochymusic.ui.appearance.normalizedHomeSectionsOrder(appearance.homeSectionsOrder).toMutableList()
+        val idx = fullOrder.indexOf(fromSlot)
+        val target = idx + delta
+        if (idx >= 0 && target in fullOrder.indices) {
+            fullOrder[idx] = fullOrder[target]
+            fullOrder[target] = fromSlot
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            mutate(appearance.copy(homeSectionsOrder = fullOrder.joinToString(",")), "home_sections_order")
+        }
+    }
+
+    fun hideHomeSlotFromPreview(slotId: String) {
+        val mutate = com.mochyy.mochymusic.ui.appearance.AppearanceEditorController.onLiveDraftMutate ?: return
+        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+        mutate(com.mochyy.mochymusic.ui.appearance.toggleHomeSectionVisibility(appearance, slotId), null)
+    }
+
     LaunchedEffect(mostPlayedSongsForHome) {
         quickPicksLazyGridState.scrollToItem(0)
     }
@@ -1362,29 +1391,35 @@ fun HomeScreen(
                     ) {
                 when (homeStyle) {
                     HomeStyle.MOCHYY -> {
-                        item(key = "hero", contentType = "hero") {
-                            HeroCarousel(
-                                keepListening = keepListening,
-                                lastPlayedSong = mediaMetadataState.value ?: lastPlayedSong,
-                                dailyDiscover = dailyDiscover,
-                                playerConnection = playerConnection,
-                                navController = navController,
-                                heroScrollProgressProvider = heroScrollProgressProvider,
-                                isLoading = isFirstLoad || starterSongs == null,
-                                hold = launchHold,
-                                gachaPool = gachaPool,
-                                starterItems = starterItems,
-                                playlistPicks = playlistPicks,
-                                similarRecommendations = similarRecommendations,
-                                onRepeat = mostPlayedSongsForHome,
-                                forgottenFavorites = forgottenFavorites,
-                                speedDialCovers = speedDialCovers,
-                                onSummonSpeedDial = openSpeedDial,
-                                rewrap = rewrapCard,
-                                onOpenRewrap = { showRewrap = true },
-                                onShareRewrap = { card -> menuState.showRewrapCard(card.bundle) },
-                                modifier = Modifier.launchRise(order = 1),
-                            )
+                        if (appearance.homeHeroStyle == "NONE") {
+                            item(key = "hero_none", contentType = "spacer") {
+                                Spacer(Modifier.height(WindowInsets.stableSystemBars.asPaddingValues().calculateTopPadding() + 56.dp))
+                            }
+                        } else {
+                            item(key = "hero", contentType = "hero") {
+                                HeroCarousel(
+                                    keepListening = keepListening,
+                                    lastPlayedSong = mediaMetadataState.value ?: lastPlayedSong,
+                                    dailyDiscover = dailyDiscover,
+                                    playerConnection = playerConnection,
+                                    navController = navController,
+                                    heroScrollProgressProvider = heroScrollProgressProvider,
+                                    isLoading = isFirstLoad || starterSongs == null,
+                                    hold = launchHold,
+                                    gachaPool = gachaPool,
+                                    starterItems = starterItems,
+                                    playlistPicks = playlistPicks,
+                                    similarRecommendations = similarRecommendations,
+                                    onRepeat = mostPlayedSongsForHome,
+                                    forgottenFavorites = forgottenFavorites,
+                                    speedDialCovers = speedDialCovers,
+                                    onSummonSpeedDial = openSpeedDial,
+                                    rewrap = rewrapCard,
+                                    onOpenRewrap = { showRewrap = true },
+                                    onShareRewrap = { card -> menuState.showRewrapCard(card.bundle) },
+                                    modifier = Modifier.launchRise(order = 1),
+                                )
+                            }
                         }
                     }
                     HomeStyle.LISTEN_NOW -> {
@@ -1431,17 +1466,8 @@ fun HomeScreen(
                     }
                 }
 
-                // BYOS offline banner removed in Gene.
-
-                // nothing but bones while the launch intro plays; the rows reveal once it lands
-                // a service's own endless radio, when an installed one has it
-                if (showWave && homeStyle == HomeStyle.MOCHYY) item(key = "wave", contentType = "wave") {
-                    com.mochyy.mochymusic.ui.screens.wave.WaveCard()
-                }
-                if (showTopCharts) item(key = "top_charts", contentType = "top_charts") {
-                    com.mochyy.mochymusic.ui.screens.wave.TopChartsSection(viewModel = waveViewModel)
-                }
-                if (!launchHold) homeSections.forEach { section ->
+                // Dynamic order & visibility driven by GeneAppearance Home settings
+                fun emitHomeSection(section: HomeSection) {
                     when (section) {
                         HomeSection.Pinned -> {
                             pinnedItems.takeIf { it.isNotEmpty() }?.let { items ->
@@ -1741,9 +1767,211 @@ fun HomeScreen(
                             }
                         }
                     }
+                }
 
-                    item(key = "section_spacer_${section.id}", contentType = "spacer") {
-                        Spacer(modifier = Modifier.height(34.dp))
+                if (!launchHold) {
+                    val categories = homeCategories.orEmpty()
+                    val releaseCats = categories.filter { it.kind == HomeCategory.Kind.NewFromArtists }
+                    val artistCats = categories.filter { it.kind == HomeCategory.Kind.MoreLikeArtist }
+                    val mixCats = categories.filter {
+                        it.kind != HomeCategory.Kind.NewFromArtists && it.kind != HomeCategory.Kind.MoreLikeArtist
+                    }
+                    val feedSections = homePage?.sections.orEmpty()
+                        .mapIndexed { index, section -> index to section }
+                        .filter { (index, section) ->
+                            feedVideoKinds[index] != FeedVideoKind.Live && feedVideoKinds[index] != FeedVideoKind.MusicVideos &&
+                                !(section.isSpeedDial && homeStyle == HomeStyle.MOCHYY)
+                        }
+                    val releaseFeed = feedSections.filter { (_, sec) ->
+                        sec.title.contains("релиз", ignoreCase = true) ||
+                            sec.title.contains("новин", ignoreCase = true) ||
+                            sec.title.contains("release", ignoreCase = true) ||
+                            sec.title.contains("new ", ignoreCase = true)
+                    }
+                    val releaseIndices = releaseFeed.map { it.first }.toSet()
+                    val podcastFeed = feedSections.filter { (idx, sec) ->
+                        idx !in releaseIndices && (
+                            sec.title.contains("подкаст", ignoreCase = true) ||
+                                sec.title.contains("podcast", ignoreCase = true) ||
+                                sec.title.contains("шоу", ignoreCase = true) ||
+                                sec.title.contains("эпизод", ignoreCase = true)
+                        )
+                    }
+                    val podcastIndices = podcastFeed.map { it.first }.toSet()
+                    val otherFeed = feedSections.filter { (idx, _) -> idx !in releaseIndices && idx !in podcastIndices }
+
+                    val fullSlotOrder = com.mochyy.mochymusic.ui.appearance.normalizedHomeSectionsOrder(appearance.homeSectionsOrder)
+
+                    visibleHomeSlots.forEach { slotId ->
+                        val slotLabel = com.mochyy.mochymusic.ui.appearance.HomeSectionDef.byId(slotId)?.label ?: slotId
+                        val canMoveUp = fullSlotOrder.indexOf(slotId) > 0
+                        val canMoveDown = fullSlotOrder.indexOf(slotId) in 0 until fullSlotOrder.lastIndex
+
+                        var slotEmitted = false
+                        if (isEditingHomeSections) {
+                            item(key = "home_edit_bar_$slotId", contentType = "home_edit_bar") {
+                                HomeEditableSectionBar(
+                                    title = slotLabel,
+                                    canMoveUp = canMoveUp,
+                                    canMoveDown = canMoveDown,
+                                    onMoveUp = { mutateHomeSlotOrder(slotId, -1) },
+                                    onMoveDown = { mutateHomeSlotOrder(slotId, 1) },
+                                    onHide = { hideHomeSlotFromPreview(slotId) },
+                                )
+                            }
+                        }
+
+                        when (slotId) {
+                            "quick" -> {
+                                if (pinnedItems.isNotEmpty()) {
+                                    emitHomeSection(HomeSection.Pinned)
+                                    slotEmitted = true
+                                }
+                                if (recentlyPlayed?.isNotEmpty() == true) {
+                                    emitHomeSection(HomeSection.RecentlyPlayed)
+                                    slotEmitted = true
+                                }
+                            }
+                            "sotd" -> {
+                                val sotdSong = mostPlayedSongsForHome?.firstOrNull() ?: recentHistorySongs?.firstOrNull()
+                                val sotdDiscover = (dailyDiscover?.firstOrNull()?.recommendation as? SongItem)
+                                if (sotdSong != null || sotdDiscover != null) {
+                                    slotEmitted = true
+                                    homeItem("sotd_card", revealSeen, "sotd") {
+                                        HomeSongOfDayCard(
+                                            title = sotdDiscover?.title ?: sotdSong?.song?.title.orEmpty(),
+                                            artist = sotdDiscover?.artists?.joinToString { it.name }
+                                                ?: sotdSong?.artists?.joinToString { it.name }.orEmpty(),
+                                            thumbnailUrl = sotdDiscover?.thumbnail ?: sotdSong?.song?.thumbnailUrl,
+                                            onClick = {
+                                                when {
+                                                    sotdSong != null -> playSong(sotdSong)
+                                                    sotdDiscover != null -> playerConnection.playQueue(
+                                                        YouTubeQueue.forSong(sotdDiscover.endpoint, sotdDiscover.toMediaMetadata())
+                                                    )
+                                                }
+                                            },
+                                        )
+                                    }
+                                }
+                            }
+                            "time" -> {
+                                val tracks = recentHistorySongs.orEmpty().ifEmpty { mostPlayedSongsForHome.orEmpty() }
+                                val totalSecs = tracks.sumOf { it.song.duration.coerceAtLeast(0) }
+                                if (tracks.isNotEmpty() || isEditingHomeSections) {
+                                    slotEmitted = true
+                                    homeItem("listening_time_card", revealSeen, "time") {
+                                        HomeListeningTimeCard(
+                                            trackCount = tracks.size,
+                                            totalSeconds = totalSecs,
+                                            onClick = { navController.navigate("history") },
+                                        )
+                                    }
+                                }
+                            }
+                            "mixes" -> {
+                                mixCats.forEach { cat ->
+                                    emitHomeSection(HomeSection.Category(cat.id))
+                                    slotEmitted = true
+                                }
+                                if (forgottenFavorites?.isNotEmpty() == true) {
+                                    emitHomeSection(HomeSection.DontForgetTheseSongs)
+                                    slotEmitted = true
+                                }
+                            }
+                            "now" -> {
+                                if (showWave && homeStyle == HomeStyle.MOCHYY) {
+                                    item(key = "wave", contentType = "wave") {
+                                        com.mochyy.mochymusic.ui.screens.wave.WaveCard()
+                                    }
+                                    slotEmitted = true
+                                }
+                                if (liveRow?.isNotEmpty() == true) {
+                                    emitHomeSection(HomeSection.LiveShows)
+                                    slotEmitted = true
+                                }
+                                if (musicVideoRow?.isNotEmpty() == true) {
+                                    emitHomeSection(HomeSection.MusicVideos)
+                                    slotEmitted = true
+                                }
+                            }
+                            "chart" -> {
+                                if (showTopCharts) {
+                                    item(key = "top_charts", contentType = "top_charts") {
+                                        com.mochyy.mochymusic.ui.screens.wave.TopChartsSection(viewModel = waveViewModel)
+                                    }
+                                    slotEmitted = true
+                                }
+                                if (allTimeHits?.isNotEmpty() == true) {
+                                    emitHomeSection(HomeSection.AllTimeHits)
+                                    slotEmitted = true
+                                }
+                            }
+                            "history" -> {
+                                if (recentHistorySongs?.isNotEmpty() == true) {
+                                    emitHomeSection(HomeSection.History)
+                                    slotEmitted = true
+                                }
+                            }
+                            "releases" -> {
+                                releaseCats.forEach { cat ->
+                                    emitHomeSection(HomeSection.Category(cat.id))
+                                    slotEmitted = true
+                                }
+                                releaseFeed.forEach { (idx, sec) ->
+                                    emitHomeSection(HomeSection.HomePageSection(idx, sec.title))
+                                    slotEmitted = true
+                                }
+                            }
+                            "artists" -> {
+                                if (artistListItems?.isNotEmpty() == true) {
+                                    emitHomeSection(HomeSection.ArtistList)
+                                    slotEmitted = true
+                                }
+                                artistCats.forEach { cat ->
+                                    emitHomeSection(HomeSection.Category(cat.id))
+                                    slotEmitted = true
+                                }
+                            }
+                            "user_playlists" -> {
+                                if (communityPlaylists?.isNotEmpty() == true) {
+                                    emitHomeSection(HomeSection.FromTheCommunity)
+                                    slotEmitted = true
+                                }
+                                if (accountPlaylists?.isNotEmpty() == true || localPlaylists?.isNotEmpty() == true) {
+                                    emitHomeSection(HomeSection.AccountPlaylists)
+                                    slotEmitted = true
+                                }
+                            }
+                            "podcasts" -> {
+                                podcastFeed.forEach { (idx, sec) ->
+                                    emitHomeSection(HomeSection.HomePageSection(idx, sec.title))
+                                    slotEmitted = true
+                                }
+                            }
+                            "top_listeners" -> {
+                                if (mostPlayedSongsForHome?.isNotEmpty() == true) {
+                                    emitHomeSection(HomeSection.MostPlayed)
+                                    slotEmitted = true
+                                }
+                                otherFeed.forEach { (idx, sec) ->
+                                    emitHomeSection(HomeSection.HomePageSection(idx, sec.title))
+                                    slotEmitted = true
+                                }
+                            }
+                        }
+
+                        if (!slotEmitted && isEditingHomeSections) {
+                            item(key = "home_edit_empty_$slotId", contentType = "home_edit_placeholder") {
+                                HomeEditingSlotPlaceholder(title = slotLabel)
+                            }
+                            slotEmitted = true
+                        }
+                        if (slotEmitted) {
+                            item(key = "section_spacer_$slotId", contentType = "spacer") {
+                                Spacer(modifier = Modifier.height(if (isEditingHomeSections) 18.dp else 30.dp))
+                            }
+                        }
                     }
                 }
 
@@ -1944,5 +2172,210 @@ fun HomeScreen(
 
         }
     }
+    }
+}
+
+@Composable
+private fun HomeEditableSectionBar(
+    title: String,
+    canMoveUp: Boolean,
+    canMoveDown: Boolean,
+    onMoveUp: () -> Unit,
+    onMoveDown: () -> Unit,
+    onHide: () -> Unit,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 4.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(Color(0xFF1A1A1E).copy(alpha = 0.92f))
+            .border(0.75.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(14.dp))
+            .padding(horizontal = 12.dp, vertical = 7.dp),
+    ) {
+        Icon(
+            painter = painterResource(R.drawable.drag_handle),
+            contentDescription = null,
+            tint = Color.White.copy(alpha = 0.65f),
+            modifier = Modifier.size(16.dp),
+        )
+        Text(
+            text = title,
+            color = Color.White,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        if (canMoveUp) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(26.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.10f))
+                    .clickable(onClick = onMoveUp),
+            ) {
+                Icon(painterResource(R.drawable.arrow_upward), contentDescription = "Вверх", tint = Color.White, modifier = Modifier.size(14.dp))
+            }
+        }
+        if (canMoveDown) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(26.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.10f))
+                    .clickable(onClick = onMoveDown),
+            ) {
+                Icon(painterResource(R.drawable.arrow_downward), contentDescription = "Вниз", tint = Color.White, modifier = Modifier.size(14.dp))
+            }
+        }
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(26.dp)
+                .clip(CircleShape)
+                .background(Color.White.copy(alpha = 0.10f))
+                .clickable(onClick = onHide),
+        ) {
+            Icon(painterResource(R.drawable.visibility_off), contentDescription = "Скрыть", tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(14.dp))
+        }
+    }
+}
+
+@Composable
+private fun HomeEditingSlotPlaceholder(title: String) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 4.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(Color.White.copy(alpha = 0.05f))
+            .border(0.75.dp, Color.White.copy(alpha = 0.09f), RoundedCornerShape(16.dp))
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+    ) {
+        Text(
+            text = "$title • пока пусто",
+            color = Color.White.copy(alpha = 0.55f),
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Medium,
+        )
+    }
+}
+
+@Composable
+private fun HomeSongOfDayCard(
+    title: String,
+    artist: String,
+    thumbnailUrl: String?,
+    onClick: () -> Unit,
+) {
+    val accent = com.mochyy.mochymusic.ui.appearance.AppearanceStore.resolvedAccent(
+        com.mochyy.mochymusic.ui.appearance.LocalGeneAppearance.current,
+        dark = com.mochyy.mochymusic.ui.theme.AppPalette.dark,
+    )
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .background(com.mochyy.mochymusic.ui.theme.AppPalette.ink.copy(alpha = 0.07f))
+            .clickable(onClick = onClick)
+            .padding(12.dp),
+    ) {
+        AsyncImage(
+            model = thumbnailUrl?.resize(240, 240),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .size(56.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(com.mochyy.mochymusic.ui.theme.AppPalette.ink.copy(alpha = 0.1f)),
+        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = "ПЕСНЯ ДНЯ",
+                color = accent,
+                fontSize = 10.5.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.6.sp,
+            )
+            Text(
+                text = title,
+                color = com.mochyy.mochymusic.ui.theme.AppPalette.ink,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (artist.isNotBlank()) {
+                Text(
+                    text = artist,
+                    color = com.mochyy.mochymusic.ui.theme.AppPalette.ink.copy(alpha = 0.62f),
+                    fontSize = 12.5.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(36.dp)
+                .clip(CircleShape)
+                .background(accent),
+        ) {
+            Icon(painterResource(R.drawable.play), contentDescription = "Слушать", tint = Color.Black, modifier = Modifier.size(18.dp))
+        }
+    }
+}
+
+@Composable
+private fun HomeListeningTimeCard(
+    trackCount: Int,
+    totalSeconds: Int,
+    onClick: () -> Unit,
+) {
+    val hours = totalSeconds / 3600
+    val mins = (totalSeconds % 3600) / 60
+    val formatted = if (hours > 0) "${hours} ч ${mins} мин" else "${mins} мин"
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .background(com.mochyy.mochymusic.ui.theme.AppPalette.ink.copy(alpha = 0.07f))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = "Время в музыке",
+                color = com.mochyy.mochymusic.ui.theme.AppPalette.ink,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                text = if (trackCount > 0) "$formatted • $trackCount недавних треков" else "Статистика появится после прослушиваний",
+                color = com.mochyy.mochymusic.ui.theme.AppPalette.ink.copy(alpha = 0.62f),
+                fontSize = 12.5.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Icon(
+            painter = painterResource(R.drawable.history),
+            contentDescription = null,
+            tint = com.mochyy.mochymusic.ui.theme.AppPalette.ink.copy(alpha = 0.72f),
+            modifier = Modifier.size(20.dp),
+        )
     }
 }

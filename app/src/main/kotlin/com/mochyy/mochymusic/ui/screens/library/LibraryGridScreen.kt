@@ -80,16 +80,24 @@ fun LibraryGridScreen(
     val collapse = rememberCollapseProgress(listState)
     val bottomInset = LocalPlayerAwareWindowInsets.current.asPaddingValues().calculateBottomPadding()
 
+    val appearance = com.mochyy.mochymusic.ui.appearance.LocalGeneAppearance.current
+    val gridCols = when {
+        appearance.libViewMode == "LIST" -> 1
+        appearance.libCardSize == "SMALL" -> 3
+        appearance.libCardSize == "LARGE" -> 2
+        else -> 2
+    }
+
     val visible = remember(entries, query.text) {
         val q = query.text.trim()
         if (q.isBlank()) entries else entries.filter { it.title.contains(q, ignoreCase = true) }
     }
-    // chunked into pairs and laid out as a lazy column of rows instead of a lazy grid because the collapsing header needs a lazy list state to read scroll from and a grid state is a different type it can't consume
-    val rows = remember(visible) { visible.chunked(2) }
+    // chunked into rows instead of a lazy grid because the collapsing header needs a lazy list state to read scroll from
+    val rows = remember(visible, gridCols) { visible.chunked(gridCols) }
 
     LibraryScaffold(
         title = title,
-        subtitle = subtitle,
+        subtitle = if (appearance.libHeaderShowStats) subtitle else null,
         searchPlaceholder = searchPlaceholder,
         query = query,
         onQueryChange = { query = it },
@@ -110,26 +118,39 @@ fun LibraryGridScreen(
             return@LibraryScaffold
         }
 
-        item(key = "playbar") {
-            LibraryPlayBar(onPlay = onPlay, onMore = onShuffle)
-            Spacer(modifier = Modifier.height(20.dp))
+        if (appearance.libHeaderStyle != "NONE" && (appearance.libHeaderShowPlay || appearance.libHeaderShowShuffle)) {
+            item(key = "playbar") {
+                LibraryPlayBar(onPlay = onPlay, onMore = onShuffle)
+                Spacer(modifier = Modifier.height(20.dp))
+            }
         }
 
         items(rows.size, key = { rows[it].first().id }) { index ->
             val row = rows[index]
-            androidx.compose.foundation.layout.Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = SearchHorizontalPadding),
-                horizontalArrangement = Arrangement.spacedBy(HomeCardSpacing),
-            ) {
-                row.forEach { entry ->
-                    LibraryGridTile(entry = entry, onClick = { onOpen(entry) }, modifier = Modifier.weight(1f))
+            if (gridCols == 1) {
+                val entry = row.first()
+                LibraryListRow(
+                    title = entry.title,
+                    subtitle = entry.subtitle,
+                    thumbnailUrl = entry.thumbnailUrl,
+                    onClick = { onOpen(entry) },
+                    onLongClick = { onOpen(entry) },
+                    sharedElementKey = entry.sharedElementKey,
+                )
+            } else {
+                androidx.compose.foundation.layout.Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = SearchHorizontalPadding),
+                    horizontalArrangement = Arrangement.spacedBy(HomeCardSpacing),
+                ) {
+                    row.forEach { entry ->
+                        LibraryGridTile(entry = entry, onClick = { onOpen(entry) }, modifier = Modifier.weight(1f))
+                    }
+                    repeat(gridCols - row.size) { Spacer(modifier = Modifier.weight(1f)) }
                 }
-                // Half-filled last row keeps its tile at column width instead of stretching.
-                if (row.size == 1) Spacer(modifier = Modifier.weight(1f))
+                Spacer(modifier = Modifier.height(18.dp))
             }
-            Spacer(modifier = Modifier.height(18.dp))
         }
     }
 }

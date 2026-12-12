@@ -983,16 +983,30 @@ fun PlaylistHeader(
     below: (@Composable () -> Unit)? = null,
     // opens the list's own song search, from a round button beside shuffle
     onSearchClick: (() -> Unit)? = null,
+    // downloads all tracks in the library collection when enabled
+    onDownloadAllClick: (() -> Unit)? = null,
+    // applies Library header customization settings from LocalGeneAppearance
+    applyLibraryHeaderAppearance: Boolean = false,
     // sits at the far end of the button row, like the library pages' grid and list switch
     actionsEnd: (@Composable () -> Unit)? = null,
 ) {
+    val appearance = com.mochyy.mochymusic.ui.appearance.LocalGeneAppearance.current
+    val headerHidden = applyLibraryHeaderAppearance && appearance.libHeaderStyle == "NONE"
+    val showStats = !applyLibraryHeaderAppearance || appearance.libHeaderShowStats
+    val showSearchAction = onSearchClick != null && (!applyLibraryHeaderAppearance || appearance.libHeaderShowSearch)
+    val showPlayAction = !applyLibraryHeaderAppearance || appearance.libHeaderShowPlay
+    val showShuffleAction = !applyLibraryHeaderAppearance || appearance.libHeaderShowShuffle
+    val showDownloadAllAction = onDownloadAllClick != null && (!applyLibraryHeaderAppearance || appearance.libHeaderShowDownloadAll)
+    val forcedCompact = applyLibraryHeaderAppearance && appearance.libHeaderStyle == "COMPACT"
+    val forcedFull = applyLibraryHeaderAppearance && appearance.libHeaderStyle == "FULL"
+
     val playlistStyle by rememberEnumPreference(PlaylistStyleKey, defaultValue = PlaylistStyle.FLOW)
     val framedCover = LocalPlaylistFramedCover.current
     // on its side the cover is already at the left, so the block heads the songs without a band or a framed cover of its own
     val sideBySide = LocalPlaylistSideBySide.current
     val useTerminal = !sideBySide && LookTheme.detailLayout == ThemeDetailLayout.Terminal
-    val useMinimal = compact || LookTheme.detailLayout == ThemeDetailLayout.Compact || (!sideBySide && !useTerminal && playlistStyle == PlaylistStyle.MINIMAL)
-    val useClassic = !sideBySide && !compact && !useTerminal && !useMinimal && playlistStyle == PlaylistStyle.CLASSIC
+    val useMinimal = forcedCompact || (!forcedFull && (compact || LookTheme.detailLayout == ThemeDetailLayout.Compact || (!sideBySide && !useTerminal && playlistStyle == PlaylistStyle.MINIMAL)))
+    val useClassic = !sideBySide && !forcedCompact && !useTerminal && !useMinimal && (!compact || forcedFull) && playlistStyle == PlaylistStyle.CLASSIC
     val titleInk = LookTheme.ink ?: Color.White
     val statsInk = LookTheme.muted ?: Color.White.copy(alpha = 0.62f)
 
@@ -1004,6 +1018,7 @@ fun PlaylistHeader(
                 bottom = 14.dp,
             )
         ) {
+            if (!headerHidden) {
             if (useTerminal) {
                 val frameWidth = LookTheme.outline.coerceAtLeast(1.dp)
                 val frameColor = LookTheme.line ?: titleInk
@@ -1037,7 +1052,7 @@ fun PlaylistHeader(
                             Spacer(Modifier.height(3.dp))
                             CreatorRow(creators, onCreatorClick)
                         }
-                        if (stats.isNotEmpty()) {
+                        if (showStats && stats.isNotEmpty()) {
                             Spacer(Modifier.height(3.dp))
                             Text(
                                 text = stats,
@@ -1088,7 +1103,7 @@ fun PlaylistHeader(
                     Spacer(Modifier.height(5.dp))
                     PlaylistDescription(description)
                 }
-                if (stats.isNotEmpty()) {
+                if (showStats && stats.isNotEmpty()) {
                     Spacer(Modifier.height(if (description.isNullOrBlank()) 3.dp else 6.dp))
                     Text(
                         text = stats,
@@ -1100,34 +1115,49 @@ fun PlaylistHeader(
                 }
             }
             Spacer(Modifier.height(16.dp))
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                PlayPill(isPlaying = isPlaying, onClick = onPlayClick)
-                Spacer(Modifier.width(9.dp))
-                CircleAction(
-                    icon = R.drawable.shuffle,
-                    contentDescription = stringResource(R.string.shuffle),
-                    onClick = onShuffleClick,
-                    spinOnClick = true,
-                )
-                if (onSearchClick != null) {
-                    Spacer(Modifier.width(4.dp))
-                    CircleAction(
-                        icon = R.drawable.search_outline,
-                        contentDescription = stringResource(R.string.search_this_list),
-                        onClick = onSearchClick,
-                    )
-                }
-                if (isSaved != null) {
-                    Spacer(Modifier.width(4.dp))
-                    CircleAction(
-                        icon = if (isSaved) R.drawable.library_add_check else R.drawable.library_add,
-                        contentDescription = stringResource(if (isSaved) R.string.pc_in_library else R.string.add_to_library),
-                        onClick = onSaveClick,
-                    )
-                }
-                if (actionsEnd != null) {
-                    Spacer(Modifier.weight(1f))
-                    actionsEnd()
+            }
+            if (showPlayAction || showShuffleAction || showSearchAction || showDownloadAllAction || isSaved != null || actionsEnd != null) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    if (showPlayAction) {
+                        PlayPill(isPlaying = isPlaying, onClick = onPlayClick)
+                        Spacer(Modifier.width(9.dp))
+                    }
+                    if (showShuffleAction) {
+                        CircleAction(
+                            icon = R.drawable.shuffle,
+                            contentDescription = stringResource(R.string.shuffle),
+                            onClick = onShuffleClick,
+                            spinOnClick = true,
+                        )
+                    }
+                    if (showSearchAction && onSearchClick != null) {
+                        Spacer(Modifier.width(4.dp))
+                        CircleAction(
+                            icon = R.drawable.search_outline,
+                            contentDescription = stringResource(R.string.search_this_list),
+                            onClick = onSearchClick,
+                        )
+                    }
+                    if (showDownloadAllAction && onDownloadAllClick != null) {
+                        Spacer(Modifier.width(4.dp))
+                        CircleAction(
+                            icon = R.drawable.download,
+                            contentDescription = "Скачать всё",
+                            onClick = onDownloadAllClick,
+                        )
+                    }
+                    if (isSaved != null) {
+                        Spacer(Modifier.width(4.dp))
+                        CircleAction(
+                            icon = if (isSaved) R.drawable.library_add_check else R.drawable.library_add,
+                            contentDescription = stringResource(if (isSaved) R.string.pc_in_library else R.string.add_to_library),
+                            onClick = onSaveClick,
+                        )
+                    }
+                    if (actionsEnd != null) {
+                        Spacer(Modifier.weight(1f))
+                        actionsEnd()
+                    }
                 }
             }
             if (sortControl != null) {

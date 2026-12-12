@@ -128,6 +128,7 @@ private fun <T> layoutOf(
     toEntry: (T) -> CollectionEntry,
     query: String,
     grid: Boolean,
+    gridColumns: Int,
     secondsOf: ((T) -> Int)?,
 ): CollectionLayout<T> {
     val pairs = items.map { it to toEntry(it) }
@@ -140,7 +141,7 @@ private fun <T> layoutOf(
     // one run in the order the list came in: no letters between the rows and no rail beside them
     val rows = ArrayList<CollectionRow<T>>(visible.size)
     if (grid) {
-        visible.chunked(GridColumns).forEachIndexed { i, chunk -> rows += CollectionRow.Tiles("t_$i", chunk) }
+        visible.chunked(gridColumns.coerceIn(2, 4)).forEachIndexed { i, chunk -> rows += CollectionRow.Tiles("t_$i", chunk) }
     } else {
         visible.forEach { (item, entry) -> rows += CollectionRow.Single(item, entry) }
     }
@@ -170,8 +171,15 @@ fun <T> LibraryCollectionPage(
     navController: NavController,
     roundCovers: Boolean = false,
     secondsOf: ((T) -> Int)? = null,
+    onDownloadAll: ((ordered: List<T>) -> Unit)? = null,
     rowWrapper: @Composable (item: T, row: @Composable () -> Unit) -> Unit = { _, row -> row() },
 ) {
+    val appearance = com.mochyy.mochymusic.ui.appearance.LocalGeneAppearance.current
+    val gridColumns = when (appearance.libCardSize) {
+        "SMALL" -> 4
+        "LARGE" -> 2
+        else -> 3
+    }
     val playerConnection = LocalPlayerConnection.current
     val idle = remember { MutableStateFlow<MediaMetadata?>(null) }
     // states, read inside the rows and the header only, so a play or pause never recomposes the page
@@ -179,7 +187,9 @@ fun <T> LibraryCollectionPage(
     val isPlaying = (playerConnection?.isEffectivelyPlaying ?: remember { MutableStateFlow(false) }).collectAsState()
     val queueTitle = (playerConnection?.queueTitle ?: remember { MutableStateFlow<String?>(null) }).collectAsState()
 
-    var grid by rememberPreference(booleanPreferencesKey("libraryGrid_$pageKey"), defaultValue = false)
+    var prefGrid by rememberPreference(booleanPreferencesKey("libraryGrid_$pageKey"), defaultValue = false)
+    var localGridOverride by remember(appearance.libViewMode) { mutableStateOf<Boolean?>(null) }
+    val grid = localGridOverride ?: (appearance.libViewMode == "GRID")
     var searching by rememberSaveable { mutableStateOf(false) }
     var query by remember { mutableStateOf(TextFieldValue()) }
     val searchFocus = remember { FocusRequester() }
@@ -188,8 +198,8 @@ fun <T> LibraryCollectionPage(
     // a letter picked on the rail glides in just under the collapsed bar instead of hiding behind it
     val glide = rememberIndexGlide(listState, landing = indexLandingUnderBar())
 
-    val layout by produceState<CollectionLayout<T>?>(null, items, query.text, grid) {
-        value = withContext(Dispatchers.Default) { layoutOf(items, toEntry, query.text, grid, secondsOf) }
+    val layout by produceState<CollectionLayout<T>?>(null, items, query.text, grid, gridColumns) {
+        value = withContext(Dispatchers.Default) { layoutOf(items, toEntry, query.text, grid, gridColumns, secondsOf) }
     }
 
     if (searching) {
@@ -217,7 +227,7 @@ fun <T> LibraryCollectionPage(
         onBackLongClick = { navController.backToMain() },
         contentPadding = LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Bottom)
             .union(WindowInsets.ime).asPaddingValues(),
-        showCover = false,
+        showCover = appearance.libHeaderStyle == "FULL",
         roundCapsule = true,
         headerHeight = playlistCompactHeaderHeight(),
         overlay = {
@@ -252,8 +262,18 @@ fun <T> LibraryCollectionPage(
                         runCatching { searchFocus.requestFocus() }
                     }
                 },
-                actionsEnd = { ViewSwitch(grid = grid, onChange = { grid = it }) },
-                below = if (searching) {
+                onDownloadAllClick = onDownloadAll?.let { fn -> { shown?.let { fn(it.ordered) } } },
+                applyLibraryHeaderAppearance = true,
+                actionsEnd = {
+                    ViewSwitch(
+                        grid = grid,
+                        onChange = { next ->
+                            localGridOverride = next
+                            prefGrid = next
+                        },
+                    )
+                },
+                below = if (searching && appearance.libHeaderShowSearch) {
                     {
                         GeneratedSearchCapsule(
                             query = query,
@@ -322,7 +342,7 @@ fun <T> LibraryCollectionPage(
                         )
                     }
                     // the last row's tiles stay the size of a full row's
-                    repeat(GridColumns - row.tiles.size) { Spacer(Modifier.weight(1f)) }
+                    repeat(gridColumns - row.tiles.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
         }

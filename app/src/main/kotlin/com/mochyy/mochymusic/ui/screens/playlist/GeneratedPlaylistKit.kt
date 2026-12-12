@@ -80,6 +80,7 @@ fun GeneratedPlaylistPage(
     modifier: Modifier = Modifier,
     creator: String? = null,
     onMoreClick: (() -> Unit)? = null,
+    onDownloadAllClick: (() -> Unit)? = null,
     sortControl: (@Composable () -> Unit)? = null,
     modeBar: PlaylistModeBar? = null,
     overlay: @Composable BoxScope.() -> Unit = {},
@@ -88,6 +89,7 @@ fun GeneratedPlaylistPage(
     // the round search button beside shuffle jumps to the capsule under the buttons and opens the keyboard
     val searchFocus = remember { FocusRequester() }
     val scope = rememberCoroutineScope()
+    val appearance = com.mochyy.mochymusic.ui.appearance.LocalGeneAppearance.current
     PlaylistDetailScaffold(
         sharedElementKey = null,
         coverUrl = coverUrl,
@@ -96,7 +98,7 @@ fun GeneratedPlaylistPage(
         onBackLongClick = onBackLongClick,
         modifier = modifier,
         onMoreClick = onMoreClick,
-        showCover = false,
+        showCover = appearance.libHeaderStyle == "FULL",
         roundCapsule = true,
         headerHeight = playlistCompactHeaderHeight(),
         contentPadding = contentPadding,
@@ -119,13 +121,19 @@ fun GeneratedPlaylistPage(
                         runCatching { searchFocus.requestFocus() }
                     }
                 },
-                below = {
-                    GeneratedSearchCapsule(
-                        query = query,
-                        onQueryChange = onQueryChange,
-                        placeholder = searchPlaceholder,
-                        focusRequester = searchFocus,
-                    )
+                onDownloadAllClick = onDownloadAllClick,
+                applyLibraryHeaderAppearance = true,
+                below = if (appearance.libHeaderShowSearch) {
+                    {
+                        GeneratedSearchCapsule(
+                            query = query,
+                            onQueryChange = onQueryChange,
+                            placeholder = searchPlaceholder,
+                            focusRequester = searchFocus,
+                        )
+                    }
+                } else {
+                    null
                 },
             )
         }

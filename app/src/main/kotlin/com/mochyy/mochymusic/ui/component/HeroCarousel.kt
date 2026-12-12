@@ -190,7 +190,11 @@ internal val LocalHeroPeek = androidx.compose.runtime.staticCompositionLocalOf {
 @Composable
 @androidx.compose.runtime.ReadOnlyComposable
 fun heroHeight(): androidx.compose.ui.unit.Dp {
+    val heroMode = com.mochyy.mochymusic.ui.appearance.LocalGeneAppearance.current.homeHeroStyle
     val fraction = when {
+        heroMode == "NONE" -> 0f
+        heroMode == "FULLSCREEN" -> 0.84f
+        heroMode == "COMPACT" -> 0.34f
         isTvLayout() -> TvHeroHeightFraction
         isWideLayout() && isLandscapeWindow() -> LandscapeHeroHeightFraction
         else -> HeroHeightFraction
