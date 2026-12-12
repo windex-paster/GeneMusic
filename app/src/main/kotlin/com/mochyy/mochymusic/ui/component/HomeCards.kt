@@ -90,18 +90,18 @@ private val HomeRankStyle: TextStyle get() = HomeRankStyleCache.current()
 private val SectionLabelColor get() = com.mochyy.mochymusic.ui.theme.AppPalette.ink.copy(alpha = 0.69f)
 private val HomeRowShape = RoundedCornerShape(14.dp)
 val HomeRowHeight: Dp
-    get() = (54f * com.mochyy.mochymusic.ui.theme.AppSizes.rowHeightScale).dp
+    get() = (60f * com.mochyy.mochymusic.ui.theme.AppSizes.rowHeightScale).dp
 
 /**
  * A song row's height: [HomeRowHeight], or taller when a big font/cover size makes the title and
- * artist lines need more room. A fixed 54dp cut both lines off at the top and bottom.
+ * artist lines need more room. Allows shrinking cleanly down to 85% and growing up to 120%.
  */
 @Composable
 fun homeRowHeight(): Dp {
     val densityScale = com.mochyy.mochymusic.ui.theme.AppSizes.densityScale
-    val coverSize = (54f * com.mochyy.mochymusic.ui.theme.AppSizes.coverListScale).dp
+    val coverSize = (48f * com.mochyy.mochymusic.ui.theme.AppSizes.coverListScale).dp
     val linesHeight = with(LocalDensity.current) { (HomeRowTitleLineHeight.value + HomeCardSubtitleStyle.lineHeight.value).sp.toDp() }
-    return maxOf(HomeRowHeight, coverSize, linesHeight + (14f * densityScale).dp)
+    return maxOf(HomeRowHeight, coverSize + 2.dp, linesHeight + (8f * densityScale).dp)
 }
 
 private val HomeRowTitleLineHeight = 17.sp
@@ -447,7 +447,7 @@ fun HomeTrackRow(
         }
         Box(
             modifier = coverModifier
-                .size((54f * com.mochyy.mochymusic.ui.theme.AppSizes.coverListScale).dp)
+                .size((48f * com.mochyy.mochymusic.ui.theme.AppSizes.coverListScale).dp)
                 .clip(coverShape)
                 .background(BoneColor),
         ) {

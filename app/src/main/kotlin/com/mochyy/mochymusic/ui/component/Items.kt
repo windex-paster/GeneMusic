@@ -180,7 +180,7 @@ inline fun ListItem(
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier
             .padding(contentPadding)
-            .height(maxOf(ListItemHeight, ListThumbnailSize + (12f * densityScale).dp))
+            .height(maxOf(ListItemHeight, ListThumbnailSize + 4.dp))
             .clip(shape)
             .background(
                 color = when {

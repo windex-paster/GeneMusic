@@ -1487,12 +1487,17 @@ fun PlaylistTrackRow(
 ) {
     // starts only when picking begins, so the rows of a long playlist mount without a coroutine each
     val band by com.mochyy.mochymusic.ui.utils.animateFloatOnChange(if (selected) 1f else 0f, tween(180))
+    val rowScale = com.mochyy.mochymusic.ui.theme.AppSizes.rowHeightScale
+    val coverScale = com.mochyy.mochymusic.ui.theme.AppSizes.coverListScale
+    val densityScale = com.mochyy.mochymusic.ui.theme.AppSizes.densityScale
     // Keep album rows as compact as the other tracks while giving the heart a 48dp tap target.
-    val verticalPadding = if (trailing == null && liked != null && onLikeClick != null) 5.dp else 9.dp
+    val baseVertPad = if (trailing == null && liked != null && onLikeClick != null) 5f else 9f
+    val verticalPadding = (baseVertPad * rowScale).dp
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier
             .fillMaxWidth()
+            .heightIn(min = (58f * rowScale).dp)
             .selectedRowBand { band }
             .combinedClickable(
                 interactionSource = null,
@@ -1500,11 +1505,16 @@ fun PlaylistTrackRow(
                 onClick = onClick,
                 onLongClick = onLongClick,
             )
-            .padding(start = PlaylistInset, end = 24.dp, top = verticalPadding, bottom = verticalPadding)
+            .padding(
+                start = PlaylistInset,
+                end = (24f * densityScale).dp,
+                top = verticalPadding,
+                bottom = verticalPadding,
+            )
     ) {
         Box(
             modifier = Modifier
-                .size(39.dp)
+                .size((39f * coverScale).dp)
                 .then(coverModifier)
                 .background(BoneColor, coverShape)
         ) {
@@ -1520,7 +1530,7 @@ fun PlaylistTrackRow(
         Column(
             modifier = Modifier
                 .weight(1f)
-                .padding(horizontal = 11.dp)
+                .padding(horizontal = (11f * densityScale).dp)
         ) {
             com.mochyy.mochymusic.ui.component.TitleWithMarks(
                 text = title,

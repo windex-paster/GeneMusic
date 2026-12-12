@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
@@ -86,14 +87,17 @@ fun LazyListScope.entryResultItems(
                 items(shown.size, key = { "${keyPrefix}_${shown[it].id}" }) { index ->
                     val entry = shown[index]
                     Column {
+                        val rowScale = com.mochyy.mochymusic.ui.theme.AppSizes.rowHeightScale
+                        val coverScale = com.mochyy.mochymusic.ui.theme.AppSizes.coverListScale
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .heightIn(min = (62f * rowScale).dp)
                                 .combinedClickable(onClick = { onClick(entry) })
-                                .padding(horizontal = SearchHorizontalPadding, vertical = 8.dp),
+                                .padding(horizontal = SearchHorizontalPadding, vertical = (8f * rowScale).dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            SearchArtwork(url = entry.artworkUrl, size = 46.dp, circle = entry.kind == EntryKind.Artist)
+                            SearchArtwork(url = entry.artworkUrl, size = (46f * coverScale).dp, circle = entry.kind == EntryKind.Artist)
                             Spacer(modifier = Modifier.width(14.dp))
                             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
                                 Text(
@@ -190,14 +194,17 @@ fun LazyListScope.sourceResultItems(
                     val hit = state.hits[index]
                     val active = mediaIdOf(hit) == activeMediaId
                     Column {
+                        val rowScale = com.mochyy.mochymusic.ui.theme.AppSizes.rowHeightScale
+                        val coverScale = com.mochyy.mochymusic.ui.theme.AppSizes.coverListScale
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .heightIn(min = (62f * rowScale).dp)
                                 .combinedClickable(onClick = { onClick(index, hit) })
-                                .padding(horizontal = SearchHorizontalPadding, vertical = 8.dp),
+                                .padding(horizontal = SearchHorizontalPadding, vertical = (8f * rowScale).dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            SearchArtwork(url = hit.artworkUrl, size = 46.dp)
+                            SearchArtwork(url = hit.artworkUrl, size = (46f * coverScale).dp)
                             Spacer(modifier = Modifier.width(14.dp))
                             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
                                 Text(

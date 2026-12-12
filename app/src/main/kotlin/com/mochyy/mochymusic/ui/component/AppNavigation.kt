@@ -4,6 +4,7 @@ package com.mochyy.mochymusic.ui.component
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -26,13 +27,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathFillType
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavController
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -288,11 +296,123 @@ private val MinimalNavTileLit get() = com.mochyy.mochymusic.ui.theme.AppPalette.
 private val MinimalNavAccent get() = com.mochyy.mochymusic.ui.theme.AppPalette.customAccent ?: if (com.mochyy.mochymusic.ui.theme.AppPalette.dark) Color(0xFFA8C7FA) else Color(0xFF1A5FD0)
 private val MinimalNavIdle get() = com.mochyy.mochymusic.ui.theme.AppPalette.customTertiaryInk ?: Color(0xFF8E8E93)
 
-private fun minimalNavIcon(screen: Screens): Int = when (screen) {
-    Screens.Home -> com.mochyy.mochymusic.R.drawable.nav_tab_home
-    Screens.Search -> com.mochyy.mochymusic.R.drawable.nav_tab_search
-    Screens.Library -> com.mochyy.mochymusic.R.drawable.nav_tab_folder
-    Screens.Settings -> com.mochyy.mochymusic.R.drawable.nav_tab_settings
+/**
+ * Vector stroke-based tab icons for the bottom pill bar, dynamically reacting to [strokeWidthDp]
+ * from the «Размеры» -> «Иконки» slider (1.50..3.00 dp).
+ */
+@Composable
+private fun NavBarStrokeIcon(
+    screen: Screens,
+    tint: Color,
+    isSelected: Boolean,
+    strokeWidthDp: Float,
+    size: Dp = 25.dp,
+) {
+    val clampedStroke = strokeWidthDp.coerceIn(1.50f, 3.00f)
+    Canvas(modifier = Modifier.size(size)) {
+        val w = this.size.width
+        val h = this.size.height
+        fun sx(v: Float) = v / 24f * w
+        fun sy(v: Float) = v / 24f * h
+        fun pt(x: Float, y: Float) = Offset(sx(x), sy(y))
+        val swPx = clampedStroke.dp.toPx()
+        val st = Stroke(width = swPx, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        val fillTint = if (isSelected) tint.copy(alpha = 0.16f) else Color.Transparent
+
+        when (screen) {
+            Screens.Home -> {
+                val house = Path().apply {
+                    moveTo(sx(12f), sy(3.4f))
+                    lineTo(sx(19.9f), sy(9.8f))
+                    quadraticTo(sx(20.6f), sy(10.4f), sx(20.6f), sy(11.4f))
+                    lineTo(sx(20.6f), sy(18.2f))
+                    quadraticTo(sx(20.6f), sy(20.6f), sx(18.2f), sy(20.6f))
+                    lineTo(sx(5.8f), sy(20.6f))
+                    quadraticTo(sx(3.4f), sy(20.6f), sx(3.4f), sy(18.2f))
+                    lineTo(sx(3.4f), sy(11.4f))
+                    quadraticTo(sx(3.4f), sy(10.4f), sx(4.1f), sy(9.8f))
+                    close()
+                }
+                if (isSelected) drawPath(house, color = fillTint)
+                drawPath(house, color = tint, style = st)
+                drawLine(
+                    color = tint,
+                    start = pt(12f, 14.3f),
+                    end = pt(12f, 18.2f),
+                    strokeWidth = swPx,
+                    cap = StrokeCap.Round,
+                )
+            }
+
+            Screens.Search -> {
+                val radius = w * (6.5f / 24f)
+                val center = pt(10.6f, 10.6f)
+                if (isSelected) drawCircle(color = fillTint, radius = radius, center = center)
+                drawCircle(color = tint, radius = radius, center = center, style = st)
+                drawLine(
+                    color = tint,
+                    start = pt(15.4f, 15.4f),
+                    end = pt(20.2f, 20.2f),
+                    strokeWidth = swPx,
+                    cap = StrokeCap.Round,
+                )
+            }
+
+            Screens.Library -> {
+                val folder = Path().apply {
+                    moveTo(sx(3.4f), sy(7.6f))
+                    quadraticTo(sx(3.4f), sy(5.2f), sx(5.8f), sy(5.2f))
+                    lineTo(sx(9.1f), sy(5.2f))
+                    quadraticTo(sx(10.2f), sy(5.2f), sx(10.9f), sy(6.0f))
+                    lineTo(sx(12.0f), sy(7.3f))
+                    lineTo(sx(18.2f), sy(7.3f))
+                    quadraticTo(sx(20.6f), sy(7.3f), sx(20.6f), sy(9.7f))
+                    lineTo(sx(20.6f), sy(17.2f))
+                    quadraticTo(sx(20.6f), sy(19.6f), sx(18.2f), sy(19.6f))
+                    lineTo(sx(5.8f), sy(19.6f))
+                    quadraticTo(sx(3.4f), sy(19.6f), sx(3.4f), sy(17.2f))
+                    close()
+                }
+                if (isSelected) drawPath(folder, color = fillTint)
+                drawPath(folder, color = tint, style = st)
+            }
+
+            Screens.Settings -> {
+                val outer = Path().apply {
+                    moveTo(sx(12f), sy(3.6f))
+                    lineTo(sx(19.3f), sy(7.8f))
+                    lineTo(sx(19.3f), sy(16.2f))
+                    lineTo(sx(12f), sy(20.4f))
+                    lineTo(sx(4.7f), sy(16.2f))
+                    lineTo(sx(4.7f), sy(7.8f))
+                    close()
+                }
+                if (isSelected) {
+                    val holeR = w * (3.0f / 24f)
+                    val filled = Path().apply {
+                        fillType = PathFillType.EvenOdd
+                        addPath(outer)
+                        addOval(
+                            Rect(
+                                left = sx(12f) - holeR,
+                                top = sy(12f) - holeR,
+                                right = sx(12f) + holeR,
+                                bottom = sy(12f) + holeR,
+                            ),
+                        )
+                    }
+                    drawPath(filled, color = fillTint)
+                }
+                drawPath(outer, color = tint, style = st)
+                drawCircle(
+                    color = tint,
+                    radius = w * (3.0f / 24f),
+                    center = pt(12f, 12f),
+                    style = st,
+                )
+            }
+        }
+    }
 }
 
 /** one tab of the flat bar: a flat icon, grey until its tab is lit, then light blue on a square of its own */
@@ -334,11 +454,12 @@ private fun RowScope.MinimalNavTab(
             contentAlignment = Alignment.Center,
         ) {
             val icon: @Composable () -> Unit = {
-                Icon(
-                    painter = androidx.compose.ui.res.painterResource(minimalNavIcon(screen)),
-                    contentDescription = stringResource(screen.titleId),
+                NavBarStrokeIcon(
+                    screen = screen,
                     tint = tint,
-                    modifier = Modifier.size((26f * com.mochyy.mochymusic.ui.theme.AppSizes.iconVisualScale).dp),
+                    isSelected = isSelected,
+                    strokeWidthDp = com.mochyy.mochymusic.ui.theme.AppSizes.iconStrokeWidthDp,
+                    size = 25.dp,
                 )
             }
             if (screen == Screens.Library) LibraryDownloadIcon { icon() } else icon()

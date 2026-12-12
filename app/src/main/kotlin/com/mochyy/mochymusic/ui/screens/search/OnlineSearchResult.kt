@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.WindowInsets
 import com.mochyy.mochymusic.ui.utils.stableStatusBars
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -948,21 +949,24 @@ private fun ResultRow(
     }
 
     val row: @Composable () -> Unit = {
+        val rowScale = com.mochyy.mochymusic.ui.theme.AppSizes.rowHeightScale
+        val coverScale = com.mochyy.mochymusic.ui.theme.AppSizes.coverListScale
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .heightIn(min = (62f * rowScale).dp)
                 .combinedClickable(
                     interactionSource = null,
                     indication = ResultRowHighlight,
                     onClick = onClick,
                     onLongClick = onLongClick,
                 )
-                .padding(horizontal = horizontalPadding, vertical = 8.dp),
+                .padding(horizontal = horizontalPadding, vertical = (8f * rowScale).dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             SearchArtwork(
                 url = item.thumbnail,
-                size = 46.dp,
+                size = (46f * coverScale).dp,
                 circle = item is ArtistItem,
                 sharedElementKey = com.mochyy.mochymusic.ui.component.coverTransitionKey(item),
             )
