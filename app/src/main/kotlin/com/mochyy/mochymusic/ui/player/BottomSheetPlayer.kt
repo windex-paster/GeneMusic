@@ -1115,11 +1115,11 @@ private fun PlayerSheet(
                                         if (pulled > slopPx) {
                                             engaged = true
                                             state.hold()
-                                            state.dragHeld(pulled - slopPx, density)
+                                            state.dragHeld(pulled - slopPx, density.density)
                                             change.consume()
                                         }
                                     } else {
-                                        state.dragHeld(amount, density)
+                                        state.dragHeld(amount, density.density)
                                         change.consume()
                                     }
                                 },
@@ -1127,7 +1127,7 @@ private fun PlayerSheet(
                                     if (engaged) {
                                         val vy = tracker.calculateVelocity().y
                                         val shouldCollapse = state.progress < 0.78f || (vy > 1400f && state.progress < 0.93f)
-                                        state.release(vy, density, collapse = shouldCollapse)
+                                        state.release(vy, density.density, collapse = shouldCollapse)
                                     }
                                     active = false
                                     engaged = false
@@ -1135,7 +1135,7 @@ private fun PlayerSheet(
                                 },
                                 onDragCancel = {
                                     if (engaged) {
-                                        state.release(0f, density, collapse = false)
+                                        state.release(0f, density.density, collapse = false)
                                     }
                                     active = false
                                     engaged = false
