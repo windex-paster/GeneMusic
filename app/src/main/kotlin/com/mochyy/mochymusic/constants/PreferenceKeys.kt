@@ -800,6 +800,8 @@ enum class PlayerStyle(val displayName: String, val selectorName: String) {
 
         // the selector's columns, each look with its variants stacked under it, a swipe down away
         val selectorColumns: List<List<PlayerStyle>> = listOf(
+            listOf(GENE_V2),
+            listOf(GENE),
             listOf(FLAGSHIP),
             listOf(TURNTABLE),
             listOf(VIDEO),
@@ -809,8 +811,6 @@ enum class PlayerStyle(val displayName: String, val selectorName: String) {
             listOf(POSTER),
             // the lyrics stage sits under the timeline
             listOf(TIMELINE, LYRICS),
-            listOf(GENE_V2),
-            listOf(GENE),
         )
     }
 }

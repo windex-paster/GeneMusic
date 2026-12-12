@@ -40,7 +40,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ThumbDown
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -333,26 +332,12 @@ internal fun GeneV2PlayerStyle(
                 // ===============================================================
                 // MAIN PLAYER SCREEN (Screenshot 3)
                 // ===============================================================
-                var verticalCollapseDrag by remember { mutableFloatStateOf(0f) }
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
                         .statusBarsPadding()
                         .navigationBarsPadding()
-                        .padding(horizontal = 20.dp)
-                        .pointerInput(preview) {
-                            if (preview) return@pointerInput
-                            detectVerticalDragGestures(
-                                onDragStart = { verticalCollapseDrag = 0f },
-                                onVerticalDrag = { _, delta ->
-                                    verticalCollapseDrag += delta
-                                    if (verticalCollapseDrag > 48f) {
-                                        verticalCollapseDrag = 0f
-                                        actions.onClose()
-                                    }
-                                },
-                            )
-                        },
+                        .padding(horizontal = 20.dp),
                 ) {
                     // 1. Top Header Bar: [▾] | [Играет из / Playlist 🎛] | [Cast] [⋮]
                     Row(
@@ -392,27 +377,15 @@ internal fun GeneV2PlayerStyle(
                                 lineHeight = 14.sp,
                                 maxLines = 1,
                             )
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp),
-                            ) {
-                                Text(
-                                    text = queueTitle?.takeIf { it.isNotBlank() } ?: "Очередь",
-                                    color = Color.White.copy(alpha = 0.94f),
-                                    fontSize = 14.sp,
-                                    lineHeight = 18.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f, fill = false),
-                                )
-                                Icon(
-                                    painter = painterResource(R.drawable.tune),
-                                    contentDescription = null,
-                                    tint = Color.White.copy(alpha = 0.65f),
-                                    modifier = Modifier.size(13.dp),
-                                )
-                            }
+                            Text(
+                                text = queueTitle?.takeIf { it.isNotBlank() } ?: "Очередь",
+                                color = Color.White.copy(alpha = 0.94f),
+                                fontSize = 14.sp,
+                                lineHeight = 18.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                         }
 
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -542,20 +515,20 @@ internal fun GeneV2PlayerStyle(
                                     .basicMarquee(iterations = Int.MAX_VALUE),
                             )
 
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier
-                                    .size(38.dp)
-                                    .clip(CircleShape)
-                                    .clickable(enabled = !preview) {
-                                        pressButton(GeneV2Button.DISLIKE)
+                            places["top"]?.let { topBtn ->
+                                GeneV2SlotButton(
+                                    slot = "top",
+                                    button = topBtn,
+                                    active = isButtonActive(topBtn),
+                                    boxSize = 40.dp,
+                                    iconSize = 21.dp,
+                                    preview = preview,
+                                    onTap = { pressButton(topBtn) },
+                                    onHold = { customizerSlot = "top" },
+                                    onPullClear = {
+                                        savedPlaces = saveGeneV2Slots(places + ("top" to null))
+                                        customizerSlot = "top"
                                     },
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.ThumbDown,
-                                    contentDescription = "Дизлайк",
-                                    tint = if (disliked) Color.White else Color.White.copy(alpha = 0.45f),
-                                    modifier = Modifier.size(21.dp),
                                 )
                             }
                         }
@@ -1070,6 +1043,7 @@ private fun GeneV2IntegratedLyricsView(
             .navigationBarsPadding()
             .padding(horizontal = 20.dp),
     ) {
+        var controlsHidden by remember { mutableStateOf(false) }
         // Top Bar: Cover + Title/Clickable Artist + [Перевод] + [▾]
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -1203,16 +1177,48 @@ private fun GeneV2IntegratedLyricsView(
             }
         }
 
-        // Bottom Docked Mini Player Bar (slides cleanly to bottom during lyrics, Queue button stays)
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = 12.dp)
-                .clip(RoundedCornerShape(26.dp))
-                .background(Color(0xFF212221).copy(alpha = 0.90f))
-                .padding(horizontal = 18.dp, vertical = 14.dp),
+        // Bottom Docked Mini Player Bar (swipe down hides only this card, never closes player)
+        AnimatedVisibility(
+            visible = !controlsHidden,
+            enter = slideInVertically(tween(220)) { it / 2 } + fadeIn(tween(180)),
+            exit = slideOutVertically(tween(220)) { it / 2 } + fadeOut(tween(160)),
         ) {
-            Box(
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 12.dp)
+                    .clip(RoundedCornerShape(26.dp))
+                    .background(Color(0xFF212221).copy(alpha = 0.90f))
+                    .pointerInput(Unit) {
+                        val hideThreshold = 22.dp.toPx()
+                        var draggedDown = 0f
+                        detectVerticalDragGestures(
+                            onDragStart = { draggedDown = 0f },
+                            onVerticalDrag = { change, amount ->
+                                change.consume()
+                                if (amount > 0f) {
+                                    draggedDown += amount
+                                    if (draggedDown > hideThreshold) {
+                                        controlsHidden = true
+                                    }
+                                } else {
+                                    draggedDown = 0f
+                                }
+                            },
+                        )
+                    }
+                    .padding(horizontal = 18.dp, vertical = 12.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.CenterHorizontally)
+                        .padding(bottom = 6.dp)
+                        .size(width = 36.dp, height = 4.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.25f))
+                        .clickable { controlsHidden = true },
+                )
+                Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1318,6 +1324,62 @@ private fun GeneV2IntegratedLyricsView(
                     modifier = Modifier.size(40.dp).clip(CircleShape).clickable(onClick = onOpenQueue),
                 ) {
                     Icon(painterResource(R.drawable.queue_music), "Очередь", tint = Color.White, modifier = Modifier.size(21.dp))
+                }
+            }
+            }
+        }
+        AnimatedVisibility(
+            visible = controlsHidden,
+            enter = slideInVertically(tween(200)) { it / 2 } + fadeIn(tween(180)),
+            exit = slideOutVertically(tween(180)) { it / 2 } + fadeOut(tween(140)),
+            modifier = Modifier.align(Alignment.CenterHorizontally),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier
+                    .padding(bottom = 12.dp)
+                    .clip(CircleShape)
+                    .background(Color(0xFF212221).copy(alpha = 0.88f))
+                    .pointerInput(Unit) {
+                        val restoreThreshold = 18.dp.toPx()
+                        var draggedUp = 0f
+                        detectVerticalDragGestures(
+                            onDragStart = { draggedUp = 0f },
+                            onVerticalDrag = { change, amount ->
+                                change.consume()
+                                if (amount < 0f) {
+                                    draggedUp -= amount
+                                    if (draggedUp > restoreThreshold) {
+                                        controlsHidden = false
+                                    }
+                                }
+                            },
+                        )
+                    }
+                    .clickable { controlsHidden = false }
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.expand_less),
+                    contentDescription = "Показать управление",
+                    tint = Color.White.copy(alpha = 0.88f),
+                    modifier = Modifier.size(18.dp),
+                )
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.14f))
+                        .clickable(onClick = onPlayPause),
+                ) {
+                    Icon(
+                        painter = painterResource(if (playing) R.drawable.pause else R.drawable.play),
+                        contentDescription = "Играть",
+                        tint = Color.White,
+                        modifier = Modifier.size(16.dp),
+                    )
                 }
             }
         }

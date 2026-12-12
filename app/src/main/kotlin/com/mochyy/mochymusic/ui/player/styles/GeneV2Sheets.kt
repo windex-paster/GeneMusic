@@ -113,8 +113,8 @@ import kotlin.math.roundToInt
 
 /**
  * Available customizable actions for Gene 2 player slots.
- * Comments and Profile are intentionally excluded per spec;
- * «Похоже» is renamed «Радио», Like is Thumbs-Up (red when active), Download shows blue check when saved.
+ * Comments and Profile are excluded; «Похоже» is renamed «Радио»;
+ * Like is solid white when active, Download uses monochrome black-and-white checkmark when saved.
  */
 internal enum class GeneV2Button(val id: String, val labelRu: String) {
     SHUFFLE("shuffle", "Перемешать"),
@@ -122,18 +122,18 @@ internal enum class GeneV2Button(val id: String, val labelRu: String) {
     NEXT("next", "Вперёд"),
     REPEAT("repeat", "Повтор"),
     LIKE("like", "Лайк"),
-    DISLIKE("dislike", "Дизлайк"),
-    RADIO("radio", "Радио"),
-    EQUALIZER("equalizer", "Эквалайзер"),
-    DEVICES("devices", "Устройства"),
-    LYRICS("lyrics", "Текст песни"),
-    DOWNLOAD("download", "Скачать"),
+    DISLIKE("dislike", "Не нравится"),
+    LYRICS("lyrics", "Текст"),
     QUEUE("queue", "Очередь"),
-    ADD_TO_PLAYLIST("add", "В плейлист"),
     SHARE("share", "Поделиться"),
-    QUALITY("quality", "Звук"),
-    SPEED("speed", "Скорость"),
+    ADD_TO_PLAYLIST("add", "В плейлист"),
+    DOWNLOAD("download", "Скачать"),
     SLEEP_TIMER("sleep", "Таймер сна"),
+    SPEED("speed", "Скорость"),
+    QUALITY("quality", "Качество"),
+    EQUALIZER("equalizer", "Эквалайзер"),
+    RADIO("radio", "Радио"),
+    DEVICES("devices", "Устройства"),
     ;
 
     companion object {
@@ -147,9 +147,10 @@ internal enum class GeneV2Button(val id: String, val labelRu: String) {
 internal val GeneV2TransportSlots = listOf("t0", "t1", "t3", "t4")
 internal val GeneV2LeftPillSlots = listOf("l0", "l1")
 internal val GeneV2RightPillSlots = listOf("r0", "r1", "r2", "r3", "r4")
-internal val GeneV2AllSlots = GeneV2TransportSlots + GeneV2LeftPillSlots + GeneV2RightPillSlots
+internal val GeneV2AllSlots = listOf("top") + GeneV2TransportSlots + GeneV2LeftPillSlots + GeneV2RightPillSlots
 
 internal val GeneV2DefaultSlots: Map<String, GeneV2Button?> = mapOf(
+    "top" to GeneV2Button.DISLIKE,
     "t0" to GeneV2Button.SHUFFLE,
     "t1" to GeneV2Button.PREVIOUS,
     "t3" to GeneV2Button.NEXT,
@@ -240,8 +241,6 @@ internal fun runGeneV2Button(
     }
 }
 
-internal val GeneV2RedLike = Color(0xFFFF3B30)
-internal val GeneV2BlueCheck = Color(0xFF2196F3)
 internal val GeneV2GreenCheck = Color(0xFF34C759)
 
 @Composable
@@ -252,16 +251,28 @@ internal fun GeneV2Glyph(
     size: androidx.compose.ui.unit.Dp,
 ) {
     when {
-        button == GeneV2Button.LIKE -> Icon(
+        button == GeneV2Button.LIKE && active -> Icon(
             imageVector = Icons.Filled.ThumbUp,
             contentDescription = button.labelRu,
-            tint = if (active) GeneV2RedLike else tint,
+            tint = Color.White,
+            modifier = Modifier.size(size),
+        )
+        button == GeneV2Button.LIKE -> Icon(
+            painter = painterResource(R.drawable.thumb_up),
+            contentDescription = button.labelRu,
+            tint = tint,
+            modifier = Modifier.size(size),
+        )
+        button == GeneV2Button.DISLIKE && active -> Icon(
+            imageVector = Icons.Filled.ThumbDown,
+            contentDescription = button.labelRu,
+            tint = Color.White,
             modifier = Modifier.size(size),
         )
         button == GeneV2Button.DISLIKE -> Icon(
-            imageVector = Icons.Filled.ThumbDown,
+            painter = painterResource(R.drawable.thumb_down),
             contentDescription = button.labelRu,
-            tint = if (active) Color.White else tint,
+            tint = tint,
             modifier = Modifier.size(size),
         )
         button == GeneV2Button.DOWNLOAD && active -> Box(
@@ -269,12 +280,12 @@ internal fun GeneV2Glyph(
             modifier = Modifier
                 .size(size)
                 .clip(CircleShape)
-                .background(GeneV2BlueCheck),
+                .background(Color.White),
         ) {
             Icon(
                 painter = painterResource(R.drawable.check),
                 contentDescription = button.labelRu,
-                tint = Color.White,
+                tint = Color(0xFF121212),
                 modifier = Modifier.size(size * 0.64f),
             )
         }
@@ -463,9 +474,9 @@ internal fun GeneV2MoreMenuSheet(
                     if (downloaded) {
                         Box(
                             contentAlignment = Alignment.Center,
-                            modifier = Modifier.size(24.dp).clip(CircleShape).background(GeneV2BlueCheck),
+                            modifier = Modifier.size(24.dp).clip(CircleShape).background(Color.White),
                         ) {
-                            Icon(painterResource(R.drawable.check), null, tint = Color.White, modifier = Modifier.size(16.dp))
+                            Icon(painterResource(R.drawable.check), null, tint = Color(0xFF121212), modifier = Modifier.size(16.dp))
                         }
                     } else {
                         Icon(painterResource(R.drawable.download), null, tint = Color.White, modifier = Modifier.size(24.dp))
@@ -1084,12 +1095,17 @@ internal fun GeneV2ButtonCustomizerSheet(
     onUpdateSlot: (slot: String, button: GeneV2Button?) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var selectedSlot by remember { mutableStateOf(initialSlot.takeIf { it in GeneV2AllSlots } ?: "t0") }
+    var selectedSlot by remember { mutableStateOf(initialSlot.takeIf { it in GeneV2AllSlots } ?: "top") }
+    val currentForSlot = places[selectedSlot]
+    val usedElsewhere = remember(places, selectedSlot) {
+        places.filterKeys { it != selectedSlot }.values.filterNotNull().toSet()
+    }
+    val gridRows = remember { GeneV2Button.entries.chunked(4) }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.70f))
+            .background(Color.Black.copy(alpha = 0.72f))
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -1101,65 +1117,94 @@ internal fun GeneV2ButtonCustomizerSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
-                .background(SheetSurfaceDark)
+                .background(Color(0xFF141414))
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
                 .navigationBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
+                .padding(horizontal = 16.dp, vertical = 12.dp),
         ) {
-            Box(Modifier.fillMaxWidth().padding(bottom = 10.dp), contentAlignment = Alignment.Center) {
+            Box(Modifier.fillMaxWidth().padding(bottom = 12.dp), contentAlignment = Alignment.Center) {
                 Box(Modifier.width(38.dp).height(4.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.28f)))
             }
 
-            // Header + Done button
+            // Header: Кнопки плеера ....... [Готово]
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Кнопки плеера",
-                        color = Color.White,
-                        fontSize = 19.sp,
-                        lineHeight = 23.sp,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    Text(
-                        text = "Потяните список или нажмите слот, чтобы заменить",
-                        color = SheetMuted,
-                        fontSize = 12.5.sp,
-                        lineHeight = 16.sp,
-                    )
-                }
+                Text(
+                    text = "Кнопки плеера",
+                    color = Color.White,
+                    fontSize = 23.sp,
+                    lineHeight = 27.sp,
+                    fontWeight = FontWeight.Bold,
+                )
                 Text(
                     text = "Готово",
                     color = Color.White,
-                    fontSize = 15.5.sp,
-                    lineHeight = 19.sp,
+                    fontSize = 15.sp,
+                    lineHeight = 18.sp,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
-                        .background(Color.White.copy(alpha = 0.14f))
+                        .background(Color(0xFF323234))
                         .clickable(onClick = onDismiss)
-                        .padding(horizontal = 14.dp, vertical = 7.dp),
+                        .padding(horizontal = 18.dp, vertical = 9.dp),
                 )
             }
 
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(16.dp))
 
-            // Top Preview showing Play locked & selected slot highlighted + drag handle
+            // Top Interactive Preview (matching Screenshot 14-14-49-84.jpg)
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(22.dp))
-                    .background(Color(0xFF1A1B1E))
-                    .border(1.dp, Color.White.copy(alpha = 0.09f), RoundedCornerShape(22.dp))
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                // Transport preview row (t0, t1, PLAY [LOCKED], t3, t4)
+                // Row 1: Two skeleton bars on left + customizable "top" circle on right
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                        Box(
+                            Modifier
+                                .width(116.dp)
+                                .height(10.dp)
+                                .clip(RoundedCornerShape(5.dp))
+                                .background(Color.White.copy(alpha = 0.16f)),
+                        )
+                        Box(
+                            Modifier
+                                .width(78.dp)
+                                .height(7.dp)
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(Color.White.copy(alpha = 0.10f)),
+                        )
+                    }
+                    PreviewSlotChip(
+                        slot = "top",
+                        button = places["top"],
+                        selected = selectedSlot == "top",
+                        chipSize = 54.dp,
+                        chipShape = CircleShape,
+                        fillBackground = Color(0xFF1E1F1E),
+                        onSelect = { selectedSlot = "top" },
+                        onPullClear = {
+                            selectedSlot = "top"
+                            onUpdateSlot("top", null)
+                        },
+                    )
+                }
+
+                // Row 2: Centered dark transport pill [t0] [t1] [PLAY (fixed)] [t3] [t4]
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(60.dp)
+                        .clip(RoundedCornerShape(28.dp))
+                        .background(Color(0xFF1D1E1D))
+                        .padding(horizontal = 12.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -1171,22 +1216,12 @@ internal fun GeneV2ButtonCustomizerSheet(
                         selectedSlot = "t1"
                         onUpdateSlot("t1", null)
                     })
-                    // Locked fixed Play/Pause center preview
+                    // Fixed uneditable Play/Pause center
                     Box(
                         contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .size(44.dp)
-                            .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.10f))
-                            .border(1.dp, Color.White.copy(alpha = 0.16f), CircleShape),
+                        modifier = Modifier.size(44.dp),
                     ) {
-                        Icon(painterResource(R.drawable.play), null, tint = Color.White.copy(alpha = 0.72f), modifier = Modifier.size(20.dp))
-                        Icon(
-                            imageVector = Icons.Filled.Lock,
-                            contentDescription = "Зафиксировано",
-                            tint = Color.White,
-                            modifier = Modifier.align(Alignment.BottomEnd).padding(3.dp).size(11.dp),
-                        )
+                        Icon(painterResource(R.drawable.play), null, tint = Color.White, modifier = Modifier.size(26.dp))
                     }
                     PreviewSlotChip("t3", places["t3"], selected = selectedSlot == "t3", onSelect = { selectedSlot = "t3" }, onPullClear = {
                         selectedSlot = "t3"
@@ -1198,7 +1233,7 @@ internal fun GeneV2ButtonCustomizerSheet(
                     })
                 }
 
-                // Bottom pills preview (left 2-slot pill + right 5-slot pill)
+                // Row 3: Two separated bottom dark pills (left 2 slots | right 5 slots)
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -1208,22 +1243,37 @@ internal fun GeneV2ButtonCustomizerSheet(
                         horizontalArrangement = Arrangement.SpaceEvenly,
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(24.dp))
-                            .background(Color.White.copy(alpha = 0.08f))
-                            .padding(horizontal = 6.dp, vertical = 4.dp),
+                            .height(56.dp)
+                            .clip(RoundedCornerShape(28.dp))
+                            .background(Color(0xFF1D1E1D))
+                            .padding(horizontal = 6.dp),
                     ) {
-                        GeneV2LeftPillSlots.forEach { slot ->
-                            PreviewSlotChip(
-                                slot = slot,
-                                button = places[slot],
-                                selected = selectedSlot == slot,
-                                onSelect = { selectedSlot = slot },
-                                onPullClear = {
-                                    selectedSlot = slot
-                                    onUpdateSlot(slot, null)
-                                },
-                            )
-                        }
+                        PreviewSlotChip(
+                            slot = "l0",
+                            button = places["l0"],
+                            selected = selectedSlot == "l0",
+                            onSelect = { selectedSlot = "l0" },
+                            onPullClear = {
+                                selectedSlot = "l0"
+                                onUpdateSlot("l0", null)
+                            },
+                        )
+                        Box(
+                            Modifier
+                                .width(1.dp)
+                                .height(22.dp)
+                                .background(Color.White.copy(alpha = 0.14f)),
+                        )
+                        PreviewSlotChip(
+                            slot = "l1",
+                            button = places["l1"],
+                            selected = selectedSlot == "l1",
+                            onSelect = { selectedSlot = "l1" },
+                            onPullClear = {
+                                selectedSlot = "l1"
+                                onUpdateSlot("l1", null)
+                            },
+                        )
                     }
 
                     Row(
@@ -1231,9 +1281,10 @@ internal fun GeneV2ButtonCustomizerSheet(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(24.dp))
-                            .background(Color.White.copy(alpha = 0.08f))
-                            .padding(horizontal = 6.dp, vertical = 4.dp),
+                            .height(56.dp)
+                            .clip(RoundedCornerShape(28.dp))
+                            .background(Color(0xFF1D1E1D))
+                            .padding(horizontal = 6.dp),
                     ) {
                         GeneV2RightPillSlots.forEach { slot ->
                             PreviewSlotChip(
@@ -1251,98 +1302,135 @@ internal fun GeneV2ButtonCustomizerSheet(
                 }
             }
 
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(18.dp))
 
-            // Selected slot status + Reset/Empty action
-            val currentForSlot = places[selectedSlot]
+            // Instruction & Remove Row: "Выбери место, потом кнопку" .... [⊖ Убрать]
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
             ) {
                 Text(
-                    text = "Выбран слот: ${currentForSlot?.labelRu ?: "Пусто (выберите ниже)"}",
-                    color = Color.White,
-                    fontSize = 13.5.sp,
-                    lineHeight = 17.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    text = "Выбери место, потом кнопку",
+                    color = Color(0xFF8E8E93),
+                    fontSize = 15.sp,
+                    lineHeight = 18.sp,
                 )
-                Text(
-                    text = "Сбросить слот",
-                    color = if (currentForSlot != null) GeneV2RedLike else SheetMuted,
-                    fontSize = 13.sp,
-                    lineHeight = 16.sp,
-                    fontWeight = FontWeight.SemiBold,
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(7.dp),
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
-                        .background(Color.White.copy(alpha = 0.08f))
                         .clickable { onUpdateSlot(selectedSlot, null) }
-                        .padding(horizontal = 12.dp, vertical = 5.dp),
-                )
+                        .padding(horizontal = 6.dp, vertical = 4.dp),
+                ) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(18.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = if (currentForSlot != null) 1f else 0.35f)),
+                    ) {
+                        Box(
+                            Modifier
+                                .width(8.dp)
+                                .height(2.dp)
+                                .clip(RoundedCornerShape(1.dp))
+                                .background(Color(0xFF141414)),
+                        )
+                    }
+                    Text(
+                        text = "Убрать",
+                        color = Color.White.copy(alpha = if (currentForSlot != null) 1f else 0.4f),
+                        fontSize = 14.5.sp,
+                        lineHeight = 18.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
             }
 
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(14.dp))
 
-            // Action list (scrollable)
-            LazyColumn(
+            // 4-Column Button Grid
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(236.dp)
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(SheetCardDark),
+                    .heightIn(max = 360.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                item(key = "slot_empty") {
-                    val isSelected = currentForSlot == null
+                gridRows.forEach { rowButtons ->
                     Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onUpdateSlot(selectedSlot, null) }
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        Icon(painterResource(R.drawable.close), null, tint = SheetMuted, modifier = Modifier.size(20.dp))
-                        Spacer(Modifier.width(12.dp))
-                        Text(
-                            text = "Пусто (убрать кнопку)",
-                            color = if (isSelected) Color.White else SheetMuted,
-                            fontSize = 15.sp,
-                            lineHeight = 19.sp,
-                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                            modifier = Modifier.weight(1f),
-                        )
-                        if (isSelected) {
-                            Icon(painterResource(R.drawable.check), null, tint = Color.White, modifier = Modifier.size(18.dp))
+                        rowButtons.forEach { btn ->
+                            val isCurrent = currentForSlot == btn
+                            val isUsedElsewhere = btn in usedElsewhere
+                            val iconTint = when {
+                                isCurrent -> Color.White
+                                isUsedElsewhere -> Color.White.copy(alpha = 0.36f)
+                                else -> Color.White
+                            }
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .clickable { onUpdateSlot(selectedSlot, btn) }
+                                    .padding(vertical = 4.dp),
+                            ) {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .size(50.dp)
+                                        .then(
+                                            if (isCurrent) {
+                                                Modifier
+                                                    .clip(CircleShape)
+                                                    .border(2.dp, Color.White, CircleShape)
+                                            } else {
+                                                Modifier
+                                            },
+                                        ),
+                                ) {
+                                    GeneV2Glyph(button = btn, active = false, tint = iconTint, size = 24.dp)
+                                    if (isUsedElsewhere && !isCurrent) {
+                                        Icon(
+                                            painter = painterResource(R.drawable.check),
+                                            contentDescription = null,
+                                            tint = Color.White.copy(alpha = 0.72f),
+                                            modifier = Modifier
+                                                .align(Alignment.BottomEnd)
+                                                .padding(6.dp)
+                                                .size(12.dp),
+                                        )
+                                    }
+                                }
+                                Spacer(Modifier.height(5.dp))
+                                Text(
+                                    text = btn.labelRu,
+                                    color = when {
+                                        isCurrent -> Color.White
+                                        isUsedElsewhere -> Color(0xFF6E6E73)
+                                        else -> Color(0xFF9E9EA4)
+                                    },
+                                    fontSize = 12.sp,
+                                    lineHeight = 15.sp,
+                                    fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Normal,
+                                    textAlign = TextAlign.Center,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                        repeat(4 - rowButtons.size) {
+                            Spacer(Modifier.weight(1f))
                         }
                     }
-                    HorizontalDivider(color = SheetHairline, thickness = 0.8.dp, modifier = Modifier.padding(horizontal = 16.dp))
-                }
-
-                items(GeneV2Button.entries, key = { it.id }) { btn ->
-                    val isSelected = currentForSlot == btn
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onUpdateSlot(selectedSlot, btn) }
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                    ) {
-                        GeneV2Glyph(button = btn, active = false, tint = Color.White, size = 20.dp)
-                        Spacer(Modifier.width(12.dp))
-                        Text(
-                            text = btn.labelRu,
-                            color = Color.White,
-                            fontSize = 15.sp,
-                            lineHeight = 19.sp,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                            modifier = Modifier.weight(1f),
-                        )
-                        if (isSelected) {
-                            Icon(painterResource(R.drawable.check), null, tint = Color.White, modifier = Modifier.size(18.dp))
-                        }
-                    }
-                    HorizontalDivider(color = SheetHairline, thickness = 0.8.dp, modifier = Modifier.padding(horizontal = 16.dp))
                 }
             }
+            Spacer(Modifier.height(6.dp))
         }
     }
 }
@@ -1352,6 +1440,9 @@ private fun PreviewSlotChip(
     slot: String,
     button: GeneV2Button?,
     selected: Boolean,
+    chipSize: androidx.compose.ui.unit.Dp = 42.dp,
+    chipShape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(16.dp),
+    fillBackground: Color = Color.Transparent,
     onSelect: () -> Unit,
     onPullClear: () -> Unit,
 ) {
@@ -1362,7 +1453,7 @@ private fun PreviewSlotChip(
         label = "slot_hl",
     )
     val bgColor by animateColorAsState(
-        targetValue = if (selected) Color.White.copy(alpha = 0.18f) else Color.White.copy(alpha = 0.04f),
+        targetValue = if (selected) Color.White.copy(alpha = 0.08f) else fillBackground,
         animationSpec = tween(160),
         label = "slot_bg",
     )
@@ -1370,10 +1461,10 @@ private fun PreviewSlotChip(
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .offset { IntOffset(0, dragOffset.roundToInt()) }
-            .size(38.dp)
-            .clip(CircleShape)
+            .size(chipSize)
+            .clip(chipShape)
             .background(bgColor)
-            .border(1.6.dp, borderColor, CircleShape)
+            .border(2.dp, borderColor, chipShape)
             .pointerInput(slot) {
                 detectVerticalDragGestures(
                     onDragStart = {
@@ -1394,13 +1485,13 @@ private fun PreviewSlotChip(
             .clickable { onSelect() },
     ) {
         if (button != null) {
-            GeneV2Glyph(button = button, active = false, tint = Color.White, size = 19.dp)
+            GeneV2Glyph(button = button, active = false, tint = Color.White, size = 21.dp)
         } else {
             Icon(
                 painter = painterResource(R.drawable.add_circle),
                 contentDescription = "Пусто",
-                tint = Color.White.copy(alpha = 0.4f),
-                modifier = Modifier.size(17.dp),
+                tint = Color.White.copy(alpha = 0.36f),
+                modifier = Modifier.size(18.dp),
             )
         }
     }

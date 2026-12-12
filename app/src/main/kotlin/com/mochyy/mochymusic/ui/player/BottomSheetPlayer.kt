@@ -60,6 +60,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.input.pointer.util.addPointerInputChange
 import android.os.Build
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.offset
@@ -1073,7 +1075,7 @@ private fun PlayerSheet(
             if (!playerStyle.flagshipFamily) {
                 // alternate styles draw full screen and swallowed the player's gestures, so every style gets them here, but only on the open player and through the open spring's last stretch
                 val styleOpen by remember(state) {
-                    derivedStateOf { state.isExpanded || (state.isExpandedOrExpanding && state.progress > 0.9f) }
+                    derivedStateOf { state.isExpanded || state.isHeld || (state.isExpandedOrExpanding && state.progress > 0.9f) }
                 }
                 // what the style's own gestures ask when a touch lands, so a close beginning recomposes none of it
                 val styleInteractive = remember(state) { { styleOpen } }
@@ -1088,23 +1090,56 @@ private fun PlayerSheet(
                             }
                         }
                         // the full video mode is turned sideways with its own pull to close, so a sideways swipe on it mustn't close the player and the bedside closes itself
-                        .pointerInput(styleOpen, playerStyle) {
-                            if (!styleOpen || playerStyle == PlayerStyle.VIDEO || playerStyle.isBedside) return@pointerInput
-                            val closePx = 8.dp.toPx()
+                        .pointerInput(state, playerStyle, styleLyricsOpen) {
+                            if (playerStyle == PlayerStyle.VIDEO || playerStyle.isBedside) return@pointerInput
+                            if (playerStyle == PlayerStyle.GENE_V2 && styleLyricsOpen) return@pointerInput
+                            val slopPx = 28.dp.toPx()
+                            val tracker = VelocityTracker()
+                            var active = false
                             var pulled = 0f
-                            var closing = false
+                            var engaged = false
                             detectVerticalDragGestures(
                                 onDragStart = {
+                                    active = styleOpen
                                     pulled = 0f
-                                    closing = false
+                                    engaged = false
+                                    tracker.resetTracking()
                                 },
-                                onVerticalDrag = { _, amount ->
-                                    // a swipe down anywhere on a style closes the player like the flagship, summed because a fast screen splits a steady swipe into moves too small to pass the bar
-                                    pulled += amount
-                                    if (!closing && (amount > 6f || pulled > closePx)) {
-                                        closing = true
-                                        state.collapseSoft()
+                                onVerticalDrag = { change, amount ->
+                                    if (!active) return@detectVerticalDragGestures
+                                    tracker.addPointerInputChange(change)
+                                    if (!engaged) {
+                                        if (amount > 0f || pulled > 0f) {
+                                            pulled = (pulled + amount).coerceAtLeast(0f)
+                                        }
+                                        if (pulled > slopPx) {
+                                            engaged = true
+                                            state.hold()
+                                            state.dragHeld(pulled - slopPx, density)
+                                            change.consume()
+                                        }
+                                    } else {
+                                        state.dragHeld(amount, density)
+                                        change.consume()
                                     }
+                                },
+                                onDragEnd = {
+                                    if (engaged) {
+                                        val vy = tracker.calculateVelocity().y
+                                        val shouldCollapse = state.progress < 0.78f || (vy > 1400f && state.progress < 0.93f)
+                                        state.release(vy, density, collapse = shouldCollapse)
+                                    }
+                                    active = false
+                                    engaged = false
+                                    pulled = 0f
+                                },
+                                onDragCancel = {
+                                    if (engaged) {
+                                        state.release(0f, density, collapse = false)
+                                    }
+                                    active = false
+                                    engaged = false
+                                    pulled = 0f
                                 },
                             )
                         }
