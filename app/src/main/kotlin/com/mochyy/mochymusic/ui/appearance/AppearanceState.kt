@@ -45,6 +45,38 @@ data class SavedAppearanceTheme(
 )
 
 @Immutable
+data class HomeAppearance(
+    val sectionsOrder: String = "quick,sotd,time,mixes,now,chart,history,releases,artists,user_playlists,podcasts,top_listeners",
+    val sectionsHidden: String = "",
+    val heroStyle: String = "FULL",         // FULLSCREEN, FULL, COMPACT, NONE
+    val heroInside: String = "CLOUD_COVER", // CLOUD_COVER, CLOUD, COVER, BG
+    val showGreeting: Boolean = true,
+    val greetingStyle: String = "CLASSIC",  // CLASSIC, MINIMAL, PERSONAL
+)
+
+@Immutable
+data class LibraryAppearance(
+    val tabsOrder: String = "playlists,albums,artists,downloads,local,history",
+    val tabsHidden: String = "",
+    val defaultTab: String = "ALL",          // ALL, PLAYLISTS, ALBUMS, ARTISTS, DOWNLOADS, LOCAL
+    val viewMode: String = "LIST",           // LIST, GRID
+    val cardSize: String = "NORMAL",         // SMALL, NORMAL, LARGE
+    val sort: String = "RECENT",             // RECENT, NAME, ARTIST, TRACK_COUNT
+    val sortPlaylists: String = "RECENT",
+    val sortAlbums: String = "RECENT",
+    val sortArtists: String = "RECENT",
+    val sortDownloads: String = "RECENT",
+    val sortLocal: String = "RECENT",
+    val headerStyle: String = "FULL",        // FULL, COMPACT, NONE
+    val headerIconScale: Float = 1.0f,       // 0.7..1.4
+    val headerShowStats: Boolean = true,
+    val headerShowSearch: Boolean = true,
+    val headerShowPlay: Boolean = true,
+    val headerShowShuffle: Boolean = true,
+    val headerShowDownloadAll: Boolean = true,
+)
+
+@Immutable
 data class GeneAppearance(
     // 1–2. Theme & Colors (Быстро / Цвет)
     val themeMode: String = "AUTO",             // DARK, LIGHT, AUTO
@@ -142,33 +174,9 @@ data class GeneAppearance(
     val animationsEnabled: Boolean = true,
     val animationSpeed: Float = 1.0f,           // 0.5..1.8
 
-    // 8. Home (Главная)
-    val homeSectionsOrder: String = "quick,sotd,time,mixes,now,chart,history,releases,artists,user_playlists,podcasts,top_listeners",
-    val homeSectionsHidden: String = "",
-    val homeHeroStyle: String = "FULL",         // FULLSCREEN, FULL, COMPACT, NONE
-    val homeHeroInside: String = "CLOUD_COVER", // CLOUD_COVER, CLOUD, COVER, BG
-    val homeShowGreeting: Boolean = true,
-    val homeGreetingStyle: String = "CLASSIC",  // CLASSIC, MINIMAL, PERSONAL
-
-    // 9. Library (Медиатека)
-    val libTabsOrder: String = "playlists,albums,artists,downloads,local,history",
-    val libTabsHidden: String = "",
-    val libDefaultTab: String = "ALL",          // ALL, PLAYLISTS, ALBUMS, ARTISTS, DOWNLOADS, LOCAL
-    val libViewMode: String = "LIST",           // LIST, GRID
-    val libCardSize: String = "NORMAL",         // SMALL, NORMAL, LARGE
-    val libSort: String = "RECENT",             // RECENT, NAME, ARTIST, TRACK_COUNT
-    val libSortPlaylists: String = "RECENT",
-    val libSortAlbums: String = "RECENT",
-    val libSortArtists: String = "RECENT",
-    val libSortDownloads: String = "RECENT",
-    val libSortLocal: String = "RECENT",
-    val libHeaderStyle: String = "FULL",        // FULL, COMPACT, NONE
-    val libHeaderIconScale: Float = 1.0f,       // 0.7..1.4
-    val libHeaderShowStats: Boolean = true,
-    val libHeaderShowSearch: Boolean = true,
-    val libHeaderShowPlay: Boolean = true,
-    val libHeaderShowShuffle: Boolean = true,
-    val libHeaderShowDownloadAll: Boolean = true,
+    // 8–9. Grouped Home & Library customization (keeps GeneAppearance well below ART 255-param limit)
+    val home: HomeAppearance = HomeAppearance(),
+    val library: LibraryAppearance = LibraryAppearance(),
     val rowShowCover: Boolean = true,
     val rowShowIndex: Boolean = false,
     val rowShowDuration: Boolean = true,
@@ -385,6 +393,36 @@ data class GeneAppearance(
     val airVignette: Float get() = vignetteStrength
     val airRays: Float get() = raysStrength
     val ambientGlow: Float get() = auraIntensity
+
+    // Delegating Home & Library properties for seamless read compatibility
+    val homeSectionsOrder: String get() = home.sectionsOrder
+    val homeSectionsHidden: String get() = home.sectionsHidden
+    val homeHeroStyle: String get() = home.heroStyle
+    val homeHeroInside: String get() = home.heroInside
+    val homeShowGreeting: Boolean get() = home.showGreeting
+    val homeGreetingStyle: String get() = home.greetingStyle
+
+    val libTabsOrder: String get() = library.tabsOrder
+    val libTabsHidden: String get() = library.tabsHidden
+    val libDefaultTab: String get() = library.defaultTab
+    val libViewMode: String get() = library.viewMode
+    val libCardSize: String get() = library.cardSize
+    val libSort: String get() = library.sort
+    val libSortPlaylists: String get() = library.sortPlaylists
+    val libSortAlbums: String get() = library.sortAlbums
+    val libSortArtists: String get() = library.sortArtists
+    val libSortDownloads: String get() = library.sortDownloads
+    val libSortLocal: String get() = library.sortLocal
+    val libHeaderStyle: String get() = library.headerStyle
+    val libHeaderIconScale: Float get() = library.headerIconScale
+    val libHeaderShowStats: Boolean get() = library.headerShowStats
+    val libHeaderShowSearch: Boolean get() = library.headerShowSearch
+    val libHeaderShowPlay: Boolean get() = library.headerShowPlay
+    val libHeaderShowShuffle: Boolean get() = library.headerShowShuffle
+    val libHeaderShowDownloadAll: Boolean get() = library.headerShowDownloadAll
+
+    fun withHome(block: HomeAppearance.() -> HomeAppearance): GeneAppearance = copy(home = home.block())
+    fun withLibrary(block: LibraryAppearance.() -> LibraryAppearance): GeneAppearance = copy(library = library.block())
 }
 
 enum class AppearanceGroup(val title: String) {
@@ -1089,35 +1127,39 @@ object AppearanceStore {
                 animationsEnabled = j.optBoolean("animationsEnabled", d.animationsEnabled),
                 animationSpeed = j.optDouble("animationSpeed", d.animationSpeed.toDouble()).toFloat(),
 
-                homeSectionsOrder = j.optString("homeSectionsOrder", d.homeSectionsOrder),
-                homeSectionsHidden = j.optString("homeSectionsHidden", d.homeSectionsHidden),
-                homeHeroStyle = j.optString("homeHeroStyle", d.homeHeroStyle),
-                homeHeroInside = j.optString("homeHeroInside", d.homeHeroInside),
-                homeShowGreeting = j.optBoolean("homeShowGreeting", d.homeShowGreeting),
-                homeGreetingStyle = j.optString("homeGreetingStyle", d.homeGreetingStyle),
+                home = HomeAppearance(
+                    sectionsOrder = j.optString("homeSectionsOrder", d.homeSectionsOrder),
+                    sectionsHidden = j.optString("homeSectionsHidden", d.homeSectionsHidden),
+                    heroStyle = j.optString("homeHeroStyle", d.homeHeroStyle),
+                    heroInside = j.optString("homeHeroInside", d.homeHeroInside),
+                    showGreeting = j.optBoolean("homeShowGreeting", d.homeShowGreeting),
+                    greetingStyle = j.optString("homeGreetingStyle", d.homeGreetingStyle),
+                ),
 
-                libTabsOrder = j.optString("libTabsOrder", d.libTabsOrder),
-                libTabsHidden = j.optString("libTabsHidden", d.libTabsHidden),
-                libDefaultTab = j.optString("libDefaultTab", d.libDefaultTab),
-                libViewMode = j.optString("libViewMode", d.libViewMode),
-                libCardSize = j.optString("libCardSize", d.libCardSize),
-                libSort = j.optString("libSort", d.libSort),
-                libSortPlaylists = j.optString("libSortPlaylists", d.libSortPlaylists),
-                libSortAlbums = j.optString("libSortAlbums", d.libSortAlbums),
-                libSortArtists = j.optString("libSortArtists", d.libSortArtists),
-                libSortDownloads = j.optString("libSortDownloads", d.libSortDownloads),
-                libSortLocal = j.optString("libSortLocal", d.libSortLocal),
-                libHeaderStyle = when (val hs = j.optString("libHeaderStyle", d.libHeaderStyle)) {
-                    "GLOW", "AURA", "COVER" -> "FULL"
-                    "FULL", "COMPACT", "NONE" -> hs
-                    else -> d.libHeaderStyle
-                },
-                libHeaderIconScale = j.optDouble("libHeaderIconScale", d.libHeaderIconScale.toDouble()).toFloat(),
-                libHeaderShowStats = j.optBoolean("libHeaderShowStats", d.libHeaderShowStats),
-                libHeaderShowSearch = j.optBoolean("libHeaderShowSearch", d.libHeaderShowSearch),
-                libHeaderShowPlay = j.optBoolean("libHeaderShowPlay", d.libHeaderShowPlay),
-                libHeaderShowShuffle = j.optBoolean("libHeaderShowShuffle", d.libHeaderShowShuffle),
-                libHeaderShowDownloadAll = j.optBoolean("libHeaderShowDownloadAll", d.libHeaderShowDownloadAll),
+                library = LibraryAppearance(
+                    tabsOrder = j.optString("libTabsOrder", d.libTabsOrder),
+                    tabsHidden = j.optString("libTabsHidden", d.libTabsHidden),
+                    defaultTab = j.optString("libDefaultTab", d.libDefaultTab),
+                    viewMode = j.optString("libViewMode", d.libViewMode),
+                    cardSize = j.optString("libCardSize", d.libCardSize),
+                    sort = j.optString("libSort", d.libSort),
+                    sortPlaylists = j.optString("libSortPlaylists", d.libSortPlaylists),
+                    sortAlbums = j.optString("libSortAlbums", d.libSortAlbums),
+                    sortArtists = j.optString("libSortArtists", d.libSortArtists),
+                    sortDownloads = j.optString("libSortDownloads", d.libSortDownloads),
+                    sortLocal = j.optString("libSortLocal", d.libSortLocal),
+                    headerStyle = when (val hs = j.optString("libHeaderStyle", d.libHeaderStyle)) {
+                        "GLOW", "AURA", "COVER" -> "FULL"
+                        "FULL", "COMPACT", "NONE" -> hs
+                        else -> d.libHeaderStyle
+                    },
+                    headerIconScale = j.optDouble("libHeaderIconScale", d.libHeaderIconScale.toDouble()).toFloat(),
+                    headerShowStats = j.optBoolean("libHeaderShowStats", d.libHeaderShowStats),
+                    headerShowSearch = j.optBoolean("libHeaderShowSearch", d.libHeaderShowSearch),
+                    headerShowPlay = j.optBoolean("libHeaderShowPlay", d.libHeaderShowPlay),
+                    headerShowShuffle = j.optBoolean("libHeaderShowShuffle", d.libHeaderShowShuffle),
+                    headerShowDownloadAll = j.optBoolean("libHeaderShowDownloadAll", d.libHeaderShowDownloadAll),
+                ),
                 rowShowCover = j.optBoolean("rowShowCover", d.rowShowCover),
                 rowShowIndex = j.optBoolean("rowShowIndex", d.rowShowIndex),
                 rowShowDuration = j.optBoolean("rowShowDuration", d.rowShowDuration),

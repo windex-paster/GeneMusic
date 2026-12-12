@@ -121,7 +121,7 @@ fun libHiddenTabsSet(raw: String): Set<String> =
 fun toggleLibTabVisibility(a: GeneAppearance, tabId: String): GeneAppearance {
     val hidden = libHiddenTabsSet(a.libTabsHidden).toMutableSet()
     if (!hidden.add(tabId)) hidden.remove(tabId)
-    return a.copy(libTabsHidden = hidden.joinToString(","))
+    return a.withLibrary { copy(tabsHidden = hidden.joinToString(",")) }
 }
 
 fun librarySortFor(a: GeneAppearance, cat: LibrarySortCategory): String = when (cat) {
@@ -132,12 +132,14 @@ fun librarySortFor(a: GeneAppearance, cat: LibrarySortCategory): String = when (
     LibrarySortCategory.LOCAL -> a.libSortLocal
 }
 
-fun withLibrarySortFor(a: GeneAppearance, cat: LibrarySortCategory, sortId: String): GeneAppearance = when (cat) {
-    LibrarySortCategory.PLAYLISTS -> a.copy(libSortPlaylists = sortId, libSort = sortId)
-    LibrarySortCategory.ALBUMS -> a.copy(libSortAlbums = sortId, libSort = sortId)
-    LibrarySortCategory.ARTISTS -> a.copy(libSortArtists = sortId, libSort = sortId)
-    LibrarySortCategory.DOWNLOADS -> a.copy(libSortDownloads = sortId, libSort = sortId)
-    LibrarySortCategory.LOCAL -> a.copy(libSortLocal = sortId, libSort = sortId)
+fun withLibrarySortFor(a: GeneAppearance, cat: LibrarySortCategory, sortId: String): GeneAppearance = a.withLibrary {
+    when (cat) {
+        LibrarySortCategory.PLAYLISTS -> copy(sortPlaylists = sortId, sort = sortId)
+        LibrarySortCategory.ALBUMS -> copy(sortAlbums = sortId, sort = sortId)
+        LibrarySortCategory.ARTISTS -> copy(sortArtists = sortId, sort = sortId)
+        LibrarySortCategory.DOWNLOADS -> copy(sortDownloads = sortId, sort = sortId)
+        LibrarySortCategory.LOCAL -> copy(sortLocal = sortId, sort = sortId)
+    }
 }
 
 fun isLibrarySubTabModified(a: GeneAppearance, tab: LibrarySubTab): Boolean {
@@ -166,28 +168,8 @@ fun isLibrarySubTabModified(a: GeneAppearance, tab: LibrarySubTab): Boolean {
 fun hasAnyLibraryModified(a: GeneAppearance): Boolean =
     LibrarySubTab.entries.any { isLibrarySubTabModified(a, it) }
 
-fun resetLibraryAppearance(a: GeneAppearance): GeneAppearance {
-    val d = GeneAppearance()
-    return a.copy(
-        libTabsOrder = d.libTabsOrder,
-        libTabsHidden = d.libTabsHidden,
-        libDefaultTab = d.libDefaultTab,
-        libViewMode = d.libViewMode,
-        libCardSize = d.libCardSize,
-        libSort = d.libSort,
-        libSortPlaylists = d.libSortPlaylists,
-        libSortAlbums = d.libSortAlbums,
-        libSortArtists = d.libSortArtists,
-        libSortDownloads = d.libSortDownloads,
-        libSortLocal = d.libSortLocal,
-        libHeaderStyle = d.libHeaderStyle,
-        libHeaderShowStats = d.libHeaderShowStats,
-        libHeaderShowSearch = d.libHeaderShowSearch,
-        libHeaderShowPlay = d.libHeaderShowPlay,
-        libHeaderShowShuffle = d.libHeaderShowShuffle,
-        libHeaderShowDownloadAll = d.libHeaderShowDownloadAll,
-    )
-}
+fun resetLibraryAppearance(a: GeneAppearance): GeneAppearance =
+    a.copy(library = LibraryAppearance())
 
 @Composable
 fun AppearanceLibraryTab(
@@ -233,7 +215,7 @@ fun AppearanceLibraryTab(
                         labelOf = { LibraryTabDef.byId(it)?.label ?: it },
                         onReorder = { nextOrder ->
                             onUpdateAppearance(
-                                currentDraft.copy(libTabsOrder = nextOrder.joinToString(",")),
+                                currentDraft.withLibrary { copy(tabsOrder = nextOrder.joinToString(",")) },
                                 "lib_tabs_order",
                             )
                         },
@@ -247,7 +229,7 @@ fun AppearanceLibraryTab(
                     LibraryDefaultTabSelector(
                         selectedId = draft.libDefaultTab,
                         onSelect = { opt ->
-                            onUpdateAppearance(currentDraft.copy(libDefaultTab = opt.id), null)
+                            onUpdateAppearance(currentDraft.withLibrary { copy(defaultTab = opt.id) }, null)
                         },
                     )
                 }
@@ -339,14 +321,14 @@ private fun LibraryCollectionsPanel(
                 label = "Список",
                 iconRes = R.drawable.list,
                 selected = !isGrid,
-                onClick = { onUpdateAppearance(draft.copy(libViewMode = "LIST"), null) },
+                onClick = { onUpdateAppearance(draft.withLibrary { copy(viewMode = "LIST") }, null) },
                 modifier = Modifier.weight(1f),
             )
             ViewModeSegmentButton(
                 label = "Сетка",
                 iconRes = R.drawable.grid_view,
                 selected = isGrid,
-                onClick = { onUpdateAppearance(draft.copy(libViewMode = "GRID"), null) },
+                onClick = { onUpdateAppearance(draft.withLibrary { copy(viewMode = "GRID") }, null) },
                 modifier = Modifier.weight(1f),
             )
         }
@@ -378,7 +360,7 @@ private fun LibraryCollectionsPanel(
                             .height(34.dp)
                             .clip(RoundedCornerShape(10.dp))
                             .background(if (sel) Color.White else CustomizeCardBg)
-                            .clickable { onUpdateAppearance(draft.copy(libCardSize = sizeOpt.id), null) },
+                            .clickable { onUpdateAppearance(draft.withLibrary { copy(cardSize = sizeOpt.id) }, null) },
                     ) {
                         Text(
                             text = sizeOpt.label,
@@ -489,7 +471,7 @@ private fun LibraryHeadersPanel(
                         .clip(RoundedCornerShape(12.dp))
                         .background(if (selected) CustomizeCardActiveBg else CustomizeCardBg)
                         .border(1.2.dp, border, RoundedCornerShape(12.dp))
-                        .clickable { onUpdateAppearance(draft.copy(libHeaderStyle = opt.id), null) }
+                        .clickable { onUpdateAppearance(draft.withLibrary { copy(headerStyle = opt.id) }, null) }
                         .padding(vertical = 8.dp, horizontal = 6.dp),
                 ) {
                     HeaderSchematicMini(opt = opt, active = selected, accent = accent)
@@ -516,31 +498,31 @@ private fun LibraryHeadersPanel(
                 title = "Счётчик треков и длительности",
                 checked = draft.libHeaderShowStats,
                 accent = accent,
-                onToggle = { onUpdateAppearance(draft.copy(libHeaderShowStats = !draft.libHeaderShowStats), null) },
+                onToggle = { onUpdateAppearance(draft.withLibrary { copy(headerShowStats = !draft.libHeaderShowStats) }, null) },
             )
             AppearanceSwitchRow(
                 title = "Поиск по разделу",
                 checked = draft.libHeaderShowSearch,
                 accent = accent,
-                onToggle = { onUpdateAppearance(draft.copy(libHeaderShowSearch = !draft.libHeaderShowSearch), null) },
+                onToggle = { onUpdateAppearance(draft.withLibrary { copy(headerShowSearch = !draft.libHeaderShowSearch) }, null) },
             )
             AppearanceSwitchRow(
                 title = "Кнопка «Слушать»",
                 checked = draft.libHeaderShowPlay,
                 accent = accent,
-                onToggle = { onUpdateAppearance(draft.copy(libHeaderShowPlay = !draft.libHeaderShowPlay), null) },
+                onToggle = { onUpdateAppearance(draft.withLibrary { copy(headerShowPlay = !draft.libHeaderShowPlay) }, null) },
             )
             AppearanceSwitchRow(
                 title = "Кнопка «Перемешать»",
                 checked = draft.libHeaderShowShuffle,
                 accent = accent,
-                onToggle = { onUpdateAppearance(draft.copy(libHeaderShowShuffle = !draft.libHeaderShowShuffle), null) },
+                onToggle = { onUpdateAppearance(draft.withLibrary { copy(headerShowShuffle = !draft.libHeaderShowShuffle) }, null) },
             )
             AppearanceSwitchRow(
                 title = "Кнопка «Скачать всё»",
                 checked = draft.libHeaderShowDownloadAll,
                 accent = accent,
-                onToggle = { onUpdateAppearance(draft.copy(libHeaderShowDownloadAll = !draft.libHeaderShowDownloadAll), null) },
+                onToggle = { onUpdateAppearance(draft.withLibrary { copy(headerShowDownloadAll = !draft.libHeaderShowDownloadAll) }, null) },
             )
         }
     }

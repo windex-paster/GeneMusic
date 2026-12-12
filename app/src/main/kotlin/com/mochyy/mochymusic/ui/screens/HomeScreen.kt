@@ -1241,7 +1241,7 @@ fun HomeScreen(
             fullOrder[idx] = fullOrder[target]
             fullOrder[target] = fromSlot
             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-            mutate(appearance.copy(homeSectionsOrder = fullOrder.joinToString(",")), "home_sections_order")
+            mutate(appearance.withHome { copy(sectionsOrder = fullOrder.joinToString(",")) }, "home_sections_order")
         }
     }
 

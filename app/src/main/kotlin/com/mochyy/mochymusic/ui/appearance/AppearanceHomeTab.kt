@@ -116,7 +116,7 @@ fun homeHiddenSet(raw: String): Set<String> =
 fun toggleHomeSectionVisibility(a: GeneAppearance, sectionId: String): GeneAppearance {
     val hidden = homeHiddenSet(a.homeSectionsHidden).toMutableSet()
     if (!hidden.add(sectionId)) hidden.remove(sectionId)
-    return a.copy(homeSectionsHidden = hidden.joinToString(","))
+    return a.withHome { copy(sectionsHidden = hidden.joinToString(",")) }
 }
 
 fun isHomeSubTabModified(a: GeneAppearance, tab: HomeSubTab): Boolean {
@@ -131,14 +131,8 @@ fun isHomeSubTabModified(a: GeneAppearance, tab: HomeSubTab): Boolean {
 fun hasAnyHomeModified(a: GeneAppearance): Boolean =
     HomeSubTab.entries.any { isHomeSubTabModified(a, it) }
 
-fun resetHomeAppearance(a: GeneAppearance): GeneAppearance {
-    val d = GeneAppearance()
-    return a.copy(
-        homeSectionsOrder = d.homeSectionsOrder,
-        homeSectionsHidden = d.homeSectionsHidden,
-        homeHeroStyle = d.homeHeroStyle,
-    )
-}
+fun resetHomeAppearance(a: GeneAppearance): GeneAppearance =
+    a.copy(home = HomeAppearance())
 
 @Composable
 fun AppearanceHomeTab(
@@ -183,7 +177,7 @@ fun AppearanceHomeTab(
                         labelOf = { HomeSectionDef.byId(it)?.label ?: it },
                         onReorder = { nextOrder ->
                             onUpdateAppearance(
-                                currentDraft.copy(homeSectionsOrder = nextOrder.joinToString(",")),
+                                currentDraft.withHome { copy(sectionsOrder = nextOrder.joinToString(",")) },
                                 "home_sections_order",
                             )
                         },
@@ -197,7 +191,7 @@ fun AppearanceHomeTab(
                     HomeHeroSelector(
                         selectedId = draft.homeHeroStyle,
                         onSelect = { mode ->
-                            onUpdateAppearance(currentDraft.copy(homeHeroStyle = mode.id), null)
+                            onUpdateAppearance(currentDraft.withHome { copy(heroStyle = mode.id) }, null)
                         },
                     )
                 }

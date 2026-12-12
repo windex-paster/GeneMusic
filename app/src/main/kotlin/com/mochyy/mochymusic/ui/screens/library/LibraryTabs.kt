@@ -178,7 +178,7 @@ fun LibraryTabChips(
                                             fullOrder[b] = customId
                                             dragDeltaX -= swapPx
                                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            mutate(currentAppearance.copy(libTabsOrder = fullOrder.joinToString(",")), "lib_tabs_order")
+                                            mutate(currentAppearance.withLibrary { copy(tabsOrder = fullOrder.joinToString(",")) }, "lib_tabs_order")
                                         }
                                     } else if (vIdx > 0 && dragDeltaX < -swapPx) {
                                         val prevId = visibleIds[vIdx - 1]
@@ -189,7 +189,7 @@ fun LibraryTabChips(
                                             fullOrder[b] = customId
                                             dragDeltaX += swapPx
                                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            mutate(currentAppearance.copy(libTabsOrder = fullOrder.joinToString(",")), "lib_tabs_order")
+                                            mutate(currentAppearance.withLibrary { copy(tabsOrder = fullOrder.joinToString(",")) }, "lib_tabs_order")
                                         }
                                     }
                                 },
