@@ -19,7 +19,9 @@ import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -319,6 +321,89 @@ private val SheetMuted: Color
  * - New blocks below: Полное видео, Плавающие тексты, Не гасить экран, Изменить данные трека
  */
 @Composable
+private fun GeneV2CappedSheetOverlay(
+    scrimAlpha: Float = 0.58f,
+    surfaceColor: Color = SheetSurfaceDark,
+    onDismiss: () -> Unit,
+    scrollable: Boolean = true,
+    contentPaddingHorizontal: androidx.compose.ui.unit.Dp = 16.dp,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val sheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = scrimAlpha))
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onDismiss,
+            ),
+        contentAlignment = Alignment.BottomCenter,
+    ) {
+        val maxSheetHeight = maxHeight * 0.70f
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = maxSheetHeight)
+                .clip(sheetShape)
+                .background(surfaceColor)
+                .border(1.dp, Color.White.copy(alpha = 0.10f), sheetShape)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                ) {}
+                .navigationBarsPadding(),
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .pointerInput(Unit) {
+                        val dismissPx = 32.dp.toPx()
+                        var pulled = 0f
+                        detectVerticalDragGestures(
+                            onDragStart = { pulled = 0f },
+                            onVerticalDrag = { change, amount ->
+                                change.consume()
+                                if (amount > 0f) {
+                                    pulled += amount
+                                    if (pulled > dismissPx) onDismiss()
+                                }
+                            },
+                        )
+                    }
+                    .padding(top = 10.dp, bottom = 12.dp),
+            ) {
+                Box(
+                    Modifier
+                        .width(38.dp)
+                        .height(4.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.30f)),
+                )
+            }
+            if (scrollable) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = contentPaddingHorizontal, vertical = 2.dp),
+                    content = content,
+                )
+            } else {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = contentPaddingHorizontal, vertical = 2.dp),
+                    content = content,
+                )
+            }
+        }
+    }
+}
+
+@Composable
 internal fun GeneV2MoreMenuSheet(
     track: StyleTrack,
     metadata: MediaMetadata?,
@@ -340,43 +425,13 @@ internal fun GeneV2MoreMenuSheet(
     val (floatingLyricsOn, setFloatingLyricsOn) = rememberFloatingLyricsSwitch()
     var keepScreenOn by rememberPreference(KeepScreenOn, defaultValue = false)
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.62f))
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = onDismiss,
-            ),
-        contentAlignment = Alignment.BottomCenter,
+    GeneV2CappedSheetOverlay(
+        scrimAlpha = 0.62f,
+        surfaceColor = SheetSurfaceDark,
+        onDismiss = onDismiss,
+        scrollable = true,
+        contentPaddingHorizontal = 16.dp,
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
-                .background(SheetSurfaceDark)
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                ) {}
-                .navigationBarsPadding()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-        ) {
-            // Grab handle
-            Box(
-                modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Box(
-                    Modifier
-                        .width(38.dp)
-                        .height(4.dp)
-                        .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.28f)),
-                )
-            }
 
             // Track header row (cover + title/clickable artist + share)
             Row(
@@ -665,7 +720,6 @@ internal fun GeneV2MoreMenuSheet(
             }
 
             Spacer(Modifier.height(14.dp))
-        }
     }
 }
 
@@ -872,29 +926,13 @@ internal fun GeneV2DynamicSourceSheet(
 
     val checkingAny = probeStates.values.any { it is SourceProbeState.Checking }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.62f))
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = onDismiss,
-            ),
-        contentAlignment = Alignment.BottomCenter,
+    GeneV2CappedSheetOverlay(
+        scrimAlpha = 0.62f,
+        surfaceColor = SheetSurfaceDark,
+        onDismiss = onDismiss,
+        scrollable = true,
+        contentPaddingHorizontal = 18.dp,
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
-                .background(SheetSurfaceDark)
-                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
-                .navigationBarsPadding()
-                .padding(horizontal = 18.dp, vertical = 14.dp),
-        ) {
-            Box(Modifier.fillMaxWidth().padding(bottom = 12.dp), contentAlignment = Alignment.Center) {
-                Box(Modifier.width(38.dp).height(4.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.28f)))
-            }
             Text(
                 text = "Источники трека",
                 color = Color.White,
@@ -1019,8 +1057,7 @@ internal fun GeneV2DynamicSourceSheet(
                     }
                 }
             }
-            Spacer(Modifier.height(6.dp))
-        }
+            Spacer(Modifier.height(10.dp))
     }
 }
 
@@ -1102,30 +1139,13 @@ internal fun GeneV2ButtonCustomizerSheet(
     }
     val gridRows = remember { GeneV2Button.entries.chunked(4) }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.72f))
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = onDismiss,
-            ),
-        contentAlignment = Alignment.BottomCenter,
+    GeneV2CappedSheetOverlay(
+        scrimAlpha = 0.72f,
+        surfaceColor = Color(0xFF141414),
+        onDismiss = onDismiss,
+        scrollable = false,
+        contentPaddingHorizontal = 16.dp,
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
-                .background(Color(0xFF141414))
-                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
-                .navigationBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-        ) {
-            Box(Modifier.fillMaxWidth().padding(bottom = 12.dp), contentAlignment = Alignment.Center) {
-                Box(Modifier.width(38.dp).height(4.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.28f)))
-            }
-
             // Header: Кнопки плеера ....... [Готово]
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -1355,7 +1375,7 @@ internal fun GeneV2ButtonCustomizerSheet(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 360.dp)
+                    .weight(1f, fill = false)
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
@@ -1430,8 +1450,7 @@ internal fun GeneV2ButtonCustomizerSheet(
                     }
                 }
             }
-            Spacer(Modifier.height(6.dp))
-        }
+            Spacer(Modifier.height(10.dp))
     }
 }
 

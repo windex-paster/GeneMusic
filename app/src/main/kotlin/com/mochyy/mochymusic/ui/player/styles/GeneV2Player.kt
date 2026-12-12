@@ -12,14 +12,18 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -54,13 +58,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -90,9 +98,12 @@ import com.mochyy.mochymusic.ui.appearance.AppearanceFonts
 import com.mochyy.mochymusic.ui.appearance.ColorToken
 import com.mochyy.mochymusic.ui.appearance.LocalGeneAppearance
 import com.mochyy.mochymusic.ui.appearance.colorInspectTarget
+import com.mochyy.mochymusic.ui.component.GlassPillBackground
+import com.mochyy.mochymusic.ui.component.GlassState
 import com.mochyy.mochymusic.ui.component.RemoteFocus
 import com.mochyy.mochymusic.ui.component.SeekBarStyle
 import com.mochyy.mochymusic.ui.component.SeekBarTrack
+import com.mochyy.mochymusic.ui.component.glassRoot
 import com.mochyy.mochymusic.ui.player.LyricsReadings
 import com.mochyy.mochymusic.ui.player.info.ProviderLogo
 import com.mochyy.mochymusic.ui.screens.search.searchRoute
@@ -243,7 +254,8 @@ internal fun GeneV2PlayerStyle(
     val displayedPosition = if (scrub >= 0f && duration > 0L) (duration * scrub).toLong() else displayPosition
     val effectiveDuration = if (preview) 240_000L else duration
 
-    // Colors bound directly to existing theme store (no duplicate theme state)
+    // Colors & Glassmorphism bound directly to existing theme store + dynamic cover seed
+    val customSolidBg = appearance.playerColorArgb != 0
     val bgTop = remember(seed, appearance.playerColorArgb) {
         if (appearance.playerColorArgb != 0) Color(appearance.playerColorArgb)
         else lerp(seed, Color(0xFF1F211B), 0.72f)
@@ -252,11 +264,21 @@ internal fun GeneV2PlayerStyle(
         if (appearance.playerColorArgb != 0) lerp(Color(appearance.playerColorArgb), Color.Black, 0.28f)
         else lerp(seed, Color(0xFF121310), 0.86f)
     }
-    val cardColor = remember(appearance.sheetColorArgb) {
-        appearance.sheetColorArgb.takeIf { it != 0 }?.let(::Color)?.copy(alpha = 0.78f)
-            ?: Color(0xFF121311).copy(alpha = 0.62f)
+    val glassCardTint = remember(seed, appearance.glassColorArgb, appearance.sheetColorArgb) {
+        val base = appearance.glassColorArgb.takeIf { it != 0 }?.let(::Color)
+            ?: appearance.sheetColorArgb.takeIf { it != 0 }?.let(::Color)
+            ?: lerp(seed, Color(0xFF141517), 0.72f)
+        base.copy(alpha = 0.46f)
     }
-    val dockPillColor = Color(0xFF121311).copy(alpha = 0.68f)
+    val glassPillTint = remember(seed, appearance.glassColorArgb) {
+        val base = appearance.glassColorArgb.takeIf { it != 0 }?.let(::Color)
+            ?: lerp(seed, Color(0xFF16171A), 0.70f)
+        base.copy(alpha = 0.50f)
+    }
+    val glassBorderColor = remember(appearance.glassStrokeColorArgb) {
+        appearance.glassStrokeColorArgb.takeIf { it != 0 }?.let(::Color)
+            ?: Color.White.copy(alpha = 0.10f)
+    }
     val coverTitleColor = appearance.coverTextColorArgb.takeIf { it != 0 }?.let(::Color) ?: Color.White
     val coverSubtitleColor = appearance.coverCaptionColorArgb.takeIf { it != 0 }?.let(::Color)
         ?: Color.White.copy(alpha = 0.72f)
@@ -310,8 +332,7 @@ internal fun GeneV2PlayerStyle(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .colorInspectTarget(ColorToken.PLAYER_BACKDROP)
-            .background(Brush.verticalGradient(listOf(bgTop, bgBottom))),
+            .colorInspectTarget(ColorToken.PLAYER_BACKDROP),
     ) {
         // Crossfade / slide smoothly between Main Player and Integrated Lyrics Screen
         AnimatedContent(
@@ -330,15 +351,27 @@ internal fun GeneV2PlayerStyle(
         ) { showingLyrics ->
             if (!showingLyrics) {
                 // ===============================================================
-                // MAIN PLAYER SCREEN (Screenshot 3)
+                // MAIN PLAYER SCREEN (Frosted Glass over Blurred Cover Backdrop)
                 // ===============================================================
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .statusBarsPadding()
-                        .navigationBarsPadding()
-                        .padding(horizontal = 20.dp),
-                ) {
+                val mainGlassState = remember { GlassState() }
+                Box(modifier = Modifier.fillMaxSize()) {
+                    GeneV2DynamicBackdrop(
+                        artwork = track.artwork,
+                        seed = seed,
+                        bgTop = bgTop,
+                        bgBottom = bgBottom,
+                        customSolidBg = customSolidBg,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .glassRoot(mainGlassState),
+                    )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .statusBarsPadding()
+                            .navigationBarsPadding()
+                            .padding(horizontal = 20.dp),
+                    ) {
                     // 1. Top Header Bar: [▾] | [Играет из / Playlist 🎛] | [Cast] [⋮]
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -579,14 +612,20 @@ internal fun GeneV2PlayerStyle(
 
                     Spacer(Modifier.height(14.dp))
 
-                    // 4. Rounded Dark Playback Card (Seekbar + Time + 5-slot Transport)
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(26.dp))
-                            .background(cardColor)
-                            .padding(horizontal = 18.dp, vertical = 14.dp),
+                    // 4. Frosted Glass Playback Card (Seekbar + Time + 5-slot Transport)
+                    GeneV2GlassSurface(
+                        glassState = mainGlassState,
+                        shape = RoundedCornerShape(26.dp),
+                        tint = glassCardTint,
+                        borderColor = glassBorderColor,
+                        blurDp = 18.dp,
+                        modifier = Modifier.fillMaxWidth(),
                     ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 18.dp, vertical = 14.dp),
+                        ) {
                         Box(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
@@ -738,11 +777,12 @@ internal fun GeneV2PlayerStyle(
                                 },
                             )
                         }
+                        }
                     }
 
                     Spacer(Modifier.height(12.dp))
 
-                    // 5. Two Separated Bottom Pills (Left: Like + Radio; Right: Eq, Cast, Lyrics, Download, Queue)
+                    // 5. Two Separated Frosted Bottom Pills (Left: Like + Radio; Right: Eq, Cast, Lyrics, Download, Queue)
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -751,84 +791,101 @@ internal fun GeneV2PlayerStyle(
                             .padding(bottom = 12.dp),
                     ) {
                         // Left Pill (2 slots with subtle center divider)
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .height(54.dp)
-                                .clip(RoundedCornerShape(27.dp))
-                                .background(dockPillColor)
-                                .padding(horizontal = 6.dp),
+                        GeneV2GlassSurface(
+                            glassState = mainGlassState,
+                            shape = RoundedCornerShape(27.dp),
+                            tint = glassPillTint,
+                            borderColor = glassBorderColor,
+                            blurDp = 18.dp,
+                            modifier = Modifier.height(54.dp),
                         ) {
-                            GeneV2SlotButton(
-                                slot = "l0",
-                                button = places["l0"],
-                                active = isButtonActive(places["l0"]),
-                                boxSize = 46.dp,
-                                iconSize = 22.dp,
-                                preview = preview,
-                                onTap = { btn -> if (btn != null) pressButton(btn) else customizerSlot = "l0" },
-                                onHold = { customizerSlot = "l0" },
-                                onPullClear = {
-                                    savedPlaces = saveGeneV2Slots(places + ("l0" to null))
-                                    customizerSlot = "l0"
-                                },
-                            )
-                            Box(
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier
-                                    .width(1.dp)
-                                    .height(22.dp)
-                                    .background(Color.White.copy(alpha = 0.14f)),
-                            )
-                            GeneV2SlotButton(
-                                slot = "l1",
-                                button = places["l1"],
-                                active = isButtonActive(places["l1"]),
-                                boxSize = 46.dp,
-                                iconSize = 22.dp,
-                                preview = preview,
-                                onTap = { btn -> if (btn != null) pressButton(btn) else customizerSlot = "l1" },
-                                onHold = { customizerSlot = "l1" },
-                                onPullClear = {
-                                    savedPlaces = saveGeneV2Slots(places + ("l1" to null))
-                                    customizerSlot = "l1"
-                                },
-                            )
-                        }
-
-                        // Right Pill (5 customizable slots, no comments / no profile)
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceEvenly,
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(54.dp)
-                                .clip(RoundedCornerShape(27.dp))
-                                .background(dockPillColor)
-                                .padding(horizontal = 6.dp),
-                        ) {
-                            GeneV2RightPillSlots.forEach { slot ->
-                                val btn = places[slot]
+                                    .height(54.dp)
+                                    .padding(horizontal = 6.dp),
+                            ) {
                                 GeneV2SlotButton(
-                                    slot = slot,
-                                    button = btn,
-                                    active = isButtonActive(btn),
-                                    boxSize = 42.dp,
-                                    iconSize = 21.dp,
+                                    slot = "l0",
+                                    button = places["l0"],
+                                    active = isButtonActive(places["l0"]),
+                                    boxSize = 46.dp,
+                                    iconSize = 22.dp,
                                     preview = preview,
-                                    onTap = { picked -> if (picked != null) pressButton(picked) else customizerSlot = slot },
-                                    onHold = { customizerSlot = slot },
+                                    onTap = { btn -> if (btn != null) pressButton(btn) else customizerSlot = "l0" },
+                                    onHold = { customizerSlot = "l0" },
                                     onPullClear = {
-                                        savedPlaces = saveGeneV2Slots(places + (slot to null))
-                                        customizerSlot = slot
+                                        savedPlaces = saveGeneV2Slots(places + ("l0" to null))
+                                        customizerSlot = "l0"
+                                    },
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .width(1.dp)
+                                        .height(22.dp)
+                                        .background(Color.White.copy(alpha = 0.14f)),
+                                )
+                                GeneV2SlotButton(
+                                    slot = "l1",
+                                    button = places["l1"],
+                                    active = isButtonActive(places["l1"]),
+                                    boxSize = 46.dp,
+                                    iconSize = 22.dp,
+                                    preview = preview,
+                                    onTap = { btn -> if (btn != null) pressButton(btn) else customizerSlot = "l1" },
+                                    onHold = { customizerSlot = "l1" },
+                                    onPullClear = {
+                                        savedPlaces = saveGeneV2Slots(places + ("l1" to null))
+                                        customizerSlot = "l1"
                                     },
                                 )
                             }
                         }
+
+                        // Right Pill (5 customizable slots, no comments / no profile)
+                        GeneV2GlassSurface(
+                            glassState = mainGlassState,
+                            shape = RoundedCornerShape(27.dp),
+                            tint = glassPillTint,
+                            borderColor = glassBorderColor,
+                            blurDp = 18.dp,
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(54.dp),
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceEvenly,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(54.dp)
+                                    .padding(horizontal = 6.dp),
+                            ) {
+                                GeneV2RightPillSlots.forEach { slot ->
+                                    val btn = places[slot]
+                                    GeneV2SlotButton(
+                                        slot = slot,
+                                        button = btn,
+                                        active = isButtonActive(btn),
+                                        boxSize = 42.dp,
+                                        iconSize = 21.dp,
+                                        preview = preview,
+                                        onTap = { picked -> if (picked != null) pressButton(picked) else customizerSlot = slot },
+                                        onHold = { customizerSlot = slot },
+                                        onPullClear = {
+                                            savedPlaces = saveGeneV2Slots(places + (slot to null))
+                                            customizerSlot = slot
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                    }
                     }
                 }
             } else {
                 // ===============================================================
-                // INTEGRATED SLIDING LYRICS SCREEN (Screenshot 2 & Requirement 5)
+                // INTEGRATED SLIDING LYRICS SCREEN (Dynamic Blurred Backdrop + Frosted Controls)
                 // ===============================================================
                 GeneV2IntegratedLyricsView(
                     track = track,
@@ -857,6 +914,13 @@ internal fun GeneV2PlayerStyle(
                     onSeekTo = { ms -> connection?.seekTo(ms) },
                     seekStyle = seekStyle,
                     progressActiveColor = progressActiveColor,
+                    seed = seed,
+                    bgTop = bgTop,
+                    bgBottom = bgBottom,
+                    customSolidBg = customSolidBg,
+                    glassCardTint = glassCardTint,
+                    glassPillTint = glassPillTint,
+                    glassBorderColor = glassBorderColor,
                     playerHeadFamily = playerHeadFamily,
                     playerBodyFamily = playerBodyFamily,
                     playerNumbersFamily = playerNumbersFamily,
@@ -988,6 +1052,13 @@ private fun GeneV2IntegratedLyricsView(
     onSeekTo: (Long) -> Unit,
     seekStyle: SeekBarStyle,
     progressActiveColor: Color,
+    seed: Color,
+    bgTop: Color,
+    bgBottom: Color,
+    customSolidBg: Boolean,
+    glassCardTint: Color,
+    glassPillTint: Color,
+    glassBorderColor: Color,
     playerHeadFamily: androidx.compose.ui.text.font.FontFamily?,
     playerBodyFamily: androidx.compose.ui.text.font.FontFamily?,
     playerNumbersFamily: androidx.compose.ui.text.font.FontFamily?,
@@ -1036,353 +1107,525 @@ private fun GeneV2IntegratedLyricsView(
         }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .padding(horizontal = 20.dp),
-    ) {
-        var controlsHidden by remember { mutableStateOf(false) }
-        // Top Bar: Cover + Title/Clickable Artist + [Перевод] + [▾]
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(64.dp),
-        ) {
-            AsyncImage(
-                model = track.artwork,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .size(46.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(Color.White.copy(alpha = 0.08f))
-                    .clickable(onClick = onCloseLyrics),
-            )
-            Spacer(Modifier.width(12.dp))
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(end = 8.dp),
-            ) {
-                Text(
-                    text = AppearanceFonts.applyCase(track.title, appearance.headingCase),
-                    fontFamily = playerHeadFamily,
-                    color = Color.White,
-                    fontSize = 16.sp,
-                    lineHeight = 20.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    modifier = Modifier.basicMarquee(iterations = Int.MAX_VALUE),
-                )
-                Text(
-                    text = AppearanceFonts.applyCase(artistName, appearance.bodyCase),
-                    fontFamily = playerBodyFamily,
-                    color = Color.White.copy(alpha = 0.65f),
-                    fontSize = 13.sp,
-                    lineHeight = 16.sp,
-                    maxLines = 1,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
-                        .then(if (canOpenArtist) Modifier.clickable(onClick = onOpenArtist) else Modifier)
-                        .basicMarquee(iterations = Int.MAX_VALUE),
-                )
-            }
+    var controlsHidden by remember { mutableStateOf(false) }
+    val lyricsGlassState = remember { GlassState() }
 
-            // Перевод pill (tap toggles translation, hold opens translation settings)
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(50))
-                    .background(if (translationOn) Color.White else Color.White.copy(alpha = 0.16f))
-                    .combinedClickable(
-                        onClick = {
-                            if (translationOn) {
-                                LyricsTranslationHelper.triggerClearTranslations()
-                            } else {
-                                LyricsTranslationHelper.triggerManualTranslation()
-                            }
-                        },
-                        onLongClick = onOpenTranslateSheet,
-                    )
-                    .padding(horizontal = 16.dp, vertical = 9.dp),
-            ) {
-                Text(
-                    text = "Перевод",
-                    color = if (translationOn) Color.Black else Color.White,
-                    fontSize = 14.sp,
-                    lineHeight = 17.sp,
-                    fontWeight = FontWeight.SemiBold,
-                )
-            }
-
-            Spacer(Modifier.width(8.dp))
-
-            // Hide lyrics arrow button (▾) beside Перевод
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .clickable(onClick = onCloseLyrics),
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.expand_more),
-                    contentDescription = "Скрыть текст",
-                    tint = Color.White,
-                    modifier = Modifier.size(26.dp),
-                )
-            }
-        }
-
-        // Center Lyrics Stream (NO recommendations block)
+    Box(modifier = Modifier.fillMaxSize()) {
+        // Layer 1 (recorded inside lyricsGlassState): Dynamic blurred cover backdrop + top bar + scrollable lyrics
         Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f),
+                .fillMaxSize()
+                .glassRoot(lyricsGlassState),
         ) {
-            if (visibleLines.isEmpty()) {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text(
-                        text = "Текст песни не найден",
-                        color = Color.White.copy(alpha = 0.55f),
-                        fontSize = 17.sp,
-                        lineHeight = 22.sp,
-                        fontWeight = FontWeight.Medium,
-                        textAlign = TextAlign.Center,
-                    )
-                }
-            } else {
-                LazyColumn(
-                    state = listState,
-                    contentPadding = PaddingValues(top = 18.dp, bottom = 28.dp),
-                    verticalArrangement = Arrangement.spacedBy(22.dp),
-                    modifier = Modifier.fillMaxSize(),
-                ) {
-                    itemsIndexed(visibleLines, key = { index, item -> "${index}_${item.time}" }) { idx, entry ->
-                        val isActive = if (synced) idx == activeIdx else true
-                        GeneV2LyricLineRow(
-                            entry = entry,
-                            isActive = isActive,
-                            showTranslation = translationOn,
-                            fontFamily = lyricsFontFamily,
-                            weightDelta = appearance.lyricsWeightDelta,
-                            textCase = appearance.lyricsCase,
-                            onClick = { if (synced) onSeekTo(entry.time) },
-                        )
-                    }
-                }
-            }
-        }
-
-        // Bottom Docked Mini Player Bar (swipe down hides only this card, never closes player)
-        AnimatedVisibility(
-            visible = !controlsHidden,
-            enter = slideInVertically(tween(220)) { it / 2 } + fadeIn(tween(180)),
-            exit = slideOutVertically(tween(220)) { it / 2 } + fadeOut(tween(160)),
-        ) {
+            GeneV2DynamicBackdrop(
+                artwork = track.artwork,
+                seed = seed,
+                bgTop = bgTop,
+                bgBottom = bgBottom,
+                customSolidBg = customSolidBg,
+                modifier = Modifier.fillMaxSize(),
+            )
             Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 12.dp)
-                    .clip(RoundedCornerShape(26.dp))
-                    .background(Color(0xFF212221).copy(alpha = 0.90f))
-                    .pointerInput(Unit) {
-                        val hideThreshold = 22.dp.toPx()
-                        var draggedDown = 0f
-                        detectVerticalDragGestures(
-                            onDragStart = { draggedDown = 0f },
-                            onVerticalDrag = { change, amount ->
-                                change.consume()
-                                if (amount > 0f) {
-                                    draggedDown += amount
-                                    if (draggedDown > hideThreshold) {
-                                        controlsHidden = true
-                                    }
-                                } else {
-                                    draggedDown = 0f
-                                }
-                            },
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 20.dp),
+            ) {
+                // Top Bar: Cover + Title/Clickable Artist + [Перевод] + [▾]
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(64.dp),
+                ) {
+                    AsyncImage(
+                        model = track.artwork,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(46.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Color.White.copy(alpha = 0.08f))
+                            .clickable(onClick = onCloseLyrics),
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 8.dp),
+                    ) {
+                        Text(
+                            text = AppearanceFonts.applyCase(track.title, appearance.headingCase),
+                            fontFamily = playerHeadFamily,
+                            color = Color.White,
+                            fontSize = 16.sp,
+                            lineHeight = 20.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            modifier = Modifier.basicMarquee(iterations = Int.MAX_VALUE),
+                        )
+                        Text(
+                            text = AppearanceFonts.applyCase(artistName, appearance.bodyCase),
+                            fontFamily = playerBodyFamily,
+                            color = Color.White.copy(alpha = 0.65f),
+                            fontSize = 13.sp,
+                            lineHeight = 16.sp,
+                            maxLines = 1,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .then(if (canOpenArtist) Modifier.clickable(onClick = onOpenArtist) else Modifier)
+                                .basicMarquee(iterations = Int.MAX_VALUE),
                         )
                     }
-                    .padding(horizontal = 18.dp, vertical = 12.dp),
-            ) {
+
+                    // Перевод pill (tap toggles translation, hold opens translation settings)
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(if (translationOn) Color.White else Color.White.copy(alpha = 0.16f))
+                            .combinedClickable(
+                                onClick = {
+                                    if (translationOn) {
+                                        LyricsTranslationHelper.triggerClearTranslations()
+                                    } else {
+                                        LyricsTranslationHelper.triggerManualTranslation()
+                                    }
+                                },
+                                onLongClick = onOpenTranslateSheet,
+                            )
+                            .padding(horizontal = 16.dp, vertical = 9.dp),
+                    ) {
+                        Text(
+                            text = "Перевод",
+                            color = if (translationOn) Color.Black else Color.White,
+                            fontSize = 14.sp,
+                            lineHeight = 17.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+
+                    Spacer(Modifier.width(8.dp))
+
+                    // Hide lyrics arrow button (▾) beside Перевод
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .clickable(onClick = onCloseLyrics),
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.expand_more),
+                            contentDescription = "Скрыть текст",
+                            tint = Color.White,
+                            modifier = Modifier.size(26.dp),
+                        )
+                    }
+                }
+
+                // Center Lyrics Stream (scrolls underneath floating glass bar/pill)
                 Box(
                     modifier = Modifier
-                        .align(Alignment.CenterHorizontally)
-                        .padding(bottom = 6.dp)
-                        .size(width = 36.dp, height = 4.dp)
-                        .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.25f))
-                        .clickable { controlsHidden = true },
-                )
-                Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(22.dp)
-                    .pointerInput(duration) {
-                        detectTapGestures { at ->
-                            if (duration > 0) {
-                                val f = (at.x / size.width).coerceIn(0f, 1f)
-                                onSeekCommit((duration * f).toLong(), f)
+                        .fillMaxWidth()
+                        .weight(1f),
+                ) {
+                    if (visibleLines.isEmpty()) {
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Text(
+                                text = "Текст песни не найден",
+                                color = Color.White.copy(alpha = 0.55f),
+                                fontSize = 17.sp,
+                                lineHeight = 22.sp,
+                                fontWeight = FontWeight.Medium,
+                                textAlign = TextAlign.Center,
+                            )
+                        }
+                    } else {
+                        LazyColumn(
+                            state = listState,
+                            contentPadding = PaddingValues(
+                                top = 18.dp,
+                                bottom = if (controlsHidden) 88.dp else 188.dp,
+                            ),
+                            verticalArrangement = Arrangement.spacedBy(22.dp),
+                            modifier = Modifier.fillMaxSize(),
+                        ) {
+                            itemsIndexed(visibleLines, key = { index, item -> "${index}_${item.time}" }) { idx, entry ->
+                                val isActive = if (synced) idx == activeIdx else true
+                                GeneV2LyricLineRow(
+                                    entry = entry,
+                                    isActive = isActive,
+                                    showTranslation = translationOn,
+                                    fontFamily = lyricsFontFamily,
+                                    weightDelta = appearance.lyricsWeightDelta,
+                                    textCase = appearance.lyricsCase,
+                                    onClick = { if (synced) onSeekTo(entry.time) },
+                                )
                             }
                         }
                     }
-                    .pointerInput(duration) {
-                        detectHorizontalDragGestures(
-                            onDragStart = { at -> onScrubChange((at.x / size.width).coerceIn(0f, 1f)) },
-                            onDragEnd = {
-                                if (duration > 0 && scrub >= 0f) {
-                                    onSeekCommit((duration * scrub).toLong(), scrub)
-                                }
-                                onScrubChange(-1f)
-                            },
-                            onDragCancel = { onScrubChange(-1f) },
-                            onHorizontalDrag = { change, _ ->
-                                change.consume()
-                                onScrubChange((change.position.x / size.width).coerceIn(0f, 1f))
-                            },
-                        )
-                    },
-            ) {
-                SeekBarTrack(
-                    style = seekStyle,
-                    fractionProvider = { if (scrub >= 0f) scrub else smoothFraction },
-                    activeColor = progressActiveColor,
-                    inactiveColor = Color.White.copy(alpha = 0.25f),
-                    animateWave = playing,
-                    active = scrub >= 0f,
-                )
-            }
-
-            Row(
-                horizontalArrangement = Arrangement.SpaceBetween,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(
-                    text = makeTimeString(displayedPosition),
-                    fontFamily = playerNumbersFamily,
-                    fontSize = 12.sp,
-                    lineHeight = 15.sp,
-                    color = Color.White.copy(alpha = 0.65f),
-                )
-                Text(
-                    text = makeTimeString(duration),
-                    fontFamily = playerNumbersFamily,
-                    fontSize = 12.sp,
-                    lineHeight = 15.sp,
-                    color = Color.White.copy(alpha = 0.65f),
-                )
-            }
-
-            Spacer(Modifier.height(6.dp))
-
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier.size(40.dp).clip(CircleShape).clickable(onClick = onToggleShuffle),
-                ) {
-                    Icon(
-                        painter = painterResource(if (shuffle) R.drawable.shuffle_on else R.drawable.shuffle),
-                        contentDescription = "Перемешать",
-                        tint = if (shuffle) Color.White else Color.White.copy(alpha = 0.56f),
-                        modifier = Modifier.size(21.dp),
-                    )
                 }
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier.size(44.dp).clip(CircleShape).clickable(onClick = onPrev),
-                ) {
-                    Icon(painterResource(R.drawable.skip_previous), "Назад", tint = Color.White, modifier = Modifier.size(28.dp))
-                }
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier.size(50.dp).clip(CircleShape).clickable(onClick = onPlayPause),
-                ) {
-                    Icon(
-                        painter = painterResource(if (playing) R.drawable.pause else R.drawable.play),
-                        contentDescription = "Играть",
-                        tint = Color.White,
-                        modifier = Modifier.size(32.dp),
-                    )
-                }
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier.size(44.dp).clip(CircleShape).clickable(onClick = onNext),
-                ) {
-                    Icon(painterResource(R.drawable.skip_next), "Вперёд", tint = Color.White, modifier = Modifier.size(28.dp))
-                }
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier.size(40.dp).clip(CircleShape).clickable(onClick = onOpenQueue),
-                ) {
-                    Icon(painterResource(R.drawable.queue_music), "Очередь", tint = Color.White, modifier = Modifier.size(21.dp))
-                }
-            }
             }
         }
-        AnimatedVisibility(
-            visible = controlsHidden,
-            enter = slideInVertically(tween(200)) { it / 2 } + fadeIn(tween(180)),
-            exit = slideOutVertically(tween(180)) { it / 2 } + fadeOut(tween(140)),
-            modifier = Modifier.align(Alignment.CenterHorizontally),
+
+        // Layer 2 (sibling OVERLAY, outside lyricsGlassState): Floating frosted glass playback card & compact mini-capsule
+        Box(
+            contentAlignment = Alignment.BottomCenter,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .navigationBarsPadding(),
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier
-                    .padding(bottom = 12.dp)
-                    .clip(CircleShape)
-                    .background(Color(0xFF212221).copy(alpha = 0.88f))
-                    .pointerInput(Unit) {
-                        val restoreThreshold = 18.dp.toPx()
-                        var draggedUp = 0f
-                        detectVerticalDragGestures(
-                            onDragStart = { draggedUp = 0f },
-                            onVerticalDrag = { change, amount ->
-                                change.consume()
-                                if (amount < 0f) {
-                                    draggedUp -= amount
-                                    if (draggedUp > restoreThreshold) {
-                                        controlsHidden = false
+            AnimatedVisibility(
+                visible = !controlsHidden,
+                enter = slideInVertically(tween(220)) { it / 2 } + fadeIn(tween(180)),
+                exit = slideOutVertically(tween(220)) { it / 2 } + fadeOut(tween(160)),
+            ) {
+                GeneV2GlassSurface(
+                    glassState = lyricsGlassState,
+                    shape = RoundedCornerShape(26.dp),
+                    tint = glassCardTint,
+                    borderColor = glassBorderColor,
+                    blurDp = 18.dp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp)
+                        .padding(bottom = 12.dp),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .pointerInput(Unit) {
+                                val hideThreshold = 22.dp.toPx()
+                                var draggedDown = 0f
+                                detectVerticalDragGestures(
+                                    onDragStart = { draggedDown = 0f },
+                                    onVerticalDrag = { change, amount ->
+                                        change.consume()
+                                        if (amount > 0f) {
+                                            draggedDown += amount
+                                            if (draggedDown > hideThreshold) {
+                                                controlsHidden = true
+                                            }
+                                        } else {
+                                            draggedDown = 0f
+                                        }
+                                    },
+                                )
+                            }
+                            .padding(horizontal = 18.dp, vertical = 12.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.CenterHorizontally)
+                                .padding(bottom = 6.dp)
+                                .size(width = 36.dp, height = 4.dp)
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = 0.45f))
+                                .clickable { controlsHidden = true },
+                        )
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(22.dp)
+                                .pointerInput(duration) {
+                                    detectTapGestures { at ->
+                                        if (duration > 0) {
+                                            val f = (at.x / size.width).coerceIn(0f, 1f)
+                                            onSeekCommit((duration * f).toLong(), f)
+                                        }
                                     }
                                 }
-                            },
-                        )
+                                .pointerInput(duration) {
+                                    detectHorizontalDragGestures(
+                                        onDragStart = { at -> onScrubChange((at.x / size.width).coerceIn(0f, 1f)) },
+                                        onDragEnd = {
+                                            if (duration > 0 && scrub >= 0f) {
+                                                onSeekCommit((duration * scrub).toLong(), scrub)
+                                            }
+                                            onScrubChange(-1f)
+                                        },
+                                        onDragCancel = { onScrubChange(-1f) },
+                                        onHorizontalDrag = { change, _ ->
+                                            change.consume()
+                                            onScrubChange((change.position.x / size.width).coerceIn(0f, 1f))
+                                        },
+                                    )
+                                },
+                        ) {
+                            SeekBarTrack(
+                                style = seekStyle,
+                                fractionProvider = { if (scrub >= 0f) scrub else smoothFraction },
+                                activeColor = progressActiveColor,
+                                inactiveColor = Color.White.copy(alpha = 0.25f),
+                                animateWave = playing,
+                                active = scrub >= 0f,
+                            )
+                        }
+
+                        Row(
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                text = makeTimeString(displayedPosition),
+                                fontFamily = playerNumbersFamily,
+                                fontSize = 12.sp,
+                                lineHeight = 15.sp,
+                                color = Color.White.copy(alpha = 0.65f),
+                            )
+                            Text(
+                                text = makeTimeString(duration),
+                                fontFamily = playerNumbersFamily,
+                                fontSize = 12.sp,
+                                lineHeight = 15.sp,
+                                color = Color.White.copy(alpha = 0.65f),
+                            )
+                        }
+
+                        Spacer(Modifier.height(6.dp))
+
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.size(40.dp).clip(CircleShape).clickable(onClick = onToggleShuffle),
+                            ) {
+                                Icon(
+                                    painter = painterResource(if (shuffle) R.drawable.shuffle_on else R.drawable.shuffle),
+                                    contentDescription = "Перемешать",
+                                    tint = if (shuffle) Color.White else Color.White.copy(alpha = 0.56f),
+                                    modifier = Modifier.size(21.dp),
+                                )
+                            }
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.size(44.dp).clip(CircleShape).clickable(onClick = onPrev),
+                            ) {
+                                Icon(painterResource(R.drawable.skip_previous), "Назад", tint = Color.White, modifier = Modifier.size(28.dp))
+                            }
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.size(50.dp).clip(CircleShape).clickable(onClick = onPlayPause),
+                            ) {
+                                Icon(
+                                    painter = painterResource(if (playing) R.drawable.pause else R.drawable.play),
+                                    contentDescription = "Играть",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(32.dp),
+                                )
+                            }
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.size(44.dp).clip(CircleShape).clickable(onClick = onNext),
+                            ) {
+                                Icon(painterResource(R.drawable.skip_next), "Вперёд", tint = Color.White, modifier = Modifier.size(28.dp))
+                            }
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.size(40.dp).clip(CircleShape).clickable(onClick = onOpenQueue),
+                            ) {
+                                Icon(painterResource(R.drawable.queue_music), "Очередь", tint = Color.White, modifier = Modifier.size(21.dp))
+                            }
+                        }
                     }
-                    .clickable { controlsHidden = false }
-                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                }
+            }
+
+            // Compact frosted 3-button mini-capsule (guaranteed expandable via tap OR swipe-up regardless of Play/Pause)
+            AnimatedVisibility(
+                visible = controlsHidden,
+                enter = slideInVertically(tween(200)) { it / 2 } + fadeIn(tween(180)),
+                exit = slideOutVertically(tween(180)) { it / 2 } + fadeOut(tween(140)),
             ) {
-                Icon(
-                    painter = painterResource(R.drawable.expand_less),
-                    contentDescription = "Показать управление",
-                    tint = Color.White.copy(alpha = 0.88f),
-                    modifier = Modifier.size(18.dp),
-                )
-                Box(
-                    contentAlignment = Alignment.Center,
+                GeneV2GlassSurface(
+                    glassState = lyricsGlassState,
+                    shape = RoundedCornerShape(24.dp),
+                    tint = glassPillTint,
+                    borderColor = glassBorderColor,
+                    blurDp = 18.dp,
                     modifier = Modifier
-                        .size(28.dp)
-                        .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.14f))
-                        .clickable(onClick = onPlayPause),
+                        .padding(bottom = 10.dp)
+                        .width(156.dp),
                 ) {
-                    Icon(
-                        painter = painterResource(if (playing) R.drawable.pause else R.drawable.play),
-                        contentDescription = "Играть",
-                        tint = Color.White,
-                        modifier = Modifier.size(16.dp),
-                    )
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .pointerInput(Unit) {
+                                val expandThreshold = 14.dp.toPx()
+                                awaitEachGesture {
+                                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                                    val startY = down.position.y
+                                    val startX = down.position.x
+                                    var expanded = false
+                                    while (true) {
+                                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                        if (!change.pressed) break
+                                        val dyUp = startY - change.position.y
+                                        val dx = kotlin.math.abs(change.position.x - startX)
+                                        if (!expanded && dyUp > expandThreshold && dyUp > dx) {
+                                            expanded = true
+                                            change.consume()
+                                            controlsHidden = false
+                                        } else if (expanded) {
+                                            change.consume()
+                                        }
+                                    }
+                                }
+                            }
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                            ) { controlsHidden = false }
+                            .padding(top = 6.dp, bottom = 7.dp, start = 10.dp, end = 10.dp),
+                    ) {
+                        // Top drag pill indicator (replaces old expand_less arrow icon)
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 5.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .width(26.dp)
+                                    .height(3.dp)
+                                    .clip(CircleShape)
+                                    .background(Color.White.copy(alpha = 0.78f)),
+                            )
+                        }
+                        // 3 compact transport buttons: [|◀] [▶/▮▮] [▶|]
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clip(CircleShape)
+                                    .clickable(onClick = onPrev),
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.skip_previous),
+                                    contentDescription = "Назад",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(19.dp),
+                                )
+                            }
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(CircleShape)
+                                    .background(Color.White.copy(alpha = 0.14f))
+                                    .clickable(onClick = onPlayPause),
+                            ) {
+                                Icon(
+                                    painter = painterResource(if (playing) R.drawable.pause else R.drawable.play),
+                                    contentDescription = if (playing) "Пауза" else "Играть",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clip(CircleShape)
+                                    .clickable(onClick = onNext),
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.skip_next),
+                                    contentDescription = "Вперёд",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(19.dp),
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun GeneV2DynamicBackdrop(
+    artwork: Any?,
+    seed: Color,
+    bgTop: Color,
+    bgBottom: Color,
+    customSolidBg: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    Box(modifier = modifier.background(Brush.verticalGradient(listOf(bgTop, bgBottom)))) {
+        if (!customSolidBg && artwork != null) {
+            AsyncImage(
+                model = artwork,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .blur(54.dp)
+                    .graphicsLayer {
+                        scaleX = 1.22f
+                        scaleY = 1.22f
+                        alpha = 0.56f
+                    },
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0f to lerp(seed, bgTop, 0.45f).copy(alpha = 0.56f),
+                            0.55f to seed.copy(alpha = 0.34f),
+                            1f to bgBottom.copy(alpha = 0.88f),
+                        ),
+                    ),
+            )
+        }
+    }
+}
+
+@Composable
+private fun GeneV2GlassSurface(
+    glassState: GlassState,
+    shape: androidx.compose.ui.graphics.Shape,
+    tint: Color,
+    borderColor: Color,
+    blurDp: Dp = 18.dp,
+    modifier: Modifier = Modifier,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    val blurPx = with(LocalDensity.current) { blurDp.toPx() }
+    Box(
+        modifier = modifier
+            .clip(shape)
+            .border(1.dp, borderColor, shape),
+    ) {
+        GlassPillBackground(
+            state = glassState,
+            blurRadius = { blurPx },
+            tint = tint,
+            foundationColor = tint.copy(alpha = 0.78f),
+            shape = shape,
+            tileMode = null,
+            bleed = true,
+            fallbackBlur = true,
+            modifier = Modifier.matchParentSize(),
+        )
+        content()
     }
 }
 
