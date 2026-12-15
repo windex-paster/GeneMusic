@@ -2945,8 +2945,10 @@ class MusicService :
             return
         }
 
-        val currentMediaMetadata = player.currentMetadata ?: return
+        val currentMediaMetadata = player.currentMetadata ?: currentMediaMetadata.value ?: return
         val currentMediaId = currentMediaMetadata.id
+        val currentArtistId = currentMediaMetadata.artists.firstNotNullOfOrNull { it.id }
+        val currentArtistName = currentMediaMetadata.artists.firstOrNull()?.name
 
         resetQueueRunway()
         val generation = queueGeneration
@@ -2954,28 +2956,38 @@ class MusicService :
 
         scope.launch(SilentHandler) {
             try {
-                loadSeamlessRadio(currentMediaId, currentMediaMetadata.title, generation)
+                loadSeamlessRadio(
+                    currentMediaMetadata = currentMediaMetadata,
+                    currentMediaId = currentMediaId,
+                    title = currentMediaMetadata.title,
+                    artistId = currentArtistId,
+                    artistName = currentArtistName,
+                    generation = generation,
+                )
             } finally {
-                if (generation == queueGeneration) {
-                    initialQueueLoading = false
-                    ensureQueueRunway()
+                withContext(Dispatchers.Main.immediate) {
+                    if (generation == queueGeneration) {
+                        initialQueueLoading = false
+                        ensureQueueRunway()
+                    }
                 }
             }
         }
     }
 
     private suspend fun loadSeamlessRadio(
+        currentMediaMetadata: com.mochyy.mochymusic.models.MediaMetadata,
         currentMediaId: String,
         title: String,
+        artistId: String?,
+        artistName: String?,
         generation: Int,
     ) {
-        if (currentMediaId.startsWith("LOCAL_")) {
-            showBanner(getString(R.string.radio_failed))
-            return
-        }
-        val (currentArtistId, currentArtistName) = withContext(Dispatchers.Main) {
+        val isLocal = currentMediaId.startsWith("LOCAL_")
+        val (liveArtistId, liveArtistName) = withContext(Dispatchers.Main.immediate) {
             val artists = player.currentMetadata?.artists
-            artists?.firstNotNullOfOrNull { it.id } to artists?.firstOrNull()?.name
+            (artists?.firstNotNullOfOrNull { it.id } ?: artistId) to
+                (artists?.firstOrNull()?.name ?: artistName)
         }
         // a song from SoundCloud or Yandex has its own service's similar songs, since YouTube has no station for its id
         val browsed = com.mochyy.mochymusic.modules.BrowsedIds.parse(currentMediaId)
@@ -2983,34 +2995,39 @@ class MusicService :
         val radioQueue = YouTubeQueue(WatchEndpoint(videoId = currentMediaId, playlistId = "RDAMVM$currentMediaId"))
         val hideExplicit = dataStore.get(HideExplicitKey, false)
         val hideVideoSongs = dataStore.get(HideVideoSongsKey, false)
-        var moreFrom: Queue = if (browsed != null) EmptyQueue else radioQueue
+        var moreFrom: Queue = if (browsed != null || isLocal) EmptyQueue else radioQueue
         fun List<MediaItem>.cleanRadio(): List<MediaItem> {
-            val noSelf = filter { it.mediaId != currentMediaId && it.mediaId !in NotRecommended }.withoutAi()
+            val normSeedTitle = title.trim().lowercase()
+            val noSelf = filter {
+                it.mediaId != currentMediaId &&
+                    it.mediaId !in NotRecommended &&
+                    !(it.mediaMetadata.title?.toString()?.trim()?.lowercase() == normSeedTitle && normSeedTitle.isNotEmpty() && isLocal)
+            }.withoutAi()
             val noExplicit = noSelf.filterExplicit(hideExplicit)
             val noVideo = noExplicit.filterVideoSongs(hideVideoSongs)
             return noVideo.ifEmpty { noExplicit }.distinctBy { it.mediaId }
         }
 
-        var radioItems = if (browsed != null) {
-            browsedRadio(browsed.first, browsed.second, currentArtistName).cleanRadio()
-        } else {
-            runCatching {
+        var radioItems = when {
+            browsed != null -> browsedRadio(browsed.first, browsed.second, liveArtistName, title).cleanRadio()
+            isLocal -> emptyList()
+            else -> runCatching {
                 withContext(Dispatchers.IO) { radioQueue.getInitialStatus().items }
             }.onFailure {
-                Timber.tag(TAG).w(it, "The radio for $currentMediaId didn't load, trying its related songs")
+                Timber.tag(TAG).w(it, "The radio for $currentMediaId didn't load, trying fallbacks")
             }.getOrDefault(emptyList()).cleanRadio()
         }
 
         // the radio can succeed with just the seed song, so fall through to related songs and then artist songs
-        if (radioItems.isEmpty() && browsed == null) {
+        if (radioItems.isEmpty() && browsed == null && !isLocal) {
             moreFrom = EmptyQueue
             radioItems = relatedSongs(currentMediaId, hideExplicit, hideVideoSongs).cleanRadio()
         }
-        if (radioItems.isEmpty() && browsed == null && currentArtistId != null) {
+        if (radioItems.isEmpty() && browsed == null && !isLocal && liveArtistId != null) {
             moreFrom = EmptyQueue
             radioItems = runCatching {
                 withContext(Dispatchers.IO) {
-                    CatalogBackend.artist(currentArtistId).getOrNull()?.sections.orEmpty()
+                    CatalogBackend.artist(liveArtistId).getOrNull()?.sections.orEmpty()
                         .flatMap { it.items }
                         .filterIsInstance<SongItem>()
                         .map { it.toMediaItem() }
@@ -3018,35 +3035,68 @@ class MusicService :
             }.getOrDefault(emptyList()).cleanRadio()
         }
 
-        if (generation != queueGeneration) return
-        // the song moved on while the station loaded, so this isn't its radio any more
-        if (player.currentMediaItem?.mediaId != currentMediaId) return
+        // Fallback across installed/usable browsable modules (SoundCloud, Yandex, VK, Deezer, etc.)
         if (radioItems.isEmpty()) {
-            showBanner(getString(R.string.radio_failed))
-            return
+            moreFrom = EmptyQueue
+            radioItems = fallbackSourceModulesRadio(
+                title = title,
+                artist = liveArtistName,
+                preferredModuleId = resolvedSourceIds[currentMediaId],
+                skipModuleId = browsed?.first,
+            ).cleanRadio()
         }
 
-        // what came with the queue makes way for the station while history and hand queued songs stay where they are
-        removeUpcomingExceptManual()
-        player.addMediaItems(player.mediaItemCount, radioItems)
-        if (player.shuffleModeEnabled) {
-            val shufflePlaylistFirst = dataStore.get(ShufflePlaylistFirstKey, false)
-            applyShuffleOrder(player.currentMediaItemIndex, player.mediaItemCount, shufflePlaylistFirst)
+        // Final fallback via QueueRecommendations (connected services or library tracks)
+        if (radioItems.isEmpty()) {
+            moreFrom = EmptyQueue
+            radioItems = runCatching {
+                com.mochyy.mochymusic.playback.queues.QueueRecommendations.next(
+                    context = this,
+                    database = database,
+                    seed = currentMediaMetadata,
+                    keep = { it.cleanRadio() },
+                    catalog = { emptyList() },
+                )
+            }.getOrDefault(emptyList()).cleanRadio()
         }
-        if (currentQueue !== moreFrom) (currentQueue as? WaveQueue)?.onLeave(null)
-        currentQueue = moreFrom
-        radioByChoice = true
-        queueTitle = getString(R.string.radio_queue_title, title)
-        showBanner(getString(R.string.radio_started, title))
-        if (CatalogBackend.queueMoodsEnabled.value && radioQueue.lastQueueChips.isNotEmpty()) {
-            queueMoodSeedId = currentMediaId
-            queueMoodChips.value = radioQueue.lastQueueChips
+
+        withContext(Dispatchers.Main.immediate) {
+            if (generation != queueGeneration) return@withContext
+            // the song moved on while the station loaded, so this isn't its radio any more
+            if (player.currentMediaItem?.mediaId != currentMediaId) return@withContext
+            if (radioItems.isEmpty()) {
+                showBanner(getString(R.string.radio_failed))
+                return@withContext
+            }
+
+            // Set queueTitle BEFORE mutating timeline so PlayerConnection.onTimelineChanged sees the new title
+            if (currentQueue !== moreFrom) (currentQueue as? WaveQueue)?.onLeave(null)
+            currentQueue = moreFrom
+            radioByChoice = true
+            queueTitle = getString(R.string.radio_queue_title, title)
+            // what came with the queue makes way for the station while history and hand queued songs stay where they are
+            removeUpcomingExceptManual()
+            player.addMediaItems(player.mediaItemCount, radioItems)
+            if (player.shuffleModeEnabled) {
+                val shufflePlaylistFirst = dataStore.get(ShufflePlaylistFirstKey, false)
+                applyShuffleOrder(player.currentMediaItemIndex, player.mediaItemCount, shufflePlaylistFirst)
+            }
+            showBanner(getString(R.string.radio_started, title))
+            if (CatalogBackend.queueMoodsEnabled.value && radioQueue.lastQueueChips.isNotEmpty()) {
+                queueMoodSeedId = currentMediaId
+                queueMoodChips.value = radioQueue.lastQueueChips
+            }
+            if (dataStore.get(PersistentQueueKey, true)) saveQueueToDisk()
         }
-        if (dataStore.get(PersistentQueueKey, true)) saveQueueToDisk()
     }
 
-    // the radio of a song from a source's own search: that service's similar songs, or when it has none its other songs by the same artist
-    private suspend fun browsedRadio(moduleId: String, sourceId: String, artist: String?): List<MediaItem> = withContext(Dispatchers.IO) {
+    // the radio of a song from a source's own search: that service's similar songs, or when it has none its other songs by the same artist or title
+    private suspend fun browsedRadio(
+        moduleId: String,
+        sourceId: String,
+        artist: String?,
+        title: String? = null,
+    ): List<MediaItem> = withContext(Dispatchers.IO) {
         val module = sourceModules.browsable(moduleId) ?: return@withContext emptyList()
         var hits = runCatching { module.related(sourceId, 30) }
             .onFailure { Timber.tag(TAG).w(it, "$moduleId has no related songs for $sourceId") }
@@ -3055,7 +3105,61 @@ class MusicService :
             val byArtist = runCatching { module.search(artist, 30) }.getOrDefault(emptyList())
             hits = (hits + byArtist).distinctBy { it.id }
         }
-        hits.map { com.mochyy.mochymusic.modules.BrowsedIds.metadataOf(moduleId, it).toMediaItem() }
+        if (hits.size < 5 && !title.isNullOrBlank()) {
+            val byTitle = runCatching { module.search(title, 30) }.getOrDefault(emptyList())
+            hits = (hits + byTitle).distinctBy { it.id }
+        }
+        val normTitle = title?.trim()?.lowercase().orEmpty()
+        hits.filter { hit ->
+            hit.id != sourceId &&
+                !(normTitle.isNotEmpty() && hit.title.trim().lowercase() == normTitle &&
+                    !artist.isNullOrBlank() && hit.artist.contains(artist, ignoreCase = true))
+        }.map { com.mochyy.mochymusic.modules.BrowsedIds.metadataOf(moduleId, it).toMediaItem() }
+    }
+
+    private suspend fun fallbackSourceModulesRadio(
+        title: String,
+        artist: String?,
+        preferredModuleId: String?,
+        skipModuleId: String?,
+    ): List<MediaItem> = withContext(Dispatchers.IO) {
+        val cleanArtist = artist?.takeIf { it.isNotBlank() && it != "Unknown artist" }
+        val query = listOfNotNull(cleanArtist, title.takeIf { it.isNotBlank() }).joinToString(" ").trim()
+        if (query.isEmpty()) return@withContext emptyList()
+
+        val candidates = buildList {
+            preferredModuleId?.let { sourceModules.browsable(it) }?.let(::add)
+            addAll(sourceModules.searchable())
+            addAll(sourceModules.browsable().filter { sourceModules.isUsable(it.info.id) })
+        }.distinctBy { it.info.id }.filter { it.info.id != skipModuleId }
+
+        val normTitle = title.trim().lowercase()
+        for (module in candidates) {
+            val modId = module.info.id
+            val seedHit = runCatching { module.search(query, 5) }.getOrDefault(emptyList()).firstOrNull()
+            var hits = if (seedHit != null) {
+                runCatching { module.related(seedHit.id, 30) }.getOrDefault(emptyList())
+            } else {
+                emptyList()
+            }
+            if (hits.size < 5 && cleanArtist != null) {
+                val byArtist = runCatching { module.search(cleanArtist, 25) }.getOrDefault(emptyList())
+                hits = (hits + byArtist).distinctBy { it.id }
+            }
+            if (hits.size < 5 && title.isNotBlank()) {
+                val byTitle = runCatching { module.search(title, 20) }.getOrDefault(emptyList())
+                hits = (hits + byTitle).distinctBy { it.id }
+            }
+            val filtered = hits.filter { hit ->
+                hit.id != seedHit?.id &&
+                    !(normTitle.isNotEmpty() && hit.title.trim().lowercase() == normTitle &&
+                        cleanArtist != null && hit.artist.contains(cleanArtist, ignoreCase = true))
+            }
+            if (filtered.size >= 3 || (filtered.isNotEmpty() && module == candidates.last())) {
+                return@withContext filtered.map { com.mochyy.mochymusic.modules.BrowsedIds.metadataOf(modId, it).toMediaItem() }
+            }
+        }
+        emptyList()
     }
 
     /** Lazily loads pack-provided Up Next mood chips (e.g. All, Familiar, Discover, Chill) when enabled in the active pack. */

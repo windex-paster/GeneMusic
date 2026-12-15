@@ -206,7 +206,7 @@ internal fun GenePlayerStyle(actions: StyleActions, modifier: Modifier, preview:
     val noInt = remember { MutableStateFlow(0) }
     val noText = remember { MutableStateFlow<String?>(null) }
     val noMeta = remember { MutableStateFlow<com.mochyy.mochymusic.models.MediaMetadata?>(null) }
-    val playing by (connection?.isPlaying ?: noBool).collectAsState()
+    val playing by (connection?.isEffectivelyPlaying ?: noBool).collectAsState()
     val shuffle by (connection?.shuffleModeEnabled ?: noBool).collectAsState()
     val repeat by (connection?.repeatMode ?: noInt).collectAsState()
     val queueTitle by (connection?.queueTitle ?: noText).collectAsState()
@@ -225,14 +225,40 @@ internal fun GenePlayerStyle(actions: StyleActions, modifier: Modifier, preview:
     val formatBadge = com.mochyy.mochymusic.ui.player.streamBadgeText(streamFacts, showSampleRate = false)
         ?: if (preview) "OPUS" else null
 
+    val metadataDurationMs = remember(mediaMetadata?.duration, song?.song?.duration) {
+        val metaSec = mediaMetadata?.duration?.takeIf { it > 0 }
+            ?: song?.song?.duration?.takeIf { it > 0 }
+            ?: 0
+        metaSec.toLong() * 1000L
+    }
+    fun readAccurateDurationMs(): Long {
+        if (connection == null) return metadataDurationMs
+        val playerItemMatches = currentMediaId.isEmpty() || connection.player.currentMediaItem?.mediaId == currentMediaId
+        val rawPlayerDur = if (playerItemMatches) connection.player.duration else androidx.media3.common.C.TIME_UNSET
+        if (rawPlayerDur != androidx.media3.common.C.TIME_UNSET && rawPlayerDur in 1L..86_400_000L) {
+            return rawPlayerDur
+        }
+        val eff = connection.effectiveDurationMs
+        if (eff in 1L..86_400_000L && playerItemMatches) return eff
+        return metadataDurationMs
+    }
+    fun readAccuratePositionMs(durMs: Long): Long {
+        if (connection == null) return 0L
+        val playerItemMatches = currentMediaId.isEmpty() || connection.player.currentMediaItem?.mediaId == currentMediaId
+        if (!playerItemMatches) return 0L
+        val pos = connection.effectivePositionMs.coerceAtLeast(0L)
+        return if (durMs > 0L) pos.coerceAtMost(durMs) else pos
+    }
+
     var duration by remember { mutableLongStateOf(0L) }
     var displayPosition by remember { mutableLongStateOf(0L) }
     var smoothFraction by remember { mutableFloatStateOf(0f) }
     var scrub by remember { mutableFloatStateOf(-1f) }
-    LaunchedEffect(connection, preview, playing, currentMediaId) {
+    LaunchedEffect(currentMediaId) { scrub = -1f }
+    LaunchedEffect(connection, preview, playing, currentMediaId, metadataDurationMs) {
         if (connection == null || preview) return@LaunchedEffect
-        var anchorPos = connection.player.currentPosition.coerceAtLeast(0L)
-        var dur = connection.player.duration.coerceAtLeast(0L)
+        var dur = readAccurateDurationMs()
+        var anchorPos = readAccuratePositionMs(dur)
         var anchorWall = SystemClock.elapsedRealtime()
         var lastSyncWall = anchorWall
         duration = dur
@@ -240,36 +266,44 @@ internal fun GenePlayerStyle(actions: StyleActions, modifier: Modifier, preview:
         smoothFraction = if (dur > 0L) (anchorPos.toFloat() / dur).coerceIn(0f, 1f) else 0f
         if (!playing) {
             while (true) {
-                val pos = connection.player.currentPosition.coerceAtLeast(0L)
-                val d = connection.player.duration.coerceAtLeast(0L)
+                val d = readAccurateDurationMs()
+                val pos = readAccuratePositionMs(d)
                 duration = d
                 displayPosition = pos
                 smoothFraction = if (d > 0L) (pos.toFloat() / d).coerceIn(0f, 1f) else 0f
-                delay(250)
+                delay(200)
             }
         } else {
             while (true) {
                 withFrameMillis {
                     val now = SystemClock.elapsedRealtime()
-                    val speed = connection.player.playbackParameters.speed.coerceAtLeast(0.1f)
-                    val predicted = anchorPos + ((now - anchorWall) * speed).toLong()
-                    if (dur <= 0L || now - lastSyncWall >= 350L) {
-                        val actualPos = connection.player.currentPosition.coerceAtLeast(0L)
-                        val actualDur = connection.player.duration.coerceAtLeast(0L)
+                    val activelyAdvancing = connection.isEffectivelyPlayingNow
+                    val syncIntervalMs = if (dur <= 0L || !activelyAdvancing) 150L else 250L
+                    if (now - lastSyncWall >= syncIntervalMs) {
+                        val actualDur = readAccurateDurationMs()
                         if (actualDur != dur) {
                             dur = actualDur
                             duration = actualDur
                         }
-                        val diff = abs(actualPos - predicted)
-                        if (diff > 200L) {
+                        val actualPos = readAccuratePositionMs(dur)
+                        if (!activelyAdvancing) {
                             anchorPos = actualPos
                             anchorWall = now
-                        } else if (diff > 25L) {
-                            anchorPos = (predicted * 0.7f + actualPos * 0.3f).toLong()
-                            anchorWall = now
+                        } else {
+                            val speed = connection.effectivePlaybackSpeed.coerceAtLeast(0.1f)
+                            val predicted = anchorPos + ((now - anchorWall) * speed).toLong()
+                            val diff = abs(actualPos - predicted)
+                            if (diff > 200L) {
+                                anchorPos = actualPos
+                                anchorWall = now
+                            } else if (diff > 25L) {
+                                anchorPos = (predicted * 0.7f + actualPos * 0.3f).toLong()
+                                anchorWall = now
+                            }
                         }
                         lastSyncWall = now
                     }
+                    val speed = if (activelyAdvancing) connection.effectivePlaybackSpeed.coerceAtLeast(0.1f) else 0f
                     val elapsedPos = (anchorPos + ((now - anchorWall) * speed).toLong())
                         .coerceIn(0L, if (dur > 0L) dur else Long.MAX_VALUE)
                     smoothFraction = if (dur > 0L) (elapsedPos.toFloat() / dur).coerceIn(0f, 1f) else 0f
@@ -545,39 +579,49 @@ internal fun GenePlayerStyle(actions: StyleActions, modifier: Modifier, preview:
 
             // ---- the seek bar and its times
             Spacer(Modifier.height(18.dp))
+            val effectiveDuration = if (preview) 240_000L else (duration.takeIf { it > 0L } ?: metadataDurationMs)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(34.dp)
-                    .pointerInput(duration, preview) {
+                    .pointerInput(effectiveDuration, preview) {
                         if (preview) return@pointerInput
                         detectTapGestures { at ->
-                            if (duration > 0) {
+                            if (effectiveDuration > 0L) {
                                 val targetFrac = (at.x / size.width).coerceIn(0f, 1f)
-                                val targetMs = (duration * targetFrac).toLong()
+                                val targetMs = (effectiveDuration * targetFrac).toLong()
                                 smoothFraction = targetFrac
                                 displayPosition = targetMs
                                 connection?.seekTo(targetMs)
                             }
                         }
                     }
-                    .pointerInput(duration, preview) {
+                    .pointerInput(effectiveDuration, preview) {
                         if (preview) return@pointerInput
+                        var dragFraction = -1f
                         detectHorizontalDragGestures(
-                            onDragStart = { at -> scrub = (at.x / size.width).coerceIn(0f, 1f) },
+                            onDragStart = { at ->
+                                dragFraction = (at.x / size.width).coerceIn(0f, 1f)
+                                scrub = dragFraction
+                            },
                             onDragEnd = {
-                                if (duration > 0 && scrub >= 0f) {
-                                    val targetMs = (duration * scrub).toLong()
-                                    smoothFraction = scrub
+                                if (effectiveDuration > 0L && dragFraction >= 0f) {
+                                    val targetMs = (effectiveDuration * dragFraction).toLong()
+                                    smoothFraction = dragFraction
                                     displayPosition = targetMs
                                     connection?.seekTo(targetMs)
                                 }
+                                dragFraction = -1f
                                 scrub = -1f
                             },
-                            onDragCancel = { scrub = -1f },
+                            onDragCancel = {
+                                dragFraction = -1f
+                                scrub = -1f
+                            },
                             onHorizontalDrag = { change, _ ->
                                 change.consume()
-                                scrub = (change.position.x / size.width).coerceIn(0f, 1f)
+                                dragFraction = (change.position.x / size.width).coerceIn(0f, 1f)
+                                scrub = dragFraction
                             },
                         )
                     },
@@ -592,7 +636,13 @@ internal fun GenePlayerStyle(actions: StyleActions, modifier: Modifier, preview:
                     active = scrub >= 0f,
                 )
             }
-            val displayedPosition = if (scrub >= 0f && duration > 0L) (duration * scrub).toLong() else displayPosition
+            val displayedPosition = if (scrub >= 0f && effectiveDuration > 0L) {
+                (effectiveDuration * scrub).toLong()
+            } else if (effectiveDuration > 0L) {
+                displayPosition.coerceIn(0L, effectiveDuration)
+            } else {
+                displayPosition
+            }
             Row(modifier = Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(
                     makeTimeString(displayedPosition),
@@ -603,7 +653,7 @@ internal fun GenePlayerStyle(actions: StyleActions, modifier: Modifier, preview:
                     color = Color.White.copy(alpha = 0.6f),
                 )
                 Text(
-                    "-" + makeTimeString((duration - displayedPosition).coerceAtLeast(0L)),
+                    if (effectiveDuration > 0L) "-" + makeTimeString((effectiveDuration - displayedPosition).coerceAtLeast(0L)) else "--:--",
                     fontFamily = playerNumbersFamily,
                     fontWeight = com.mochyy.mochymusic.ui.appearance.AppearanceFonts.adjustedWeight(FontWeight.Normal, appearance.numbersWeightDelta),
                     letterSpacing = appearance.numbersTracking.em,

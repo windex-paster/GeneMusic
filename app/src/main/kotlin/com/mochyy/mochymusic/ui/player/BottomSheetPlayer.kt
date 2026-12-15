@@ -1020,7 +1020,10 @@ private fun PlayerSheet(
             expandedSwipe = swipe,
             collapsedSwipe = miniSwipe,
             // the full video mode closes, opens its pane and scrolls by itself; the sheet read its swipes upright and fought its lists for them
-            dragsWhenOpen = { currentPlayerStyle != PlayerStyle.VIDEO },
+            dragsWhenOpen = {
+                currentPlayerStyle != PlayerStyle.VIDEO &&
+                    !com.mochyy.mochymusic.ui.player.styles.GeneV2OverlayState.blocksPlayerDrag()
+            },
             onTouchActivity = handleState::onTouchActivity,
             pureBlack = pureBlack,
             sharedContent = {
@@ -1105,13 +1108,16 @@ private fun PlayerSheet(
                             var engaged = false
                             detectVerticalDragGestures(
                                 onDragStart = {
-                                    active = styleOpen
+                                    active = styleOpen &&
+                                        !com.mochyy.mochymusic.ui.player.styles.GeneV2OverlayState.blocksPlayerDrag()
                                     pulled = 0f
                                     engaged = false
                                     tracker.resetTracking()
                                 },
                                 onVerticalDrag = { change, amount ->
-                                    if (!active) return@detectVerticalDragGestures
+                                    if (!active || com.mochyy.mochymusic.ui.player.styles.GeneV2OverlayState.blocksPlayerDrag()) {
+                                        return@detectVerticalDragGestures
+                                    }
                                     tracker.addPointerInputChange(change)
                                     if (!engaged) {
                                         if (amount > 0f || pulled > 0f) {

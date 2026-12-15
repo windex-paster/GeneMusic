@@ -5,6 +5,8 @@ import android.widget.Toast
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -62,20 +64,29 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
@@ -108,6 +119,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.abs
@@ -320,6 +332,18 @@ private val SheetMuted: Color
  * - Устройства, Источник (opens Dynamic Source sheet), Звук, Эквалайзер, Скорость, Таймер сна, Кнопки плеера
  * - New blocks below: Полное видео, Плавающие тексты, Не гасить экран, Изменить данные трека
  */
+internal object GeneV2OverlayState {
+    var sheetOpen by mutableStateOf(false)
+    @Volatile var blockPlayerDragUntilMs: Long = 0L
+
+    fun markDismissed(cooldownMs: Long = 400L) {
+        blockPlayerDragUntilMs = android.os.SystemClock.elapsedRealtime() + cooldownMs
+    }
+
+    fun blocksPlayerDrag(): Boolean =
+        sheetOpen || android.os.SystemClock.elapsedRealtime() < blockPlayerDragUntilMs
+}
+
 @Composable
 private fun GeneV2CappedSheetOverlay(
     scrimAlpha: Float = 0.58f,
@@ -330,25 +354,125 @@ private fun GeneV2CappedSheetOverlay(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val sheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    val density = LocalDensity.current
+    val scope = rememberCoroutineScope()
+    val offsetY = remember { Animatable(0f) }
+    var dismissed by remember { mutableStateOf(false) }
+
+    fun dismissMenu() {
+        if (dismissed) return
+        dismissed = true
+        GeneV2OverlayState.markDismissed()
+        onDismiss()
+    }
+
+    fun finishDrag(velocityY: Float, dismissThresholdPx: Float) {
+        if (dismissed) return
+        if (offsetY.value > dismissThresholdPx || velocityY > 900f) {
+            dismissed = true
+            GeneV2OverlayState.markDismissed()
+            scope.launch {
+                val target = (offsetY.value + 520f).coerceAtLeast(with(density) { 260.dp.toPx() })
+                offsetY.animateTo(target, tween(durationMillis = 150))
+                onDismiss()
+            }
+        } else {
+            scope.launch {
+                offsetY.animateTo(0f, spring(dampingRatio = 0.85f, stiffness = 480f))
+            }
+        }
+    }
+
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .background(Color.Black.copy(alpha = scrimAlpha))
+            .pointerInput(Unit) {
+                val dismissThresholdPx = with(density) { 84.dp.toPx() }
+                val tracker = VelocityTracker()
+                detectVerticalDragGestures(
+                    onDragStart = { tracker.resetTracking() },
+                    onVerticalDrag = { change, amount ->
+                        change.consume()
+                        tracker.addPointerInputChange(change)
+                        if (amount > 0f || offsetY.value > 0f) {
+                            scope.launch { offsetY.snapTo((offsetY.value + amount).coerceAtLeast(0f)) }
+                        }
+                    },
+                    onDragEnd = { finishDrag(tracker.calculateVelocity().y, dismissThresholdPx) },
+                    onDragCancel = { finishDrag(0f, dismissThresholdPx) },
+                )
+            }
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
-                onClick = onDismiss,
+                onClick = ::dismissMenu,
             ),
         contentAlignment = Alignment.BottomCenter,
     ) {
         val maxSheetHeight = maxHeight * 0.70f
+        val dismissThresholdPx = with(density) { 84.dp.toPx() }
+        val sheetNestedScroll = remember(dismissThresholdPx) {
+            object : NestedScrollConnection {
+                override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                    if (available.y < 0f && offsetY.value > 0f) {
+                        val next = (offsetY.value + available.y).coerceAtLeast(0f)
+                        val consumedY = next - offsetY.value
+                        scope.launch { offsetY.snapTo(next) }
+                        return Offset(0f, consumedY)
+                    }
+                    return Offset.Zero
+                }
+
+                override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                    if (available.y > 0f && source == NestedScrollSource.UserInput) {
+                        scope.launch { offsetY.snapTo((offsetY.value + available.y).coerceAtLeast(0f)) }
+                        return Offset(0f, available.y)
+                    }
+                    return Offset.Zero
+                }
+
+                override suspend fun onPreFling(available: Velocity): Velocity {
+                    if (offsetY.value > 0f) {
+                        finishDrag(available.y, dismissThresholdPx)
+                        return available
+                    }
+                    return Velocity.Zero
+                }
+
+                override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+                    if (offsetY.value > 0f) {
+                        finishDrag(available.y, dismissThresholdPx)
+                        return available
+                    }
+                    return Velocity.Zero
+                }
+            }
+        }
+
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(max = maxSheetHeight)
+                .graphicsLayer { translationY = offsetY.value.coerceAtLeast(0f) }
                 .clip(sheetShape)
                 .background(surfaceColor)
                 .border(1.dp, Color.White.copy(alpha = 0.10f), sheetShape)
+                .pointerInput(Unit) {
+                    val tracker = VelocityTracker()
+                    detectVerticalDragGestures(
+                        onDragStart = { tracker.resetTracking() },
+                        onVerticalDrag = { change, amount ->
+                            change.consume()
+                            tracker.addPointerInputChange(change)
+                            if (amount > 0f || offsetY.value > 0f) {
+                                scope.launch { offsetY.snapTo((offsetY.value + amount).coerceAtLeast(0f)) }
+                            }
+                        },
+                        onDragEnd = { finishDrag(tracker.calculateVelocity().y, dismissThresholdPx) },
+                        onDragCancel = { finishDrag(0f, dismissThresholdPx) },
+                    )
+                }
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
@@ -360,17 +484,18 @@ private fun GeneV2CappedSheetOverlay(
                 modifier = Modifier
                     .fillMaxWidth()
                     .pointerInput(Unit) {
-                        val dismissPx = 32.dp.toPx()
-                        var pulled = 0f
+                        val tracker = VelocityTracker()
                         detectVerticalDragGestures(
-                            onDragStart = { pulled = 0f },
+                            onDragStart = { tracker.resetTracking() },
                             onVerticalDrag = { change, amount ->
                                 change.consume()
-                                if (amount > 0f) {
-                                    pulled += amount
-                                    if (pulled > dismissPx) onDismiss()
+                                tracker.addPointerInputChange(change)
+                                if (amount > 0f || offsetY.value > 0f) {
+                                    scope.launch { offsetY.snapTo((offsetY.value + amount).coerceAtLeast(0f)) }
                                 }
                             },
+                            onDragEnd = { finishDrag(tracker.calculateVelocity().y, dismissThresholdPx) },
+                            onDragCancel = { finishDrag(0f, dismissThresholdPx) },
                         )
                     }
                     .padding(top = 10.dp, bottom = 12.dp),
@@ -387,6 +512,7 @@ private fun GeneV2CappedSheetOverlay(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .nestedScroll(sheetNestedScroll)
                         .verticalScroll(rememberScrollState())
                         .padding(horizontal = contentPaddingHorizontal, vertical = 2.dp),
                     content = content,
