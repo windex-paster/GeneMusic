@@ -522,7 +522,7 @@ internal fun GeneV2MoreMenuSheet(
                 }
 
                 QuickMenuPillTile(
-                    label = "В чат",
+                    label = "Отправить",
                     modifier = Modifier.weight(1f),
                     onClick = {
                         metadata?.let { SongShare.open(it) }

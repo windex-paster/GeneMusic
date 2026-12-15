@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -84,7 +85,12 @@ import com.mochyy.mochymusic.models.toMediaMetadata
 import com.mochyy.mochymusic.extensions.toMediaItem
 import com.mochyy.mochymusic.playback.queues.YouTubeQueue
 import com.mochyy.mochymusic.ui.component.GlassState
+import com.mochyy.mochymusic.ui.component.RevealSeenState
+import com.mochyy.mochymusic.ui.component.rememberRevealSeenState
+import com.mochyy.mochymusic.ui.component.revealOnAppear
+import com.mochyy.mochymusic.ui.component.LocalMenuState
 import com.mochyy.mochymusic.ui.component.glassRoot
+import com.mochyy.mochymusic.ui.screens.profiles.rememberProfilePopupAnchor
 import com.mochyy.mochymusic.utils.rememberPreference
 import com.mochyy.mochymusic.viewmodels.MoodAndGenresViewModel
 import com.mochyy.mochymusic.viewmodels.coverKey
@@ -176,10 +182,7 @@ fun SearchScreen(
 
     val activeProgress = animateFloatAsState(
         targetValue = if (active) 1f else 0f,
-        animationSpec = tween(
-            durationMillis = SearchCollapseDurationMs,
-            easing = SearchCollapseEasing,
-        ),
+        animationSpec = com.mochyy.mochymusic.ui.utils.MochyMotion.Header,
         label = "searchActive",
     )
 
@@ -378,7 +381,18 @@ fun SearchScreen(
             pureBlack = pureBlack,
             title = stringResource(R.string.search),
             trailing = {
-                SearchAvatar(imageUrl = profilePicStr.ifBlank { null }, onClick = { navController.navigateToTab("settings") })
+                val menuState = LocalMenuState.current
+                val (anchorMod, openPopup) = rememberProfilePopupAnchor(
+                    anchorId = "search",
+                    navController = navController,
+                    popupSheets = menuState,
+                    showEditHome = false,
+                )
+                SearchAvatar(
+                    imageUrl = profilePicStr.ifBlank { null },
+                    onClick = openPopup,
+                    modifier = anchorMod,
+                )
             },
         ) {
             SearchField(
@@ -656,7 +670,29 @@ internal fun SearchActiveContent(
     topPadding: Dp = searchTopBarHeight(withTitle = false),
 ) {
     val playerConnection = LocalPlayerConnection.current
+    val database = LocalDatabase.current
+    val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
     val offlineMode by rememberPreference(com.mochyy.mochymusic.constants.OfflineModeKey, defaultValue = false)
+    // offline the matches are library songs: they play from the phone, a youtube radio can't find their files and stopped at the first pause
+    val playFromLibrary: (SongItem) -> Unit = { picked ->
+        coroutineScope.launch {
+            val ids = state.items.filterIsInstance<SongItem>().map { it.id }
+            val found = database.getSongsByIds(ids).associateBy { it.id }
+            val items = ids.mapNotNull { found[it]?.toMediaItem() }
+            val start = items.indexOfFirst { it.mediaId == picked.id }
+            if (start < 0) {
+                playerConnection?.playQueue(YouTubeQueue.radio(picked.toMediaMetadata()))
+            } else {
+                playerConnection?.playQueue(
+                    ListQueue(title = context.getString(R.string.queue_searched_songs), items = items, startIndex = start),
+                )
+            }
+        }
+    }
+    val catalogAvailable by com.mochyy.mochymusic.backend.CatalogBackend.isAvailable.collectAsState()
+    val localOnly = offlineMode || !catalogAvailable
+    val revealSeen = rememberRevealSeenState()
     val bottomInset = LocalPlayerAwareWindowInsets.current
         .asPaddingValues()
         .calculateBottomPadding()
@@ -675,7 +711,7 @@ internal fun SearchActiveContent(
                     SearchSectionHeader(title = stringResource(R.string.search_history))
                 }
                 items(
-                    items = state.history,
+                    items = state.history.take(5),
                     key = { "history_${it.query}" },
                     contentType = { "history" },
                 ) { entry ->
@@ -693,53 +729,142 @@ internal fun SearchActiveContent(
                     )
                 }
             }
-        } else {
-            if (state.suggestions.isNotEmpty()) {
-                item(key = "suggestion_header") {
-                    SearchSectionHeader(title = stringResource(R.string.suggestions))
+            if (state.recommendedSongs.isNotEmpty()) {
+                item(key = "empty_recs_header") {
+                    if (state.history.isNotEmpty()) Spacer(modifier = Modifier.height(10.dp))
+                    SearchSectionHeader(title = stringResource(R.string.search_recommended_for_you))
                 }
                 items(
-                    items = state.suggestions,
+                    items = state.recommendedSongs,
+                    key = { "empty_rec_${it.id}" },
+                    contentType = { "ytItem" },
+                ) { song ->
+                    SuggestionResultRow(
+                        item = song,
+                        onClick = {
+                            if (offlineMode) {
+                                playFromLibrary(song)
+                            } else {
+                                playerConnection?.playQueue(YouTubeQueue.radio(song.toMediaMetadata()))
+                            }
+                        },
+                    )
+                }
+            }
+        } else {
+            // the top is the songs that match and what people type next; recommendations sit at the bottom
+            if (state.topMatches.isNotEmpty()) {
+                item(key = "top_matches_header") {
+                    ArrivingRow("top_matches_header", revealSeen) {
+                        SearchSectionHeader(title = stringResource(R.string.search_top_matches))
+                    }
+                }
+                items(
+                    items = state.topMatches,
+                    key = { "top_match_${it.id}" },
+                    contentType = { "topMatch" },
+                ) { song ->
+                    ArrivingRow("top_match_${song.id}", revealSeen) {
+                        TopMatchSongPill(
+                            song = song,
+                            onClick = {
+                                if (offlineMode) {
+                                    playFromLibrary(song)
+                                } else {
+                                    playerConnection?.playQueue(YouTubeQueue.radio(song.toMediaMetadata()))
+                                }
+                            },
+                        )
+                    }
+                }
+            }
+
+            if (state.suggestions.isNotEmpty()) {
+                item(key = "suggestion_header") {
+                    ArrivingRow("suggestion_header", revealSeen) {
+                        if (state.topMatches.isNotEmpty()) {
+                            Spacer(modifier = Modifier.height(10.dp))
+                        }
+                        SearchSectionHeader(title = stringResource(R.string.suggestions))
+                    }
+                }
+                items(
+                    items = state.suggestions.take(5),
                     key = { "suggestion_$it" },
                     contentType = { "suggestion" },
                 ) { suggestion ->
-                    SearchSimpleRow(
-                        text = suggestion,
-                        pill = true,
-                        onClick = { onSubmit(suggestion) },
-                        trailing = { RowGlyph(R.drawable.arrow_top_left) { onFill(suggestion) } },
-                    )
+                    ArrivingRow("suggestion_$suggestion", revealSeen) {
+                        SearchSimpleRow(
+                            text = suggestion,
+                            pill = true,
+                            onClick = { onSubmit(suggestion) },
+                            trailing = { RowGlyph(R.drawable.arrow_top_left) { onFill(suggestion) } },
+                        )
+                    }
                 }
             }
 
             if (state.items.isNotEmpty()) {
                 item(key = "top_result_header") {
-                    Spacer(modifier = Modifier.height(10.dp))
-                    SearchSectionHeader(title = stringResource(R.string.search_top_result))
+                    ArrivingRow("top_result_header", revealSeen) {
+                        Spacer(modifier = Modifier.height(10.dp))
+                        SearchSectionHeader(title = stringResource(R.string.search_top_result))
+                    }
                 }
                 items(
                     items = state.items,
                     key = { "item_${it.id}" },
                     contentType = { "ytItem" },
                 ) { item ->
-                    SuggestionResultRow(
-                        item = item,
-                        onClick = {
-                            when (item) {
-                                is SongItem -> playerConnection?.playQueue(
-                                    YouTubeQueue.radio(item.toMediaMetadata())
-                                )
+                    ArrivingRow("item_${item.id}", revealSeen) {
+                        SuggestionResultRow(
+                            item = item,
+                            onClick = {
+                                when (item) {
+                                    is SongItem -> if (offlineMode) {
+                                        playFromLibrary(item)
+                                    } else {
+                                        playerConnection?.playQueue(YouTubeQueue.radio(item.toMediaMetadata()))
+                                    }
 
-                                is AlbumItem -> navController.navigate("album/${item.id}")
-                                is ArtistItem -> navController.navigate("artist/${item.id}")
-                                is PlaylistItem -> navController.navigate("online_playlist/${item.id}")
-                            }
-                        },
-                    )
+                                    is AlbumItem -> navController.navigate("album/${item.id}")
+                                    is ArtistItem -> navController.navigate("artist/${item.id}")
+                                    is PlaylistItem -> navController.navigate("online_playlist/${item.id}")
+                                }
+                            },
+                        )
+                    }
                 }
             }
 
-            if (state.suggestions.isEmpty() && state.items.isEmpty()) {
+            if (state.recommendedSongs.isNotEmpty()) {
+                item(key = "song_recs_header") {
+                    ArrivingRow("song_recs_header", revealSeen) {
+                        Spacer(modifier = Modifier.height(10.dp))
+                        SearchSectionHeader(title = stringResource(R.string.search_recommended_songs))
+                    }
+                }
+                items(
+                    items = state.recommendedSongs,
+                    key = { "song_rec_${it.id}" },
+                    contentType = { "ytItem" },
+                ) { song ->
+                    ArrivingRow("song_rec_${song.id}", revealSeen) {
+                        SuggestionResultRow(
+                            item = song,
+                            onClick = {
+                                if (offlineMode) {
+                                    playFromLibrary(song)
+                                } else {
+                                    playerConnection?.playQueue(YouTubeQueue.radio(song.toMediaMetadata()))
+                                }
+                            },
+                        )
+                    }
+                }
+            }
+
+            if (state.suggestions.isEmpty() && state.items.isEmpty() && state.topMatches.isEmpty() && state.recommendedSongs.isEmpty()) {
                 item(key = "suggest_loading") {
                     Box(
                         modifier = Modifier.fillMaxWidth().height(180.dp),
@@ -762,6 +887,18 @@ internal fun SearchActiveContent(
     }
 }
 
+// results rise in as they arrive while typing, and the ones that stay slide to their new spot instead of jumping
+@Composable
+private fun LazyItemScope.ArrivingRow(key: String, seen: RevealSeenState, content: @Composable () -> Unit) {
+    Column(
+        modifier = Modifier
+            .animateItem(fadeInSpec = null, fadeOutSpec = null)
+            .revealOnAppear(key, seen, cascade = true),
+    ) {
+        content()
+    }
+}
+
 @Composable
 private fun RowGlyph(icon: Int, onClick: () -> Unit) {
     Box(
@@ -777,6 +914,67 @@ private fun RowGlyph(icon: Int, onClick: () -> Unit) {
             tint = SearchColors.Secondary,
             modifier = Modifier.size(16.dp),
         )
+    }
+}
+
+@Composable
+private fun TopMatchSongPill(
+    song: SongItem,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = SearchHorizontalPadding, vertical = 5.dp)
+            .clip(com.mochyy.mochymusic.ui.theme.RoundedCornerShape(18.dp))
+            .background(SearchColors.Tile)
+            .searchCardBorder(18.dp)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        SearchArtwork(
+            url = song.thumbnail,
+            size = 48.dp,
+            circle = false,
+            sharedElementKey = com.mochyy.mochymusic.ui.component.coverTransitionKey(song),
+        )
+        Spacer(modifier = Modifier.width(13.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = song.title,
+                style = MaterialTheme.typography.bodyLarge.copy(
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = (-0.2).sp,
+                ),
+                color = SearchColors.Primary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = song.artists.joinToString { it.name },
+                style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp),
+                color = SearchColors.Secondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Spacer(modifier = Modifier.width(10.dp))
+        Box(
+            modifier = Modifier
+                .size(32.dp)
+                .clip(CircleShape)
+                .background(Color.White.copy(alpha = 0.12f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.play),
+                contentDescription = null,
+                tint = Color.White,
+                modifier = Modifier.size(16.dp),
+            )
+        }
     }
 }
 

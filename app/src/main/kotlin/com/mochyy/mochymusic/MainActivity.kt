@@ -684,9 +684,10 @@ class MainActivity : ComponentActivity() {
                     .lookScreen()
                     .background(lookPaper ?: if (pureBlack) Color.Black else MaterialTheme.colorScheme.surface)
             ) {
+                val rootMaxWidth = maxWidth
                 val glassState = remember { GlassState().also { rootGlassState = it } }
                 val hideAppChrome = remember { mutableStateOf(false) }
-                val detailAccentColor = remember { mutableStateOf<Color?>(null) }
+                val detailAccentState = remember { com.mochyy.mochymusic.ui.theme.DetailAccentState() }
                 val focusManager = LocalFocusManager.current
                 val density = LocalDensity.current
                 val cutoutInsets = WindowInsets.displayCutout
@@ -789,8 +790,8 @@ class MainActivity : ComponentActivity() {
                             ?.arguments?.let { "${it.getString("id")}/${it.getString("page")}" }
                     }
                 }
-                // a phone on its side or a tablet: the mini player and the tabs share one pill along the bottom
-                val wideBar = if (isWideLayout()) {
+                // a phone on its side or a tablet: the mini player and the tabs share one pill along the bottom; check actual maxWidth too so a mid-rotation frame never feeds portrait width into the wide bar
+                val wideBar = if (isWideLayout() && maxWidth >= 600.dp) {
                     com.mochyy.mochymusic.ui.component.rememberWideBar(maxWidth, maxHeight, navigationItems.size)
                 } else null
                 val miniPill = wideBar?.miniFrame ?: com.mochyy.mochymusic.ui.component.PhoneMiniPill
@@ -986,6 +987,7 @@ class MainActivity : ComponentActivity() {
                 // with more than one profile, who's listening is asked before the intro plays
                 var choosingProfile by remember { mutableStateOf(com.mochyy.mochymusic.ui.screens.profiles.ProfileGate.needed(context)) }
                 val profileSheet = remember { com.mochyy.mochymusic.ui.screens.profiles.ProfileSheetController() }
+                val profileQuickPopup = remember { com.mochyy.mochymusic.ui.screens.profiles.ProfileQuickPopupController() }
                 // a restore from setup restarts mochy with setup already marked done, so setup comes back once for the tutorial and the card
                 var finishingSetup by remember { mutableStateOf(com.mochyy.mochymusic.viewmodels.OnboardingViewModel.isResumingAfterRestore(context)) }
                 // Module pack onboarding prompt is disabled in Gene.
@@ -1001,7 +1003,7 @@ class MainActivity : ComponentActivity() {
                     LocalPlayerConnection provides playerConnection,
                     LocalGlassState provides glassState,
                     LocalHideAppChrome provides hideAppChrome,
-                    LocalDetailAccentColor provides detailAccentColor,
+                    com.mochyy.mochymusic.ui.theme.LocalDetailAccentState provides detailAccentState,
                     LocalArtworkColor provides themeColor,
                     LocalPlayerAwareWindowInsets provides playerAwareWindowInsets,
                     LocalDownloadUtil provides downloadUtil,
@@ -1013,6 +1015,7 @@ class MainActivity : ComponentActivity() {
                     LocalLaunchIntro provides launchIntro,
                     com.mochyy.mochymusic.ui.component.LocalBlurQuality provides blurQuality,
                     com.mochyy.mochymusic.ui.screens.profiles.LocalProfileSheet provides profileSheet,
+                    com.mochyy.mochymusic.ui.screens.profiles.LocalProfileQuickPopup provides profileQuickPopup,
                 ) {
                     val menuStateLocal = com.mochyy.mochymusic.ui.component.LocalMenuState.current
                     val bottomSheetPageStateLocal = com.mochyy.mochymusic.ui.component.LocalBottomSheetPageState.current
@@ -1156,14 +1159,9 @@ class MainActivity : ComponentActivity() {
                                     Box {
 
                                         if (!hideAppChrome.value) {
-                                        // keep the detail-accent colour fade in its own scope so opening a coloured page never recomposes BottomSheetPlayer or the nav bar
+                                        // keep the detail-accent colour fade in its own scope and read it at draw time so transitions never recompose BottomSheetPlayer or the nav bar
                                         com.mochyy.mochymusic.ui.utils.OwnScope {
-                                            val detailAccent = if (com.mochyy.mochymusic.ui.theme.LookTheme.noCoverTint) null else LocalDetailAccentColor.current.value
-                                            val navScrimTint by androidx.compose.animation.animateColorAsState(
-                                                targetValue = detailAccent ?: com.mochyy.mochymusic.ui.theme.LookTheme.background ?: Color.Black,
-                                                animationSpec = tween(500),
-                                                label = "navScrimTint"
-                                            )
+                                            val detailAccent = com.mochyy.mochymusic.ui.theme.LocalDetailAccentState.current
                                             Box(
                                                 modifier = Modifier
                                                     .align(Alignment.BottomCenter)
@@ -1171,16 +1169,25 @@ class MainActivity : ComponentActivity() {
                                                     .fillMaxWidth()
                                                     .height(bottomInset + navPadding + 40.dp)
                                                     .drawWithCache {
-                                                        val tint = navScrimTint
-                                                        val brush = androidx.compose.ui.graphics.Brush.verticalGradient(
+                                                        detailAccent.scrimHeightPx = size.height
+                                                        val mask = androidx.compose.ui.graphics.Brush.verticalGradient(
                                                             colors = listOf(
                                                                 Color.Transparent,
-                                                                tint.copy(alpha = 0.5f),
-                                                                tint.copy(alpha = 0.9f),
-                                                                tint
+                                                                Color.White.copy(alpha = 0.5f),
+                                                                Color.White.copy(alpha = 0.9f),
+                                                                Color.White
                                                             )
                                                         )
-                                                        onDrawBehind { drawRect(brush) }
+                                                        onDrawBehind {
+                                                            val baseTint = com.mochyy.mochymusic.ui.theme.LookTheme.background ?: Color.Black
+                                                            drawRect(
+                                                                brush = mask,
+                                                                colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(
+                                                                    detailAccent.scrimColor(baseTint),
+                                                                    androidx.compose.ui.graphics.BlendMode.Modulate,
+                                                                ),
+                                                            )
+                                                        }
                                                     }
                                                     .graphicsLayer {
                                                         val progress = playerBottomSheetState.progress.coerceIn(0f, 1f)
@@ -1312,15 +1319,15 @@ class MainActivity : ComponentActivity() {
                                         com.mochyy.mochymusic.ui.screens.settings.modules.LocalModuleNavController provides navController,
                                     ) {
                                     // the settings list stays at the left of a wide screen while its pages open beside it
-                                    val settingsPane = isWideLayout() &&
+                                    val settingsPane = isWideLayout() && rootMaxWidth >= 600.dp &&
                                         com.mochyy.mochymusic.ui.screens.settings.showsSettingsPane(backStack, currentRoute)
                                     // one glass capture for both panes so the bar frosts what's under it (including any app-wide module background)
                                     Box(
                                         Modifier
                                             .fillMaxSize()
                                             .windowInsetsPadding(WindowInsets.stableSystemBars.only(WindowInsetsSides.Horizontal))
-                                            // stop capturing the app behind the sheet once the nav bar hits alpha 0 at 0.6
-                                            .glassRoot(glassState, isActive = { playerBottomSheetState.progress < 0.6f })
+                                            // freeze the captured glass RenderNode as soon as the player starts moving so the Offscreen app layer stays cached instead of redrawing the entire viewport every frame
+                                            .glassRoot(glassState, isActive = { playerBottomSheetState.progress <= 0.001f })
                                     ) {
                                     com.mochyy.mochymusic.ui.screens.settings.modules.ModuleAppBackground(
                                         currentRoute = currentRoute,
@@ -1335,6 +1342,7 @@ class MainActivity : ComponentActivity() {
                                     }
                                     // on its side the search field and its history stay at the left while the categories or results change beside it
                                     if (com.mochyy.mochymusic.ui.utils.isLandscapeLayout() &&
+                                        rootMaxWidth >= 600.dp &&
                                         com.mochyy.mochymusic.ui.screens.search.showsSearchPane(currentRoute)
                                     ) {
                                         com.mochyy.mochymusic.ui.screens.search.SearchSidePane(
@@ -1361,9 +1369,9 @@ class MainActivity : ComponentActivity() {
                                                 val previousRouteIndex = tabOwnership.indexOf(initialState, stack)
 
                                                 if (currentRouteIndex == -1 || currentRouteIndex >= previousRouteIndex)
-                                                    slideInHorizontally { it / 8 } + fadeIn(tween(200))
+                                                    slideInHorizontally(com.mochyy.mochymusic.ui.utils.MochyMotion.NavSlide) { it / 8 } + fadeIn(com.mochyy.mochymusic.ui.utils.MochyMotion.NavFade)
                                                 else
-                                                    slideInHorizontally { -it / 8 } + fadeIn(tween(200))
+                                                    slideInHorizontally(com.mochyy.mochymusic.ui.utils.MochyMotion.NavSlide) { -it / 8 } + fadeIn(com.mochyy.mochymusic.ui.utils.MochyMotion.NavFade)
                                             }
                                         },
 
@@ -1374,9 +1382,9 @@ class MainActivity : ComponentActivity() {
                                                 val targetRouteIndex = tabOwnership.indexOf(targetState, stack)
 
                                                 if (targetRouteIndex == -1 || targetRouteIndex >= currentRouteIndex)
-                                                    slideOutHorizontally { -it / 8 } + fadeOut(tween(200))
+                                                    slideOutHorizontally(com.mochyy.mochymusic.ui.utils.MochyMotion.NavSlide) { -it / 8 } + fadeOut(com.mochyy.mochymusic.ui.utils.MochyMotion.NavFade)
                                                 else
-                                                    slideOutHorizontally { it / 8 } + fadeOut(tween(200))
+                                                    slideOutHorizontally(com.mochyy.mochymusic.ui.utils.MochyMotion.NavSlide) { it / 8 } + fadeOut(com.mochyy.mochymusic.ui.utils.MochyMotion.NavFade)
                                             }
                                         },
 
@@ -1387,9 +1395,9 @@ class MainActivity : ComponentActivity() {
                                                 val previousRouteIndex = tabOwnership.indexOf(initialState, stack)
 
                                                 if (previousRouteIndex != -1 && previousRouteIndex < currentRouteIndex)
-                                                    slideInHorizontally { it / 8 } + fadeIn(tween(200))
+                                                    slideInHorizontally(com.mochyy.mochymusic.ui.utils.MochyMotion.NavSlide) { it / 8 } + fadeIn(com.mochyy.mochymusic.ui.utils.MochyMotion.NavFade)
                                                 else
-                                                    slideInHorizontally { -it / 8 } + fadeIn(tween(200))
+                                                    slideInHorizontally(com.mochyy.mochymusic.ui.utils.MochyMotion.NavSlide) { -it / 8 } + fadeIn(com.mochyy.mochymusic.ui.utils.MochyMotion.NavFade)
                                             }
                                         },
 
@@ -1400,9 +1408,9 @@ class MainActivity : ComponentActivity() {
                                                 val targetRouteIndex = tabOwnership.indexOf(targetState, stack)
 
                                                 if (currentRouteIndex != -1 && currentRouteIndex < targetRouteIndex)
-                                                    slideOutHorizontally { -it / 8 } + fadeOut(tween(200))
+                                                    slideOutHorizontally(com.mochyy.mochymusic.ui.utils.MochyMotion.NavSlide) { -it / 8 } + fadeOut(com.mochyy.mochymusic.ui.utils.MochyMotion.NavFade)
                                                 else
-                                                    slideOutHorizontally { it / 8 } + fadeOut(tween(200))
+                                                    slideOutHorizontally(com.mochyy.mochymusic.ui.utils.MochyMotion.NavSlide) { it / 8 } + fadeOut(com.mochyy.mochymusic.ui.utils.MochyMotion.NavFade)
                                             }
                                         },
                                         modifier = Modifier.weight(1f).lookTransitionGlitch(currentRoute)
@@ -1440,7 +1448,7 @@ class MainActivity : ComponentActivity() {
                                 com.mochyy.mochymusic.ui.screens.devices.ControllingPill(
                                     Modifier
                                         .align(Alignment.BottomStart)
-                                        .padding(start = miniPill.start)
+                                        .padding(start = miniPill.start.coerceAtLeast(0.dp))
                                         .offset { androidx.compose.ui.unit.IntOffset(0, -steerPillLift.value.roundToPx()) },
                                 )
                             }
@@ -1467,11 +1475,17 @@ class MainActivity : ComponentActivity() {
 
                     com.mochyy.mochymusic.ui.component.TopToastHost()
 
+                    // a module's site check (monochrome's) comes up here only when it wants a tap
+                    com.mochyy.mochymusic.ui.component.WebCheckCardHost()
+
                     // "share song" from any menu opens here, over the app and the player
                     com.mochyy.mochymusic.ui.player.share.song.SongShareHost()
 
                     // holding the id card on the Mochy page opens this, the card flies into it
                     com.mochyy.mochymusic.ui.screens.profiles.ProfileSheetHost(profileSheet)
+
+                    // tapping the top-bar profile icon expands this anchored popup out of the avatar
+                    com.mochyy.mochymusic.ui.screens.profiles.ProfileQuickPopupHost(profileQuickPopup)
 
                     sharedSong?.let { song ->
                         playerConnection?.let {
@@ -1847,9 +1861,9 @@ val LocalDetailAccentColor = staticCompositionLocalOf<androidx.compose.runtime.M
 // how far open the player is when its status bar starts sliding away
 private const val StatusBarLeavesAt = 0.82f
 
-// with the status bar hidden android 9 to 14 paints a notched phone's camera strip black unless the window may draw there
+// with the status bar hidden android 9 to 14 paints a notched phone's camera strip black unless the window may draw there; android 15+ enforces ALWAYS for edge-to-edge and rejects SHORT_EDGES/DEFAULT
 private fun android.view.Window.drawUnderCutout(on: Boolean) {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P || Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) return
     val mode = if (on) {
         WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
     } else {

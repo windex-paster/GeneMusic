@@ -1725,13 +1725,21 @@ interface DatabaseDao {
         // whatever was edited by hand stays, a refetch only freshens the rest
         val edit = songEditBlocking(song.id)
         val mediaMetadata = edit?.applyTo(fetched) ?: fetched
+        val editedAlbum = edit?.album
         update(
             song.song.copy(
                 title = mediaMetadata.title,
                 duration = mediaMetadata.duration,
                 thumbnailUrl = mediaMetadata.thumbnailUrl,
-                albumId = mediaMetadata.album?.id,
-                albumName = edit?.album ?: mediaMetadata.album?.title,
+                albumId = when {
+                    editedAlbum != null -> null
+                    else -> mediaMetadata.album?.id
+                },
+                albumName = when {
+                    editedAlbum == "" -> null
+                    editedAlbum != null -> editedAlbum
+                    else -> mediaMetadata.album?.title
+                },
                 libraryAddToken = mediaMetadata.libraryAddToken,
                 libraryRemoveToken = mediaMetadata.libraryRemoveToken
             ),
@@ -1744,7 +1752,7 @@ interface DatabaseDao {
                 ArtistEntity(
                     id = artistId,
                     name = artist.name,
-                    channelId = artist.id,
+                    channelId = artistId.takeIf { it.startsWith("UC") },
                 ),
             )
             insert(
@@ -1859,6 +1867,10 @@ interface DatabaseDao {
     // the songs imported from anywhere but the source, youtube sync passes its own source since the songs it brought in follow the youtube library so they may leave it again
     @Query("SELECT DISTINCT songId FROM imported_song WHERE source != :source")
     fun importedSongIdsExcept(source: String): List<String>
+
+    // the services a song was imported from, none when it came in some other way
+    @Query("SELECT source FROM imported_song WHERE songId = :songId")
+    fun importSourcesOf(songId: String): List<String>
 
     @Query("DELETE FROM imported_song WHERE songId = :songId AND source = :source")
     fun deleteImportedSong(songId: String, source: String)

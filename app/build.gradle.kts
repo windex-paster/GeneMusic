@@ -34,8 +34,8 @@ extensions.configure<ApplicationExtension> {
         applicationId = "com.mochy.mochymusic"
         minSdk = 24
         targetSdk = 37
-        versionCode = 79
-        versionName = "10.1.0 build#1319"
+        versionCode = 82
+        versionName = "10.2.2 build#1322"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables.useSupportLibrary = true
@@ -215,6 +215,12 @@ extensions.configure<ApplicationExtension> {
         maybeCreate("fork").apply {
             res.directories.add("src/debug/res")
             manifest.srcFile("src/debug/AndroidManifest.xml")
+        }
+        listOf("release", "profileable", "fast", "fork").forEach { buildType ->
+            maybeCreate(buildType).apply {
+                java.directories.add("src/noDriveBackup/kotlin")
+                kotlin.directories.add("src/noDriveBackup/kotlin")
+            }
         }
     }
 
@@ -448,6 +454,8 @@ dependencies {
     implementation(libs.compose.ui.util)
     // tooling must not ship in release since it pulls in the inspector which keeps composition inspection tables reachable, nothing in main imports it and there are no previews so debug only costs us nothing
     debugImplementation(libs.compose.ui.tooling)
+    debugImplementation("com.google.android.gms:play-services-auth:22.0.0")
+    implementation("com.mochyy.mochymusic:google-drive-backup")
     implementation(libs.compose.animation)
     implementation(libs.compose.reorderable)
 
@@ -494,7 +502,6 @@ dependencies {
     implementation(libs.room.ktx)
 
     implementation(libs.hilt)
-    implementation(libs.jsoup)
     ksp(libs.hilt.compiler)
 
     implementation(project(":providers:lastfm"))

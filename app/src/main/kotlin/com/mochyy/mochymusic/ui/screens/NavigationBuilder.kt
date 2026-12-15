@@ -89,6 +89,7 @@ import com.mochyy.mochymusic.ui.component.ContainerOpenDamping
 import com.mochyy.mochymusic.ui.component.ContainerOpenStiffness
 import com.mochyy.mochymusic.ui.component.LocalNavAnimatedContentScope
 import com.mochyy.mochymusic.ui.component.NavigationTitle
+import com.mochyy.mochymusic.ui.component.containerTransformTarget
 import com.mochyy.mochymusic.ui.screens.artist.ArtistAlbumsScreen
 import com.mochyy.mochymusic.ui.screens.artist.ArtistItemsScreen
 import com.mochyy.mochymusic.ui.screens.artist.ArtistScreen
@@ -159,6 +160,78 @@ private fun NavGraphBuilder.coverSourceComposable(
     }
 }
 
+private fun resolvedSettingsGridRoute(entry: androidx.navigation.NavBackStackEntry): String? {
+    val route = entry.destination.route ?: return null
+    if (route == com.mochyy.mochymusic.ui.screens.settings.modules.ModulePageRoutePattern) {
+        val id = entry.arguments?.getString("id") ?: return null
+        val page = entry.arguments?.getString("page") ?: return null
+        return com.mochyy.mochymusic.ui.screens.settings.modules.modulePageRoute(id, page)
+    }
+    return route
+}
+
+// a settings page that expands out of its grid card when opened from the Settings grid redesign, while keeping normal transitions from list view, search, recommendations, or nested links
+private fun NavGraphBuilder.settingsGridComposable(
+    route: String,
+    arguments: List<androidx.navigation.NamedNavArgument> = emptyList(),
+    exitTransition: NavExit? = null,
+    popEnterTransition: NavEnter? = null,
+    content: @Composable androidx.compose.animation.AnimatedContentScope.(androidx.navigation.NavBackStackEntry) -> Unit,
+) = composable(
+    route = route,
+    arguments = arguments,
+    enterTransition = {
+        val fromGrid = initialState.destination.route == com.mochyy.mochymusic.ui.screens.settings.SettingsListRoute &&
+            com.mochyy.mochymusic.ui.screens.settings.SettingsGridTransition.claimForEntry(
+                targetState,
+                resolvedSettingsGridRoute(targetState),
+            )
+        if (fromGrid) fadeIn(tween(260)) else null
+    },
+    exitTransition = exitTransition,
+    popEnterTransition = popEnterTransition,
+    popExitTransition = {
+        val toSettingsGrid = targetState.destination.route == com.mochyy.mochymusic.ui.screens.settings.SettingsListRoute &&
+            com.mochyy.mochymusic.ui.screens.settings.SettingsGridTransition.keyForEntry(initialState.id) != null
+        if (toSettingsGrid) {
+            scaleOut(
+                animationSpec = tween(260),
+                targetScale = 0.82f,
+                transformOrigin = TransformOrigin(0.5f, 0.22f),
+            ) + fadeOut(tween(180))
+        } else {
+            null
+        }
+    },
+) { entry ->
+    val resolved = resolvedSettingsGridRoute(entry)
+    val gridTransformKey = remember(entry.id, resolved) {
+        com.mochyy.mochymusic.ui.screens.settings.SettingsGridTransition.claimForEntry(entry, resolved)
+        com.mochyy.mochymusic.ui.screens.settings.SettingsGridTransition.keyForEntry(entry.id)
+    }
+    val customBg = com.mochyy.mochymusic.modules.skin.ActiveSkin.appBackground?.let { bg ->
+        bg.background.screens.isEmpty() || route in bg.background.screens || "settings" in bg.background.screens
+    } == true
+    CompositionLocalProvider(LocalNavAnimatedContentScope provides this) {
+        if (gridTransformKey != null) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .containerTransformTarget(
+                        key = gridTransformKey,
+                        sourceCornerRadius = com.mochyy.mochymusic.ui.screens.settings.SettingsGridCardCornerRadius,
+                        requireSource = true,
+                    )
+                    .background(if (customBg) androidx.compose.ui.graphics.Color.Transparent else androidx.compose.ui.graphics.Color.Black),
+            ) {
+                content(entry)
+            }
+        } else {
+            content(entry)
+        }
+    }
+}
+
 private fun libraryReturnFrom(route: String?): androidx.compose.animation.EnterTransition =
     if (route.opensFromCover()) {
         scaleIn(HomeReturnEase, initialScale = 0.92f) + fadeIn(HomeReturnEase, initialAlpha = 0.45f)
@@ -190,7 +263,9 @@ private fun NavGraphBuilder.composable(
     // a module's page can stand in for any page here, every route at once (ModuleTakeover)
     content = { entry ->
         val scope = this
-        com.mochyy.mochymusic.ui.screens.settings.modules.ModuleTakeover(route, entry) { scope.content(entry) }
+        com.mochyy.mochymusic.ui.theme.DetailAccentHost(entry, scope) {
+            com.mochyy.mochymusic.ui.screens.settings.modules.ModuleTakeover(route, entry) { scope.content(entry) }
+        }
     },
 )
 
@@ -393,29 +468,48 @@ fun NavGraphBuilder.navigationBuilder(
         com.mochyy.mochymusic.ui.screens.settings.PlaybackDiagnosticsScreen(navController = navController)
     }
 
-    composable(com.mochyy.mochymusic.ui.screens.settings.SettingsListRoute) {
+    composable(
+        route = com.mochyy.mochymusic.ui.screens.settings.SettingsListRoute,
+        // in Grid view, opening a category card sinks settings back and dims it just like Home when opening an album/playlist; list view keeps normal navigation
+        exitTransition = {
+            if (com.mochyy.mochymusic.ui.screens.settings.SettingsGridTransition.claimForEntry(targetState, resolvedSettingsGridRoute(targetState))) {
+                scaleOut(HomeRecedeSpring, targetScale = 0.92f) + fadeOut(HomeRecedeSpring, targetAlpha = 0.45f)
+            } else {
+                null
+            }
+        },
+        popEnterTransition = {
+            if (com.mochyy.mochymusic.ui.screens.settings.SettingsGridTransition.keyForEntry(initialState.id) != null) {
+                scaleIn(HomeReturnEase, initialScale = 0.92f) + fadeIn(HomeReturnEase, initialAlpha = 0.45f)
+            } else {
+                null
+            }
+        },
+    ) {
         // on a wide screen the list itself stays at the left (MainActivity), so this side waits for a pick
         if (com.mochyy.mochymusic.ui.utils.isWideLayout()) {
             com.mochyy.mochymusic.ui.screens.settings.SettingsPanePlaceholder()
         } else {
-            com.mochyy.mochymusic.ui.screens.settings.MochySettingsScreen(navController = navController)
+            CompositionLocalProvider(LocalNavAnimatedContentScope provides this) {
+                com.mochyy.mochymusic.ui.screens.settings.MochySettingsScreen(navController = navController)
+            }
         }
     }
 
     // app behaviour kept general's route, so old links and search results still land on it
-    composable("general_settings") {
+    settingsGridComposable("general_settings") {
         com.mochyy.mochymusic.ui.screens.settings.AppBehaviourSettingsScreen(navController = navController)
     }
 
-    composable(com.mochyy.mochymusic.ui.screens.settings.SecuritySettingsRoute) {
+    settingsGridComposable(com.mochyy.mochymusic.ui.screens.settings.SecuritySettingsRoute) {
         com.mochyy.mochymusic.ui.screens.settings.SecuritySettingsScreen(navController = navController)
     }
 
-    composable(com.mochyy.mochymusic.ui.screens.settings.PlaybackSettingsRoute) {
+    settingsGridComposable(com.mochyy.mochymusic.ui.screens.settings.PlaybackSettingsRoute) {
         com.mochyy.mochymusic.ui.screens.settings.PlaybackSettingsScreen(navController = navController)
     }
 
-    composable(com.mochyy.mochymusic.ui.screens.settings.NowPlayingSettingsRoute) {
+    settingsGridComposable(com.mochyy.mochymusic.ui.screens.settings.NowPlayingSettingsRoute) {
         com.mochyy.mochymusic.ui.screens.settings.NowPlayingSettingsScreen(navController = navController)
     }
 
@@ -430,7 +524,7 @@ fun NavGraphBuilder.navigationBuilder(
         )
     }
 
-    composable(com.mochyy.mochymusic.ui.screens.settings.integrations.IntegrationsRoute) {
+    settingsGridComposable(com.mochyy.mochymusic.ui.screens.settings.integrations.IntegrationsRoute) {
         com.mochyy.mochymusic.ui.screens.settings.integrations.IntegrationsScreen(navController = navController)
     }
 
@@ -488,7 +582,7 @@ fun NavGraphBuilder.navigationBuilder(
         com.mochyy.mochymusic.ui.screens.settings.devspace.DevPlaygroundScreen(navController = navController)
     }
 
-    composable(com.mochyy.mochymusic.ui.screens.settings.storage.StorageRoute) {
+    settingsGridComposable(com.mochyy.mochymusic.ui.screens.settings.storage.StorageRoute) {
         com.mochyy.mochymusic.ui.screens.settings.storage.StorageScreen(navController = navController)
     }
 
@@ -545,7 +639,7 @@ fun NavGraphBuilder.navigationBuilder(
         com.mochyy.mochymusic.ui.screens.gesture.GestureScreen(navController = navController)
     }
 
-    composable("customisation_settings") {
+    settingsGridComposable("customisation_settings") {
         com.mochyy.mochymusic.ui.screens.gesture.CustomisationScreen(navController = navController)
     }
 
@@ -553,7 +647,7 @@ fun NavGraphBuilder.navigationBuilder(
         com.mochyy.mochymusic.ui.appearance.AppearanceEditorScreen(onClose = { navController.popBackStack() })
     }
 
-    composable("audio_lab") {
+    settingsGridComposable("audio_lab") {
         com.mochyy.mochymusic.ui.screens.audiolab.AudioLabScreen(navController = navController)
     }
 
@@ -585,7 +679,7 @@ fun NavGraphBuilder.navigationBuilder(
         com.mochyy.mochymusic.ui.screens.audiolab.AudioPassScreen(navController = navController)
     }
 
-    composable(com.mochyy.mochymusic.ui.screens.settings.modules.ModulesRoute) {
+    settingsGridComposable(com.mochyy.mochymusic.ui.screens.settings.modules.ModulesRoute) {
         com.mochyy.mochymusic.ui.screens.settings.modules.ModulesScreen(navController = navController)
     }
     // one shelf of the module manager
@@ -599,7 +693,7 @@ fun NavGraphBuilder.navigationBuilder(
         )
     }
     // the node editor, opened on one slot's node when a setting sent us here
-    composable(
+    settingsGridComposable(
         route = com.mochyy.mochymusic.ui.screens.settings.appmanager.AppManagerRoutePattern,
         arguments = listOf(navArgument("focus") { type = NavType.StringType; nullable = true; defaultValue = null }),
     ) { entry ->
@@ -608,8 +702,12 @@ fun NavGraphBuilder.navigationBuilder(
             focus = com.mochyy.mochymusic.modules.graph.Slot.fromWire(entry.arguments?.getString("focus")),
         )
     }
-    // a module's card grows into its store page like a playlist's cover, and the store recedes behind it
-    coverSourceComposable(com.mochyy.mochymusic.ui.screens.settings.modules.ModuleBrowserRoute) {
+    // expands from the Module store card in Settings grid, and also acts as a cover source when a module opens its store page
+    settingsGridComposable(
+        route = com.mochyy.mochymusic.ui.screens.settings.modules.ModuleBrowserRoute,
+        exitTransition = { libraryExitTo(targetState.destination.route) },
+        popEnterTransition = { coverReturnFrom(initialState.destination.route) },
+    ) {
         com.mochyy.mochymusic.ui.screens.settings.modules.ModuleBrowserScreen(navController = navController)
     }
     // one of the store's charts on its own page, on the store's own list so it never asks the feed again
@@ -654,7 +752,7 @@ fun NavGraphBuilder.navigationBuilder(
         )
     }
 
-    composable(
+    settingsGridComposable(
         route = com.mochyy.mochymusic.ui.screens.settings.modules.ModulePageRoutePattern,
         arguments = listOf(navArgument("id") { type = NavType.StringType }, navArgument("page") { type = NavType.StringType }),
     ) { entry ->

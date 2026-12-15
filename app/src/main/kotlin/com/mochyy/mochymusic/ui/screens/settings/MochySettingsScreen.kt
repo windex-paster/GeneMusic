@@ -8,6 +8,7 @@ import com.mochyy.mochymusic.ui.appearance.colorInspectTarget
 import com.mochyy.mochymusic.ui.screens.settings.modules.ModuleBrowserRoute
 import com.mochyy.mochymusic.ui.component.navigateToTab
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -15,6 +16,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -62,6 +64,7 @@ import com.mochyy.mochymusic.modules.skin.ActiveSkin
 import com.mochyy.mochymusic.ui.screens.devices.showDeviceIntegration
 import com.mochyy.mochymusic.ui.screens.settings.integrations.IntegrationsRoute
 import com.mochyy.mochymusic.constants.ProfilePicUriKey
+import com.mochyy.mochymusic.constants.SettingsGridViewKey
 import com.mochyy.mochymusic.ui.component.GlassState
 import com.mochyy.mochymusic.ui.component.SettingsHighlight
 import com.mochyy.mochymusic.ui.component.glassRoot
@@ -88,10 +91,27 @@ fun MochySettingsScreen(navController: NavController, pane: SettingsPane? = null
     val devices = com.mochyy.mochymusic.ui.screens.devices.rememberDevicesLink()
     // on a wide screen the list stays put and its pages open beside it; device integration is a sheet over either
     val open: (String) -> Unit = { route ->
+        SettingsGridTransition.clearPending()
         when {
             route == com.mochyy.mochymusic.ui.screens.devices.DeviceIntegrationRoute -> sheets.showDeviceIntegration(devices)
             pane != null -> navController.openSettingsPage(route)
             else -> navController.navigate(route)
+        }
+    }
+    val openFromGridCard: (String) -> Unit = { route ->
+        when {
+            route == com.mochyy.mochymusic.ui.screens.devices.DeviceIntegrationRoute -> {
+                SettingsGridTransition.clearPending()
+                sheets.showDeviceIntegration(devices)
+            }
+            pane != null -> {
+                SettingsGridTransition.clearPending()
+                navController.openSettingsPage(route)
+            }
+            else -> {
+                SettingsGridTransition.arm(route)
+                navController.navigate(route)
+            }
         }
     }
     val selected = pane?.selectedRoute
@@ -99,6 +119,7 @@ fun MochySettingsScreen(navController: NavController, pane: SettingsPane? = null
     val glassState = remember { GlassState() }
 
     val (profilePicUri) = rememberPreference(ProfilePicUriKey, "")
+    val (isGridView, setGridView) = rememberPreference(SettingsGridViewKey, true)
 
     var query by remember { mutableStateOf(TextFieldValue()) }
     var isSearchFocused by remember { mutableStateOf(false) }
@@ -236,7 +257,7 @@ fun MochySettingsScreen(navController: NavController, pane: SettingsPane? = null
                     if (ModuleFeed.FeedUrl.isNotBlank()) {
                         Spacer(modifier = Modifier.height(14.dp))
                         ModuleStoreCard(
-                            onClick = { navController.navigate(ModuleBrowserRoute) },
+                            onClick = { open(ModuleBrowserRoute) },
                             modifier = Modifier.padding(horizontal = 20.dp),
                         )
                     }
@@ -260,7 +281,11 @@ fun MochySettingsScreen(navController: NavController, pane: SettingsPane? = null
 
             val bottomInset = com.mochyy.mochymusic.LocalPlayerAwareWindowInsets.current.asPaddingValues()
             val bottomPadding = bottomInset.calculateBottomPadding()
-            val bottomSpacerHeight = bottomPadding + 24.dp
+            val bottomSpacerHeight = if (isSearching) {
+                maxOf(340.dp, bottomPadding + 160.dp)
+            } else {
+                bottomPadding + 24.dp
+            }
 
             // Headroom spacer for smooth scrolling past collapse threshold and bottom bar
             Spacer(modifier = Modifier.height(bottomSpacerHeight))

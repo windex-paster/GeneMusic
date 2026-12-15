@@ -49,6 +49,8 @@
     <string name="appearance_animation">Animation</string>
     <string name="appearance_animation_desc">Smooth UI transitions and element blurs</string>
     <string name="playback_keep_playing">Keep playing even when closed</string>
+    <string name="playback_run_in_background">Let Mochy run in the background</string>
+    <string name="playback_run_in_background_desc">Some phones stop the music when you swipe Mochy away. Tap to allow it</string>
     <string name="playback_mix_other_apps">Play alongside other apps</string>
     <string name="playback_resume_bluetooth">Resume on Bluetooth connection</string>
     <string name="playback_save_state">Save Player\'s last state</string>
@@ -198,6 +200,7 @@
     <string name="settings_floating_lyrics">Floating lyrics</string>
     <string name="settings_notification_lyrics">Lyrics in the notification</string>
     <string name="settings_island_lyrics">Lyrics on the island</string>
+    <string name="settings_island_lyrics_lead">Show lines early</string>
     <string name="settings_island_lyrics_permission">Turn on live updates for Mochy so the lyrics can show on the island</string>
     <string name="island_lyrics_channel">Lyrics on the island</string>
     <string name="island_lyrics_song">%1$s · %2$s</string>
@@ -214,7 +217,6 @@
     <string name="ai_artists_hint">They stay out of Home, radio and autoplay. Tap one to let it back in.</string>
     <string name="ai_artists_empty">Nothing here yet. When an AI song slips through, open the player\'s menu and tap This is AI music.</string>
     <string name="ai_artists_show_again">Show again</string>
-
     <!-- Preserved from GeneMusic -->
     <string name="appearance_bloom_desc">Extra soft bloom pass on lyrics</string>
     <string name="appearance_lyrics_soft_light_desc">Lines that aren\'t being sung take on the cover\'s colours. Turn it off if the lyrics feel slow</string>
@@ -277,4 +279,14 @@
     <string name="home_charts_empty">Charts are unavailable right now</string>
     <string name="settings_appearance_editor">Appearance studio</string>
     <string name="settings_appearance_editor_sub">Live editor for colours, fonts, player and atmosphere</string>
+    <string name="settings_grid_section_recommendations">Recommendations</string>
+    <string name="settings_grid_section_audio">Audio Stuff</string>
+    <string name="settings_grid_section_behaviour_looks">App Behaviour and looks</string>
+    <string name="settings_grid_section_integrations_module">Integrations &amp; module</string>
+    <string name="settings_grid_section_app_usage">App usage</string>
+    <string name="settings_storage_manager">Storage manager</string>
+    <string name="settings_grid_crumb">settings/%1$s</string>
+    <string name="settings_view_label">view</string>
+    <string name="settings_view_grid">Grid view</string>
+    <string name="settings_view_list">List view</string>
 </resources>

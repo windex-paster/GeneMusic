@@ -96,7 +96,10 @@ import com.mochyy.mochymusic.playback.queues.YouTubeQueue
 import com.mochyy.mochymusic.modules.BrowsedIds
 import com.mochyy.mochymusic.playback.queues.ListQueue
 import com.mochyy.mochymusic.ui.component.GlassState
+import com.mochyy.mochymusic.ui.component.rememberRevealSeenState
+import com.mochyy.mochymusic.ui.component.revealOnAppear
 import com.mochyy.mochymusic.ui.component.LocalMenuState
+import com.mochyy.mochymusic.ui.screens.profiles.rememberProfilePopupAnchor
 import com.mochyy.mochymusic.ui.component.RoundedHighlight
 import com.mochyy.mochymusic.ui.component.SongSwipeBox
 import com.mochyy.mochymusic.ui.component.librarySwipeAction
@@ -169,11 +172,21 @@ fun OnlineSearchResult(
     var query by rememberSaveable(stateSaver = TextFieldValue.Saver) {
         mutableStateOf(TextFieldValue(viewModel.query, TextRange(viewModel.query.length)))
     }
+    var searchActive by rememberSaveable { mutableStateOf(false) }
+    val suggestionViewModel: com.mochyy.mochymusic.viewmodels.OnlineSearchSuggestionViewModel = hiltViewModel()
+    val suggestionState by suggestionViewModel.viewState.collectAsState()
+    val activeListState = rememberLazyListState()
 
     val listState = rememberLazyListState()
     val glassState = remember { GlassState() }
     val collapse = rememberCollapseProgress(listState)
-    val progressProvider = remember(collapse) { { collapse.value } }
+    val progressProvider = remember(collapse, searchActive) { { if (searchActive) 1f else collapse.value } }
+
+    LaunchedEffect(searchActive, query.text) {
+        if (searchActive) {
+            suggestionViewModel.query.value = query.text
+        }
+    }
 
     val selectedIndex = remember(searchFilter) {
         SearchCategories.indexOfFirst { it.second?.value == searchFilter?.value }.coerceAtLeast(0)
@@ -191,11 +204,20 @@ fun OnlineSearchResult(
         }
     }
 
-    BackHandler { navController.navigateUp() }
+    BackHandler {
+        if (searchActive) {
+            searchActive = false
+            focusManager.clearFocus()
+        } else {
+            navController.navigateUp()
+        }
+    }
 
     val submit: (String) -> Unit = remember(navController, pauseSearchHistory, sourceId) {
         { raw ->
             val text = raw.trim()
+            searchActive = false
+            focusManager.clearFocus()
             if (text.isNotEmpty() && text != viewModel.query) {
                 focusManager.clearFocus()
                 // a new search from here keeps the place that's picked
@@ -308,6 +330,8 @@ fun OnlineSearchResult(
         ) {
             // wide screens show the results two to a row, so the rows aren't mostly empty space
             val columns = if (maxWidth >= 600.dp) 2 else 1
+            // results rise in once each as they land, the same way home's cards do
+            val revealSeen = rememberRevealSeenState()
             LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize(),
@@ -423,18 +447,24 @@ fun OnlineSearchResult(
                     } else {
                         if (top != null) {
                             item(key = "top_header") {
-                                SearchSectionHeader(title = stringResource(R.string.search_top_results), ruleAbove = false)
+                                SearchSectionHeader(
+                                    title = stringResource(R.string.search_top_results),
+                                    ruleAbove = false,
+                                    modifier = Modifier.revealOnAppear("top_header_${top.id}", revealSeen, cascade = true),
+                                )
                             }
                             item(key = "top_card") {
                                 val active = mediaMetadata?.id == top.id
-                                TopResultCard(
-                                    item = top,
-                                    isActive = active,
-                                    isPlaying = active && isPlaying,
-                                    onClick = { onItemClick(top) },
-                                    onLongClick = { onItemLongClick(top) },
-                                )
-                                Spacer(modifier = Modifier.height(22.dp))
+                                Column(Modifier.revealOnAppear("top_card_${top.id}", revealSeen, cascade = true)) {
+                                    TopResultCard(
+                                        item = top,
+                                        isActive = active,
+                                        isPlaying = active && isPlaying,
+                                        onClick = { onItemClick(top) },
+                                        onLongClick = { onItemLongClick(top) },
+                                    )
+                                    Spacer(modifier = Modifier.height(22.dp))
+                                }
                             }
                         }
 
@@ -449,6 +479,7 @@ fun OnlineSearchResult(
                                     SearchSectionHeader(
                                         title = if (index == 0) stringResource(R.string.search_exact_matches) else section.title,
                                         ruleAbove = ruleAbove,
+                                        modifier = Modifier.revealOnAppear("summary_header_${index}_${rows.first().id}", revealSeen, cascade = true),
                                     )
                                 }
                                 val chunked = rows.chunked(columns)
@@ -457,13 +488,15 @@ fun OnlineSearchResult(
                                     key = { chunk -> "c${columns}_summary_${index}_${chunk.first().id}" },
                                     contentType = { "resultRow" },
                                 ) { rowItems ->
-                                    ResultRowChunk(
-                                        items = rowItems,
-                                        columns = columns,
-                                        mediaMetadataId = mediaMetadata?.id,
-                                        onItemClick = onItemClick,
-                                        onItemLongClick = onItemLongClick,
-                                    )
+                                    Box(Modifier.revealOnAppear("summary_${index}_${rowItems.first().id}", revealSeen, cascade = true)) {
+                                        ResultRowChunk(
+                                            items = rowItems,
+                                            columns = columns,
+                                            mediaMetadataId = mediaMetadata?.id,
+                                            onItemClick = onItemClick,
+                                            onItemLongClick = onItemLongClick,
+                                        )
+                                    }
                                 }
                                 item(key = "summary_gap_$index") {
                                     Spacer(modifier = Modifier.height(18.dp))
@@ -508,13 +541,15 @@ fun OnlineSearchResult(
                             key = { chunk -> "c${columns}_${chunk.first().id}" },
                             contentType = { "resultRow" },
                         ) { rowItems ->
-                            ResultRowChunk(
-                                items = rowItems,
-                                columns = columns,
-                                mediaMetadataId = mediaMetadata?.id,
-                                onItemClick = onItemClick,
-                                onItemLongClick = onItemLongClick,
-                            )
+                            Box(Modifier.revealOnAppear("filtered_${rowItems.first().id}", revealSeen, cascade = true)) {
+                                ResultRowChunk(
+                                    items = rowItems,
+                                    columns = columns,
+                                    mediaMetadataId = mediaMetadata?.id,
+                                    onItemClick = onItemClick,
+                                    onItemLongClick = onItemLongClick,
+                                )
+                            }
                         }
                     }
                 }
@@ -556,83 +591,124 @@ fun OnlineSearchResult(
                     onSourceCategory = { sourceCat = it },
                 )
             }
-        } else SearchGlassTopBar(
-            glassState = glassState,
-            progressProvider = progressProvider,
-            pureBlack = pureBlack,
-            title = null,
-            collapseBelow = true,
-            below = if (!portraitChips) null else {
-                {
-                    SourceAndCategoryRows(
-                        sourceLabels = emptyList(),
-                        sourceIndex = sourceId?.let { id -> viewModel.sources.indexOfFirst { it.info.id == id } }?.takeIf { it >= 0 },
-                        onSource = {},
-                        selectedIndex = selectedIndex,
-                        onCategory = { index -> viewModel.filter.value = SearchCategories[index].second },
-                        sourceCategories = if (activeKinds.isEmpty()) emptyList() else listOf(
-                            stringResource(R.string.source_cat_all),
-                            withCount(stringResource(R.string.source_cat_tracks), trackCount),
-                        ) + activeKinds.map { kind ->
-                            withCount(stringResource(
-                                when (kind) {
-                                    com.mochyy.mochymusic.module.EntryKind.Artist -> R.string.source_cat_artists
-                                    com.mochyy.mochymusic.module.EntryKind.Album -> R.string.source_cat_albums
-                                    com.mochyy.mochymusic.module.EntryKind.Playlist -> R.string.source_cat_playlists
-                                },
-                            ), sourceId?.let { (viewModel.entryStates[viewModel.entryKey(it, kind)] as? EntryState.Done)?.entries?.size })
+        } else {
+            if (searchActive) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(SearchColors.page(pureBlack)),
+                ) {
+                    SearchActiveContent(
+                        listState = activeListState,
+                        query = query.text,
+                        state = suggestionState,
+                        onFill = { text -> query = TextFieldValue(text, TextRange(text.length)) },
+                        onSubmit = submit,
+                        onDeleteHistory = { entry ->
+                            coroutineScope.launch(Dispatchers.IO) {
+                                database.query { delete(entry) }
+                            }
                         },
-                        sourceCategory = sourceCat,
-                        onSourceCategory = { sourceCat = it },
+                        navController = navController,
+                        topPadding = searchTopBarHeight(withTitle = false),
                     )
                 }
-            },
-        ) {
-            SearchField(
-                value = query,
-                onValueChange = { query = it },
-                onSearch = submit,
-                placeholder = stringResource(R.string.search_placeholder_tracks_albums),
-                leading = {
-                    Icon(
-                        painter = painterResource(R.drawable.arrow_back),
-                        contentDescription = null,
-                        tint = SearchColors.Secondary,
-                        modifier = Modifier
-                            .size(20.dp)
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = RemoteFocus,
-                            ) { navController.navigateUp() },
-                    )
-                },
-                // the place to search sits inside the field, at its right end
-                trailing = {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        if (query.text.isNotEmpty()) {
-                            Icon(
-                                painter = painterResource(R.drawable.close),
-                                contentDescription = null,
-                                tint = SearchColors.Secondary,
-                                modifier = Modifier
-                                    .size(20.dp)
-                                    .clickable(
-                                        interactionSource = remember { MutableInteractionSource() },
-                                        indication = RemoteFocus,
-                                    ) { query = TextFieldValue("") },
-                            )
-                        }
+            }
+            SearchGlassTopBar(
+                glassState = glassState,
+                progressProvider = progressProvider,
+                pureBlack = pureBlack,
+                title = null,
+                collapseBelow = true,
+                below = if (searchActive || !portraitChips) null else {
+                    {
+                        SourceAndCategoryRows(
+                            sourceLabels = emptyList(),
+                            sourceIndex = sourceId?.let { id -> viewModel.sources.indexOfFirst { it.info.id == id } }?.takeIf { it >= 0 },
+                            onSource = {},
+                            selectedIndex = selectedIndex,
+                            onCategory = { index -> viewModel.filter.value = SearchCategories[index].second },
+                            sourceCategories = if (activeKinds.isEmpty()) emptyList() else listOf(
+                                stringResource(R.string.source_cat_all),
+                                withCount(stringResource(R.string.source_cat_tracks), trackCount),
+                            ) + activeKinds.map { kind ->
+                                withCount(stringResource(
+                                    when (kind) {
+                                        com.mochyy.mochymusic.module.EntryKind.Artist -> R.string.source_cat_artists
+                                        com.mochyy.mochymusic.module.EntryKind.Album -> R.string.source_cat_albums
+                                        com.mochyy.mochymusic.module.EntryKind.Playlist -> R.string.source_cat_playlists
+                                    },
+                                ), sourceId?.let { (viewModel.entryStates[viewModel.entryKey(it, kind)] as? EntryState.Done)?.entries?.size })
+                            },
+                            sourceCategory = sourceCat,
+                            onSourceCategory = { sourceCat = it },
+                        )
                     }
                 },
-                // the place to search and the song listener are round buttons beside the field
-                outside = {
-                    SearchSourcePill(
-                        current = sourceChoices.getOrNull(sourceIndexNow + 1)?.takeIf { sourceChoices.size > 1 },
-                        onSource = { sourceMenu = true },
-                        onShazam = { shazamOpen = true },
-                    )
-                },
-            )
+            ) {
+                SearchField(
+                    value = query,
+                    onValueChange = {
+                        query = it
+                        searchActive = true
+                    },
+                    onSearch = submit,
+                    focused = searchActive,
+                    onFocusChanged = { focused ->
+                        if (focused) searchActive = true
+                    },
+                    placeholder = stringResource(R.string.search_placeholder_tracks_albums),
+                    leading = {
+                        Icon(
+                            painter = painterResource(R.drawable.arrow_back),
+                            contentDescription = null,
+                            tint = SearchColors.Secondary,
+                            modifier = Modifier
+                                .size(20.dp)
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = RemoteFocus,
+                                ) {
+                                    if (searchActive) {
+                                        searchActive = false
+                                        focusManager.clearFocus()
+                                    } else {
+                                        navController.navigateUp()
+                                    }
+                                },
+                        )
+                    },
+                    // the place to search sits inside the field, at its right end
+                    trailing = {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            if (query.text.isNotEmpty()) {
+                                Icon(
+                                    painter = painterResource(R.drawable.close),
+                                    contentDescription = null,
+                                    tint = SearchColors.Secondary,
+                                    modifier = Modifier
+                                        .size(20.dp)
+                                        .clickable(
+                                            interactionSource = remember { MutableInteractionSource() },
+                                            indication = RemoteFocus,
+                                        ) {
+                                            query = TextFieldValue("")
+                                            searchActive = true
+                                        },
+                                )
+                            }
+                        }
+                    },
+                    // the place to search and the song listener are round buttons beside the field
+                    outside = {
+                        SearchSourcePill(
+                            current = sourceChoices.getOrNull(sourceIndexNow + 1)?.takeIf { sourceChoices.size > 1 },
+                            onSource = { sourceMenu = true },
+                            onShazam = { shazamOpen = true },
+                        )
+                    },
+                )
+            }
         }
         if (!landscape && sourceChoices.size > 1 && sourceMenu) {
             SearchSourceSheet(

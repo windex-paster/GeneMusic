@@ -372,9 +372,8 @@ internal fun GeneV2PlayerStyle(
                             .navigationBarsPadding()
                             .padding(horizontal = 20.dp),
                     ) {
-                    // 1. Top Header Bar: [▾] | [Играет из / Playlist 🎛] | [Cast] [⋮]
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
+                    // 1. Top Header Bar: [▾] | [Playlist centered] | [Cast] [⋮]
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(58.dp),
@@ -382,6 +381,7 @@ internal fun GeneV2PlayerStyle(
                         Box(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
+                                .align(Alignment.CenterStart)
                                 .size(44.dp)
                                 .clip(CircleShape)
                                 .clickable(
@@ -400,8 +400,8 @@ internal fun GeneV2PlayerStyle(
                         Box(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
-                                .weight(1f)
-                                .padding(horizontal = 8.dp),
+                                .align(Alignment.Center)
+                                .padding(horizontal = 88.dp),
                         ) {
                             Text(
                                 text = queueTitle?.takeIf { it.isNotBlank() } ?: "Очередь",
@@ -415,7 +415,10 @@ internal fun GeneV2PlayerStyle(
                             )
                         }
 
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.align(Alignment.CenterEnd),
+                        ) {
                             Box(
                                 contentAlignment = Alignment.Center,
                                 modifier = Modifier
