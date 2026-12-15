@@ -43,6 +43,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -76,6 +77,9 @@ internal fun encodeWave(settings: Map<String, String>): String = settings.entrie
  */
 @Composable
 fun WaveCard(topSpace: Dp = 0.dp, viewModel: WaveViewModel = hiltViewModel()) {
+    val heroMode = com.mochyy.mochymusic.ui.appearance.LocalGeneAppearance.current.homeHeroStyle
+    if (heroMode == "NONE") return
+
     val module = viewModel.module()
     val spec = module?.waveSpec
     val playerConnection = LocalPlayerConnection.current
@@ -114,16 +118,25 @@ fun WaveCard(topSpace: Dp = 0.dp, viewModel: WaveViewModel = hiltViewModel()) {
     // light or dark with the app: the dots, the title and the play button take the page's ink
     val ink = MaterialTheme.colorScheme.onBackground
     val page = MaterialTheme.colorScheme.background
+    val isCompactHero = heroMode == "COMPACT"
+    val cloudHeight = when (heroMode) {
+        "FULLSCREEN" -> (LocalConfiguration.current.screenHeightDp * 0.56f).coerceIn(340f, 520f).dp
+        "COMPACT" -> 112.dp
+        else -> 240.dp
+    }
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = topSpace, bottom = if (on) 18.dp else 6.dp),
+            .padding(
+                top = topSpace,
+                bottom = if (isCompactHero) 8.dp else if (on) 18.dp else 6.dp,
+            ),
     ) {
         WaveCloud(
             ink = ink,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(240.dp)
+                .height(cloudHeight)
                 .padding(horizontal = 24.dp),
         )
         if (on) {
@@ -134,19 +147,19 @@ fun WaveCard(topSpace: Dp = 0.dp, viewModel: WaveViewModel = hiltViewModel()) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         stringResource(R.string.wave_title),
-                        fontSize = 52.sp,
-                        lineHeight = 54.sp,
+                        fontSize = if (isCompactHero) 32.sp else 52.sp,
+                        lineHeight = if (isCompactHero) 36.sp else 54.sp,
                         fontWeight = FontWeight.Black,
-                        letterSpacing = (-1.5).sp,
+                        letterSpacing = if (isCompactHero) (-0.8).sp else (-1.5).sp,
                         color = ink,
                         maxLines = 1,
                         softWrap = false,
                     )
-                    Spacer(Modifier.height(6.dp))
+                    Spacer(Modifier.height(if (isCompactHero) 3.dp else 6.dp))
                     Text(
                         stringResource(R.string.wave_tagline),
-                        fontSize = 18.sp,
-                        lineHeight = 22.sp,
+                        fontSize = if (isCompactHero) 14.sp else 18.sp,
+                        lineHeight = if (isCompactHero) 18.sp else 22.sp,
                         fontWeight = FontWeight.Medium,
                         color = ink.copy(alpha = 0.55f),
                     )
@@ -155,30 +168,30 @@ fun WaveCard(topSpace: Dp = 0.dp, viewModel: WaveViewModel = hiltViewModel()) {
                 // the wave's settings sit right above play, so the title keeps the whole width beside them
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(if (isCompactHero) 8.dp else 12.dp),
                 ) {
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
-                            .size(52.dp)
+                            .size(if (isCompactHero) 38.dp else 52.dp)
                             .clip(CircleShape)
                             .background(ink.copy(alpha = 0.11f))
                             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = RemoteFocus) { sheet = true },
                     ) {
-                        Icon(painterResource(R.drawable.tune), stringResource(R.string.wave_tune), tint = ink, modifier = Modifier.size(24.dp))
+                        Icon(painterResource(R.drawable.tune), stringResource(R.string.wave_tune), tint = ink, modifier = Modifier.size(if (isCompactHero) 19.dp else 24.dp))
                     }
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
-                            .size(80.dp)
+                            .size(if (isCompactHero) 54.dp else 80.dp)
                             .clip(CircleShape)
                             .background(ink)
                             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = RemoteFocus) { start() },
                     ) {
                         if (loading) {
-                            CircularProgressIndicator(color = page, strokeWidth = 3.dp, modifier = Modifier.size(30.dp))
+                            CircularProgressIndicator(color = page, strokeWidth = 3.dp, modifier = Modifier.size(if (isCompactHero) 22.dp else 30.dp))
                         } else {
-                            Icon(painterResource(R.drawable.play), stringResource(R.string.wave_play), tint = page, modifier = Modifier.size(40.dp))
+                            Icon(painterResource(R.drawable.play), stringResource(R.string.wave_play), tint = page, modifier = Modifier.size(if (isCompactHero) 28.dp else 40.dp))
                         }
                     }
                 }

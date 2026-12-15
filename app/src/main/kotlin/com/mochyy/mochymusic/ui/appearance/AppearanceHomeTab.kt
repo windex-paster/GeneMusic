@@ -207,15 +207,15 @@ private fun HomeHeroSelector(
 ) {
     val accent = AppearanceStore.resolvedAccent(LocalGeneAppearance.current, dark = true)
     Column(
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(horizontal = 16.dp, vertical = 6.dp),
     ) {
         Text(
             text = "Размер верхнего блока рекомендаций",
             color = CustomizeMuted,
-            fontSize = 12.5.sp,
+            fontSize = 12.sp,
             fontWeight = FontWeight.Medium,
         )
         Row(
@@ -236,20 +236,21 @@ private fun HomeHeroSelector(
                 )
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(7.dp),
+                    verticalArrangement = Arrangement.spacedBy(5.dp),
                     modifier = Modifier
                         .weight(1f)
                         .clip(RoundedCornerShape(14.dp))
                         .background(bgColor)
                         .border(1.2.dp, borderColor, RoundedCornerShape(14.dp))
                         .clickable { onSelect(mode) }
-                        .padding(vertical = 10.dp, horizontal = 6.dp),
+                        .padding(vertical = 8.dp, horizontal = 4.dp),
                 ) {
                     HeroSchematicPreview(mode = mode, active = selected, accent = accent)
                     Text(
                         text = mode.label,
                         color = if (selected) Color.White else CustomizeMuted,
-                        fontSize = 11.5.sp,
+                        fontSize = 11.sp,
+                        lineHeight = 14.sp,
                         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -269,36 +270,36 @@ private fun HeroSchematicPreview(
     val heroFill = if (active) accent.copy(alpha = 0.42f) else Color.White.copy(alpha = 0.22f)
     val rowFill = Color.White.copy(alpha = if (active) 0.22f else 0.12f)
     Column(
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp),
         modifier = Modifier
-            .width(42.dp)
-            .height(50.dp)
-            .clip(RoundedCornerShape(8.dp))
+            .width(38.dp)
+            .height(38.dp)
+            .clip(RoundedCornerShape(7.dp))
             .background(Color(0xFF101013))
-            .border(0.75.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(8.dp))
-            .padding(4.dp),
+            .border(0.75.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(7.dp))
+            .padding(3.5.dp),
     ) {
         when (mode) {
             HomeHeroMode.FULLSCREEN -> {
-                Box(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(5.dp)).background(heroFill))
-                Box(Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(2.dp)).background(rowFill))
+                Box(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(4.dp)).background(heroFill))
+                Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(rowFill))
             }
             HomeHeroMode.FULL -> {
-                Box(Modifier.fillMaxWidth().height(22.dp).clip(RoundedCornerShape(5.dp)).background(heroFill))
-                Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(2.dp)).background(rowFill))
-                Box(Modifier.fillMaxWidth(0.75f).height(6.dp).clip(RoundedCornerShape(2.dp)).background(rowFill))
+                Box(Modifier.fillMaxWidth().height(16.dp).clip(RoundedCornerShape(4.dp)).background(heroFill))
+                Box(Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(2.dp)).background(rowFill))
+                Box(Modifier.fillMaxWidth(0.75f).height(5.dp).clip(RoundedCornerShape(2.dp)).background(rowFill))
             }
             HomeHeroMode.COMPACT -> {
-                Box(Modifier.fillMaxWidth().height(12.dp).clip(RoundedCornerShape(4.dp)).background(heroFill))
-                Box(Modifier.fillMaxWidth().height(7.dp).clip(RoundedCornerShape(2.dp)).background(rowFill))
-                Box(Modifier.fillMaxWidth().height(7.dp).clip(RoundedCornerShape(2.dp)).background(rowFill))
-                Box(Modifier.fillMaxWidth(0.7f).height(7.dp).clip(RoundedCornerShape(2.dp)).background(rowFill))
+                Box(Modifier.fillMaxWidth().height(9.dp).clip(RoundedCornerShape(3.dp)).background(heroFill))
+                Box(Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(2.dp)).background(rowFill))
+                Box(Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(2.dp)).background(rowFill))
+                Box(Modifier.fillMaxWidth(0.7f).height(5.dp).clip(RoundedCornerShape(2.dp)).background(rowFill))
             }
             HomeHeroMode.NONE -> {
-                Spacer(Modifier.height(2.dp))
-                Box(Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(3.dp)).background(rowFill))
-                Box(Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(3.dp)).background(rowFill))
-                Box(Modifier.fillMaxWidth(0.8f).height(8.dp).clip(RoundedCornerShape(3.dp)).background(rowFill))
+                Spacer(Modifier.height(1.dp))
+                Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(2.dp)).background(rowFill))
+                Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(2.dp)).background(rowFill))
+                Box(Modifier.fillMaxWidth(0.8f).height(6.dp).clip(RoundedCornerShape(2.dp)).background(rowFill))
             }
         }
     }

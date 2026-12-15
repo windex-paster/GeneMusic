@@ -339,7 +339,7 @@ fun AppearanceEditorHost(
         activeCategory == AppearanceCategory.FONT -> 186.dp
         activeCategory == AppearanceCategory.SIZES -> 152.dp
         activeCategory == AppearanceCategory.HOME && activeHomeSubTab == HomeSubTab.SECTIONS -> 244.dp
-        activeCategory == AppearanceCategory.HOME -> 176.dp
+        activeCategory == AppearanceCategory.HOME -> 196.dp
         activeCategory == AppearanceCategory.LIBRARY && activeLibrarySubTab == LibrarySubTab.TABS -> 236.dp
         activeCategory == AppearanceCategory.LIBRARY && activeLibrarySubTab == LibrarySubTab.FIRST -> 164.dp
         activeCategory == AppearanceCategory.LIBRARY -> 252.dp

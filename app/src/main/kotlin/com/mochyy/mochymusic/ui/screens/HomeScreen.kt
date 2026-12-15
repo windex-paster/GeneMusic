@@ -1430,12 +1430,13 @@ fun HomeScreen(
                             }
                             // a service's own endless radio heads the page, in the same item so the list never
                             // keeps its place below it when it shows up
+                            val showWaveHero = waveOnTop && appearance.homeHeroStyle != "NONE"
                             Column {
-                                if (waveOnTop) com.mochyy.mochymusic.ui.screens.wave.WaveCard(
+                                if (showWaveHero) com.mochyy.mochymusic.ui.screens.wave.WaveCard(
                                     topSpace = WindowInsets.stableSystemBars.asPaddingValues().calculateTopPadding() + 56.dp,
                                 )
-                                HomeCompactTop(glowCoverUrls, topGlowVisibility, belowWave = waveOnTop) {
-                                    if (launchHold || (isFirstLoad && startListeningSongs.isEmpty())) {
+                                HomeCompactTop(glowCoverUrls, topGlowVisibility, belowWave = showWaveHero) {
+                                    if (launchHold) {
                                         BonesHost {
                                             HomeCompactTopBones(isHopIn = false)
                                         }
@@ -1457,7 +1458,7 @@ fun HomeScreen(
                     HomeStyle.HOP_IN -> {
                         item(key = "hero_hop_in", contentType = "hero_compact") {
                             val topSpace = WindowInsets.stableSystemBars.asPaddingValues().calculateTopPadding() + 56.dp
-                            if (waveOnTop) {
+                            if (waveOnTop && appearance.homeHeroStyle != "NONE") {
                                 com.mochyy.mochymusic.ui.screens.wave.WaveCard(topSpace = topSpace)
                             } else {
                                 Spacer(Modifier.height(topSpace + 16.dp))
@@ -1880,7 +1881,7 @@ fun HomeScreen(
                                 }
                             }
                             "now" -> {
-                                if (showWave && homeStyle == HomeStyle.MOCHYY) {
+                                if (showWave && homeStyle == HomeStyle.MOCHYY && appearance.homeHeroStyle != "NONE") {
                                     item(key = "wave", contentType = "wave") {
                                         com.mochyy.mochymusic.ui.screens.wave.WaveCard()
                                     }
@@ -1970,26 +1971,6 @@ fun HomeScreen(
                         if (slotEmitted) {
                             item(key = "section_spacer_$slotId", contentType = "spacer") {
                                 Spacer(modifier = Modifier.height(if (isEditingHomeSections) 18.dp else 30.dp))
-                            }
-                        }
-                    }
-                }
-
-                // only while something is really on its way, a page token alone used to leave these bones up forever when the next page couldn't load
-                if (launchHold || (isFirstLoad && speedDialItems.isEmpty() && keepListening.isNullOrEmpty()) || isLoadingMore) {
-                    item(key = "loading_bones", contentType = "bones") {
-                        BonesHost(
-                            modifier = Modifier
-                                .animateItem(
-                                    fadeInSpec = tween(220),
-                                    placementSpec = null,
-                                    fadeOutSpec = tween(220),
-                                )
-                                .launchRise(order = 2)
-                        ) {
-                            repeat(2) {
-                                HomeSectionBones()
-                                Spacer(modifier = Modifier.height(34.dp))
                             }
                         }
                     }

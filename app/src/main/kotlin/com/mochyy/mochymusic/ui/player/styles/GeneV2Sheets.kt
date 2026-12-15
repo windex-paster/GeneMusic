@@ -433,7 +433,7 @@ internal fun GeneV2MoreMenuSheet(
         contentPaddingHorizontal = 16.dp,
     ) {
 
-            // Track header row (cover + title/clickable artist + share)
+            // Track header row (cover + title/clickable artist)
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
@@ -477,23 +477,6 @@ internal fun GeneV2MoreMenuSheet(
                                     }
                                 } else Modifier,
                             ),
-                    )
-                }
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .size(42.dp)
-                        .clip(CircleShape)
-                        .clickable {
-                            metadata?.let { SongShare.open(it) }
-                            onDismiss()
-                        },
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.share),
-                        contentDescription = "Поделиться",
-                        tint = Color.White,
-                        modifier = Modifier.size(22.dp),
                     )
                 }
             }
@@ -546,7 +529,7 @@ internal fun GeneV2MoreMenuSheet(
                         onDismiss()
                     },
                 ) {
-                    Icon(painterResource(R.drawable.send_chat), null, tint = Color.White, modifier = Modifier.size(23.dp))
+                    Icon(painterResource(R.drawable.share), null, tint = Color.White, modifier = Modifier.size(23.dp))
                 }
             }
 

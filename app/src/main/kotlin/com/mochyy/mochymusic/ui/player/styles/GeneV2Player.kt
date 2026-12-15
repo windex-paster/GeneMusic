@@ -397,25 +397,19 @@ internal fun GeneV2PlayerStyle(
                             )
                         }
 
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
+                        Box(
+                            contentAlignment = Alignment.Center,
                             modifier = Modifier
                                 .weight(1f)
                                 .padding(horizontal = 8.dp),
                         ) {
                             Text(
-                                text = "Играет из",
-                                color = Color.White.copy(alpha = 0.52f),
-                                fontSize = 11.5.sp,
-                                lineHeight = 14.sp,
-                                maxLines = 1,
-                            )
-                            Text(
                                 text = queueTitle?.takeIf { it.isNotBlank() } ?: "Очередь",
                                 color = Color.White.copy(alpha = 0.94f),
-                                fontSize = 14.sp,
-                                lineHeight = 18.sp,
+                                fontSize = 15.sp,
+                                lineHeight = 19.sp,
                                 fontWeight = FontWeight.SemiBold,
+                                textAlign = TextAlign.Center,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
