@@ -52,7 +52,7 @@ jobs:
           DISCORD_CLIENT_ID: ${{ secrets.DISCORD_CLIENT_ID }}
           GENE_TUNNEL_HOST: ${{ secrets.GENE_TUNNEL_HOST }}
           GENE_TUNNEL_PORT: ${{ secrets.GENE_TUNNEL_PORT }}
-        run: ./gradlew assembleUniversalGmsFork --no-configuration-cache --console=plain --warning-mode summary
+        run: ./gradlew assembleUniversalGmsRelease --no-configuration-cache --console=plain --warning-mode summary
 
       - name: Publish the release
         env:
@@ -60,7 +60,7 @@ jobs:
           TAG: ${{ inputs.tag }}
         run: |
           TAG="${TAG:-build-${{ github.run_number }}}"
-          APK=$(ls app/build/outputs/apk/universalGms/fork/*.apk | head -n 1)
+          APK=$(ls app/build/outputs/apk/universalGms/release/*.apk | head -n 1)
           cp "$APK" "Gene-$TAG.apk"
           gh release create "$TAG" "Gene-$TAG.apk" \
             --title "Gene $TAG" \

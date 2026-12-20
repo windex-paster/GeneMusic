@@ -70,6 +70,7 @@
         <!-- vivo's music card, so island lyrics know the phone has an origin island and the card can bind on android 11+ -->
         <package android:name="com.vivo.musicwidgetmix" />
         <!-- the migration sheet looks for the new mochy, its own app from 10.0.0 on (MoveToNewMochyViewModel) -->
+        <package android:name="com.gene.genemusic" />
         <package android:name="com.mochy.mochymusic" />
         <package android:name="com.mochy.mochymusic.debug" />
     </queries>

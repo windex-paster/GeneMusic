@@ -165,3 +165,8 @@
 -keepclasseswithmembers class com.music.shazamkit.models.** {
     kotlinx.serialization.KSerializer serializer(...);
 }
+
+## GeneMusic fork modules & appearance models
+-keep class com.mochyy.mochymusic.module.** { *; }
+-keep class com.mochyy.mochymusic.ui.appearance.** { *; }
+-keep class com.mochyy.mochymusic.backup.** { *; }

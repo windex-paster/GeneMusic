@@ -31,7 +31,7 @@ extensions.configure<ApplicationExtension> {
 
     defaultConfig {
         // a new id since 10.0.0's own key, so it installs next to the old debug-key mochy and people can still back that one up
-        applicationId = "com.mochy.mochymusic"
+        applicationId = "com.gene.genemusic"
         minSdk = 24
         targetSdk = 37
         versionCode = 82
@@ -263,8 +263,10 @@ extensions.configure<ApplicationExtension> {
             } else {
                 signingConfigs.getByName("debug")
             }
-            // only this build type carries the release key, so only its store guard insists on the release id and certificate
-            externalNativeBuild { cmake { arguments += "-DSTORE_GUARD_SIGNED=ON" } }
+            // only official release builds carrying the release key enforce the release id and certificate
+            if (hasReleaseSigning) {
+                externalNativeBuild { cmake { arguments += "-DSTORE_GUARD_SIGNED=ON" } }
+            }
         }
         debug {
             applicationIdSuffix = ".debug"

@@ -1,4 +1,4 @@
-name: CI & Debug Build
+name: CI & Release Build
 
 on:
   workflow_dispatch:
@@ -14,7 +14,7 @@ on:
 
 jobs:
   build_debug:
-    name: Build Universal FOSS Debug
+    name: Build Universal GMS Release
     runs-on: ubuntu-latest
     if: github.actor != 'dependabot[bot]'
     steps:
@@ -72,7 +72,7 @@ jobs:
           GENE_TUNNEL_PORT: ${{ secrets.GENE_TUNNEL_PORT }}
         shell: bash
         run: |
-          ./gradlew assembleUniversalGmsFork --no-configuration-cache --console=plain --warning-mode summary 2>&1 | tee build.log
+          ./gradlew assembleUniversalGmsRelease --no-configuration-cache --console=plain --warning-mode summary 2>&1 | tee build.log
 
       - name: Show compile errors
         if: failure()
@@ -83,14 +83,14 @@ jobs:
 
       - name: Name the APK
         run: |
-          cd app/build/outputs/apk/universalGms/fork
+          cd app/build/outputs/apk/universalGms/release
           first=$(ls *.apk | head -n 1)
           [ "$first" != "GeneMusic.apk" ] && mv "$first" GeneMusic.apk || true
 
-      - name: Upload Debug APK
+      - name: Upload Release APK
         uses: actions/upload-artifact@v4
         with:
           name: GeneMusic
-          path: app/build/outputs/apk/universalGms/fork/*.apk
+          path: app/build/outputs/apk/universalGms/release/*.apk
           # a debug apk is only for trying the build, after a week it's just eating actions storage
           retention-days: 7
